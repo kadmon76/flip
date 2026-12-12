@@ -456,7 +456,8 @@ function screwPlayWord(entry, stage) {
 }
 
 // The dome on the screw puzzle: "next" only, once the word is answered
-// (the bolts check every letter as it is tapped).
+// (the bolts check every letter as it is tapped; controls.js domeAction
+// has no 'check' for a screw word, so the dome is unlit until then).
 function onScrewDome() {
     if (domeAction(state.current) === 'next') onDome();
 }
@@ -508,7 +509,8 @@ function onBolt(boltId) {
 // this game), so its sticker when clean and its gears, and the word
 // 'correct' (the TV's win, the robot's correct moment, the dome "next").
 // Not at once: when its last letter has landed (screwfx.js fxPlan's
-// length), if the word is still the one on the screen.
+// length), if the word is still the one on the screen; meanwhile the dome
+// stays unlit (controls.js domeAction: no 'check' on a screw word).
 function settleSpelled(before, word) {
     const wait = fxPlan(fxView(before), fxView(word)).length;
     setTimeout(() => {

@@ -16285,6 +16285,23 @@ class ScrewPlayTests(TestCase):
             "out([off, pressed, notYet, spelledNotNext, domes, state.current === c1]);")
         self.assertEqual(res, [True, True, 0, 0, 1, True])
 
+    def test_the_dome_is_unlit_on_a_screw_word_until_it_is_done(self):
+        # review fix: a screw word has no 'check' (its bolts check it), so
+        # the dome goes from off straight to next; classic's is unchanged
+        res = self.run_node(
+            f"const C = await import('{(self.JS / 'controls.js').as_uri()}');"
+            "const put = (s) => s.split('').map((ch, i) => (ch === '-' ? null : { letter: ch, tileId: 't' + i, locked: true }));"
+            "const screw = (status, s) => ({ word: 'cat', status, placed: put(s), panel: { plates: [], bolts: {}, cup: [], fallen: [] } });"
+            "const classic = (status, s) => ({ word: 'cat', status, placed: put(s) });"
+            "const both = (w) => [C.domeAction(w), C.domeState(w, null), C.domeState(w, 'dome')];"
+            "out([['playing', '---'], ['playing', 'c--'], ['playing', 'cat'], ['wrong', 'ca-'], ['wrong', 'cat'], ['correct', 'cat'], ['revealed', 'cat']]"
+            " .map(([st, s]) => [both(screw(st, s)), both(classic(st, s))]));")
+        screw = [r[0] for r in res]
+        classic = [r[1] for r in res]
+        self.assertEqual(screw, [[None, 'off', 'pressed']] * 5 + [['next', 'next', 'pressed']] * 2)
+        self.assertEqual(classic, [[None, 'off', 'pressed'], [None, 'off', 'pressed'], ['check', 'ready', 'pressed'],
+                                   [None, 'off', 'pressed'], [None, 'off', 'pressed'], ['next', 'next', 'pressed'], ['next', 'next', 'pressed']])
+
     def test_the_slot_wiring(self):
         main = self.code('main.js')
         plays = main[main.index('const PLAYS = {'):main.index('\n};\n', main.index('const PLAYS = {'))]
@@ -16383,6 +16400,7 @@ class ScrewPlayTests(TestCase):
                                'drop': {'ms': 420, 'scale': 0.35, 'ease': 'cubic-bezier(0.55, 0, 0.85, 0.5)'},
                                'fall': {'ms': 450, 'tilt': 18, 'drop': 140, 'scale': 0.85, 'ease': 'cubic-bezier(0.55, 0, 1, 0.45)'},
                                'jiggle': {'ms': 300, 'turn': 14}, 'flash': {'ms': 450}, 'glow': {'ms': 500},
+                               'tap': {'turn': 30, 'back': 10, 'press': 0.88, 'aim': 0.25, 'show': 0.95},
                                'gap': 400, 'after': 150, 'plates': 120, 'fade': 200})
 
     def test_a_tap_plans_its_bolts_turn_flight_or_drop_and_its_plate_falling(self):
@@ -16417,16 +16435,19 @@ class ScrewPlayTests(TestCase):
             " const w2 = S.hintBolt({ ...S.tapBolt(w, wr2).current, misses: 2, missBolt: wr2 }); const p2 = plan(w, w2);"
             " const his = w2.placed.find((x) => x && x.hint).tileId; const clear = w2.panel.cup.length;"
             " out([kinds(p1), p1.steps.find((x) => x.kind === 'flash').slot, p1.sounds, p1.length,"
-            "  p2.steps.slice(0, 3).map((x) => [x.kind, x.at]), p2.steps.find((x) => x.kind === 'glow').bolt === his,"
+            "  p2.steps.slice(0, 4).map((x) => [x.kind, x.at, x.ms]), p2.steps.find((x) => x.kind === 'glow').bolt === his,"
+            "  p2.steps.find((x) => x.kind === 'tap').bolt === his,"
             "  p2.steps.filter((x) => x.kind === 'spin').map((x) => [x.bolt === his, x.at]), clear,"
             "  p2.steps.find((x) => x.kind === 'fly').at, p2.length]); break; }")
-        wrong, slot, sounds, length, first, glow_his, spins, cleared, fly_at, hint_length = res
+        wrong, slot, sounds, length, first, glow_his, tap_his, spins, cleared, fly_at, hint_length = res
         self.assertEqual(wrong, [['jiggle', 0, 300], ['flash', 0, 450]])
         self.assertEqual([slot, sounds, length], [0, [['thunk', 0]], 450])
-        # his letter: the miss's jiggle and flash, then his bolt glows, then
-        # the plain bolts over it turn out 400ms apart, then his
-        self.assertEqual(first, [['jiggle', 0], ['flash', 0], ['glow', 300]])
+        # his letter: the miss's jiggle and flash, then his bolt glows while
+        # his mitten taps it (review fix), then the plain bolts over it turn
+        # out 400ms apart, then his
+        self.assertEqual(first, [['jiggle', 0, 300], ['flash', 0, 450], ['glow', 300, 500], ['tap', 300, 500]])
         self.assertTrue(glow_his)
+        self.assertTrue(tap_his)
         self.assertEqual(spins[-1][0], True)
         plain = [at for his, at in spins if not his]
         self.assertEqual(plain, [800 + 400 * k for k in range(cleared)])
@@ -16460,7 +16481,14 @@ class ScrewPlayTests(TestCase):
         self.assertEqual(re.findall(r'(?m)^let ([\w$]+)', code), ['last'])
         self.assertEqual(re.findall(r'^import .*$', code, flags=re.M), [
             "import { isIn } from './screw.js';", "import { MOTION } from './motion.js';",
-            "import { screwSound } from './audio.js';", "import { panelKey } from './screwview.js';"])
+            "import { screwSound } from './audio.js';", "import { panelKey } from './screwview.js';",
+            "import { COACH } from './coach.js';"])
+        # his mitten (review fix): coach.js's image, a one-shot in the panel
+        # that takes no taps and goes when its motion ends
+        tap = self.function('tap', 'screwfx.js')
+        for line in ("hand.className = 'screw-temp screw-mitten';", 'hand.src = COACH.src;', 'board.appendChild(hand);',
+                     '.finished.then(gone(hand), () => {});'):
+            self.assertIn(line, tap, line)
         render = self.function('renderScrewFx', 'screwfx.js')
         self.assertIn('const plan = fxPlan(prev, now);', render)
         self.assertIn('screwSound(plan.sounds);', render)
@@ -16538,6 +16566,12 @@ class ScrewPlayTests(TestCase):
         for decl in ('isolation: isolate;', 'flex: 1 1 auto;', 'min-height: 198px;', 'margin: -4px 0;'):
             self.assertIn(decl, panel, decl)
         self.assertIn('pointer-events: none;', rule('.screw-bolt.covered'))
+        # the review fix: the play screen clips while anything of the screw
+        # moves, so a falling plate never makes the page scroll
+        self.assertIn('overflow: clip;', rule('#screen-play:has(.screw-temp)'))
+        mitten = rule('.screw-mitten')
+        for decl in ('position: absolute;', 'pointer-events: none;', 'opacity: 0;'):
+            self.assertIn(decl, mitten, decl)
         self.assertIn('visibility: hidden;', rule('.screw-bolt.out'))
         self.assertIn('filter: brightness(0.68);', rule('.screw-bolt.covered .bolt-head'))
         # only palette variables in the screw's rules

@@ -16,7 +16,8 @@
 //   - a wrong bolt (the word's own misses one more): it jiggles, and the
 //     slot it was tapped for flashes red
 //   - his letter on the word's second miss (screw.js hintBolt): after the
-//     wrong bolt's jiggle, his bolt glows; the plain bolts over it unscrew
+//     wrong bolt's jiggle, his bolt glows while his mitten (coach.js's
+//     pointing mitten) taps it; the plain bolts over it unscrew
 //     into the cup one after the other, top plate first, plates falling as
 //     they empty; then his bolt unscrews and flies to its slot
 //   - the reveal (screw.js revealAll): the word's letters fly from their
@@ -24,7 +25,9 @@
 //     plates left fall, the top one first, with their bolts
 // Reduced motion: fades only, at the same times (a copy fades out where it
 // was, a letter fades in in its slot, the wrong bolt dips, the flash and
-// the glow are fades already). Its sounds (audio.js screwSound: a ratchet
+// the glow are fades already, his mitten fades in and out where it taps).
+// While any of it runs, game.css clips the play screen (#screen-play with
+// a `screw-temp` in it), so a falling plate never makes the page scroll. Its sounds (audio.js screwSound: a ratchet
 // as a bolt turns, a clink as it lands, a clang as a plate falls, a thunk
 // for a wrong bolt) play from the same plan, under reduced motion too.
 
@@ -32,6 +35,7 @@ import { isIn } from './screw.js';
 import { MOTION } from './motion.js';
 import { screwSound } from './audio.js';
 import { panelKey } from './screwview.js';
+import { COACH } from './coach.js';
 
 // The numbers (ms and px; starting values the human tunes):
 //   spin     a bolt unscrewing: `turns` turns while it lifts to `lift`
@@ -43,6 +47,11 @@ import { panelKey } from './screwview.js';
 //   jiggle   a wrong bolt turning back and forth, `turn` degrees at most
 //   flash    the slot's red flash
 //   glow     his bolt's glow before he unscrews it
+//   tap      his mitten's tap on it, during the glow: it comes in `back` px
+//            back along its arm, turned `turn` degrees (pointing down and
+//            in; mirrored for a bolt on the panel's left half), presses to
+//            `press` with its fingertip `aim` of a head's width up and back
+//            from the bolt's middle, and goes; `show` its opacity
 //   gap      ms between the plain bolts he takes out for his letter
 //   after    ms from the last of them leaving to his own bolt turning
 //   plates   ms between the plates a reveal drops, the top one first
@@ -55,6 +64,7 @@ export const SCREW_FX = {
     jiggle: { ms: 300, turn: 14 },
     flash: { ms: 450 },
     glow: { ms: 500 },
+    tap: { turn: 30, back: 10, press: 0.88, aim: 0.25, show: 0.95 },
     gap: 400,
     after: 150,
     plates: 120,
@@ -84,7 +94,8 @@ export function fxView(current) {
 // `fell` the plates that fell (the copies drawn); `steps` each { kind, at,
 // ms, ... } (ms from now): 'spin' (bolt), 'fly' (bolt, slot), 'drop'
 // (bolt), 'fall' (plate, riders: the bolts that fall with it), 'jiggle'
-// (bolt), 'flash' (slot), 'glow' (bolt); `sounds` audio.js screwSound's
+// (bolt), 'flash' (slot), 'glow' (bolt), 'tap' (bolt: his mitten, with the
+// glow); `sounds` audio.js screwSound's
 // schedule ([name, seconds, ...args]); `length` ms until the last step
 // ends (main.js waits it before a word the motion finishes is settled).
 // Nothing for a new word, or none.
@@ -145,6 +156,7 @@ export function fxPlan(prev, now) {
         if (hint !== -1) {
             const his = now.placed[hint].tileId;
             step({ kind: 'glow', bolt: his, at: t, ms: F.glow.ms });
+            step({ kind: 'tap', bolt: his, at: t, ms: F.glow.ms });
             t += F.glow.ms;
         }
         cupped.forEach((id, k) => {
@@ -264,6 +276,7 @@ function play(plan, prev, reduced) {
         else if (s.kind === 'jiggle') jiggle(copies.get(s.bolt) || board.querySelector(`.screw-bolt[data-bolt="${s.bolt}"]`), s, reduced);
         else if (s.kind === 'flash') flash(s);
         else if (s.kind === 'glow') glow(copies.get(s.bolt), s, reduced);
+        else if (s.kind === 'tap') tap(board, copies.get(s.bolt), prev.panel.bolts[s.bolt], s, reduced);
     });
 }
 
@@ -382,4 +395,45 @@ function glow(copy, s, reduced) {
         ? [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
         : [{ opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1.15, offset: 0.4 }, { opacity: 0.8, scale: 1, offset: 0.7 }, { opacity: 0, scale: 1.1 }];
     ring.animate(frames, { duration: s.ms, delay: s.at, fill: 'both' }).finished.then(gone(ring), () => {});
+}
+
+// His mitten taps his bolt as it glows (BACKLOG M8a: "his mitten tapping
+// it"): coach.js's pointing mitten, in the panel over the plates, its
+// fingertip a little up and back from the bolt's middle so the letter
+// shows; from the upper left, or the upper right (mirrored) for a bolt on
+// the panel's left half, so it stays on the panel. It takes no taps and
+// goes when the glow ends. Reduced motion: it fades in and out where it
+// taps.
+function tap(board, copy, bolt, s, reduced) {
+    if (!copy || !bolt) return;
+    const T = F.tap;
+    const left = bolt.x < 50;
+    const head = copy.querySelector('.bolt-head');
+    const size = head ? head.getBoundingClientRect().width : 0;
+    const w = COACH.width;
+    const h = w * (118 / 203);
+    const dir = left ? 1 : -1;
+    const at = {
+        x: (parseFloat(copy.style.left) || 0) + copy.offsetWidth / 2 + dir * T.aim * size,
+        y: (parseFloat(copy.style.top) || 0) + copy.offsetHeight / 2 - T.aim * size,
+    };
+    const turn = left ? -T.turn : T.turn;
+    const flip = left ? ' scaleX(-1)' : '';
+    const frame = (extra = '') => `translate(${(at.x - w * COACH.tip[0]).toFixed(1)}px, ${(at.y - h * COACH.tip[1]).toFixed(1)}px) rotate(${turn}deg)${flip} ${extra}`;
+    const hand = document.createElement('img');
+    hand.className = 'screw-temp screw-mitten';
+    hand.src = COACH.src;
+    hand.alt = '';
+    hand.setAttribute('aria-hidden', 'true');
+    hand.style.width = `${w}px`;
+    hand.style.transformOrigin = `${COACH.tip[0] * 100}% ${COACH.tip[1] * 100}%`;
+    board.appendChild(hand);
+    const away = `translate(${-T.back}px, ${-T.back}px)`;
+    const frames = reduced
+        ? [{ transform: frame(), opacity: 0 }, { transform: frame(), opacity: T.show, offset: 0.3 },
+            { transform: frame(), opacity: T.show, offset: 0.7 }, { transform: frame(), opacity: 0 }]
+        : [{ transform: frame(away), opacity: 0 }, { transform: frame(away), opacity: T.show, offset: 0.2 },
+            { transform: frame(`scale(${T.press})`), opacity: T.show, offset: 0.45 },
+            { transform: frame(away), opacity: T.show, offset: 0.75 }, { transform: frame(away), opacity: 0 }];
+    hand.animate(frames, { duration: s.ms, delay: s.at, fill: 'both', easing: 'ease-in-out' }).finished.then(gone(hand), () => {});
 }

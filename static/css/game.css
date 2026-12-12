@@ -4531,6 +4531,30 @@ body[data-game="screw"] #reset-btn {
     filter: none;
 }
 
+/* While screwfx.js moves anything (a `screw-temp` copy in the scene: a
+   bolt turning, flying or dropping, a plate falling out of view, the
+   flash, the glow, his mitten), the play screen clips it, so a falling
+   plate or a turned one never widens or lengthens the page (BACKLOG B-236
+   review; as the TV's win clips its sides, B-227). */
+#screen-play:has(.screw-temp) {
+    overflow: clip;
+}
+
+/* his mitten tapping his bolt (screwfx.js tap; coach.js's mitten image):
+   in the panel over its plates and bolts, no taps */
+.screw-mitten {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 40;
+    height: auto;
+    opacity: 0;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+    filter: drop-shadow(3px 6px 6px var(--shadow-contact));
+}
+
 /* screwfx.js: the red flash on the slot a wrong bolt was tapped for, and
    the amber ring round his bolt before he unscrews it */
 .slot-flash {
