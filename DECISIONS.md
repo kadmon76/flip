@@ -2162,3 +2162,7 @@ Append-only. One entry per choice an agent made without asking (per ask-rule).
 - chose (Claude): the screw puzzle's design (BACKLOG M8a): plates and bolts drawn in code; plain bolts are free to unscrew; a letter bolt that is not the next letter is a wrong check (classic's bulbs, hint and reveal); no lever, no check press; boosts off in this game for now.
 - fixed: B-232, B-233 and B-234 were merged (#122, #125, #128) but had no `status:` line; added, so the next run does not pick B-232 again.
 - reversible: yes.
+
+## 2026-12-12 — Rule suggestions from the B-234 review applied (issue #127; consumed at the start of batch run 20261212-211406)
+- chose: the human answered #127 "A. Apply, B. Apply" (closed 2026-11-28). B-234 shipped with the default (skip both) in PR #128, which is merged, so the answer is consumed now. Applied verbatim: A, CHARACTER.md "During a boss", the table's bossPair row "a pair" -> "a pair, or a fake called out by a second tap (B-234)", and the voice line "for a fake caught (the right word, never the fake)" -> "for a fake caught or called out (the right word, never the fake)"; B, PROGRESSION.md "Bosses", "Win and lose.", the gears gain "+1 per fake called out (B-234)" before "+2 for the win". Both pick "apply" over the default "skip"; their only action is these doc lines, which match what B-234 built, so no follow-up backlog item is needed (as for #85, #118 and #121). No backlog item was blocked on #127.
+- reversible: yes (doc lines).

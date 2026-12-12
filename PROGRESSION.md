@@ -118,7 +118,7 @@ cards train telling a right spelling from an almost-right one.
   shown and fix themselves, and he bursts.
 - **Win and lose.** Win: 1 to 3 stars by how far he was from the vent
   (under 45% of the track 3, under 75% 2, else 1), gears 1 per pair, +1
-  for a second pair in a row, +2 for the win, the boss beaten. Lose (he
+  for a second pair in a row, +1 per fake called out (B-234), +2 for the win, the boss beaten. Lose (he
   reaches the vent): the gears earned stay, nothing else is lost; a retry
   is offered. After 2 losses on the same boss he walks 10% slower, 10% more
   per further loss (at most 30% slower); beating him resets it.
