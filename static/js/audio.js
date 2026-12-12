@@ -52,7 +52,13 @@
 //     his ticking as bossview.js calls bossTick; and the robot's voice in
 //     a boss is only the words he reads (a beat's `say`: the word's own
 //     clip as his voice, fetched as the boss starts, bossFetches; no
-//     lines).
+//     lines);
+//   - the screw puzzle's sounds (BACKLOG B-236): effects made in code
+//     (SCREW_SFX: the ratchet while a bolt turns, the clink as it lands in
+//     its slot or the cup, the clang as a plate falls, the soft thunk of a
+//     wrong bolt), through one gain of SCREW_GAIN, quieter than his voice;
+//     screwfx.js plays each transition's at the times its motion has
+//     (screwSound, its schedule: fxPlan's `sounds`).
 // On iPhone the silent switch would mute all of the Web Audio sound: at
 // the first gesture the page asks to play like a media app
 // (navigator.audioSession, where there is one) and a silent clip made in
@@ -155,9 +161,10 @@ export const FILES = {
 // plays whenever a block goes into a slot and may overlap anything. So
 // are the TV's hiss (B-214; made in code, not a pool), the win's chime
 // (B-227; made in code too), a word's own win's sounds (B-228, `sfx`;
-// made in code) and the round end's fanfare (B-230; made in code, before
-// his end line, not under it).
-export const CHANNEL = { correct: 'voice', error: 'voice', swipe: 'fx', locked: 'voice', hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', word: 'voice', line: 'voice' };
+// made in code), the round end's fanfare (B-230; made in code, before
+// his end line, not under it) and the screw puzzle's sounds (B-236; made
+// in code).
+export const CHANNEL = { correct: 'voice', error: 'voice', swipe: 'fx', locked: 'voice', hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', word: 'voice', line: 'voice' };
 
 // The TV's tune-in hiss (BACKLOG B-214, design/reference/tv-motion.html
 // hiss()): white noise `tail` s longer than the hiss, its first samples
@@ -507,6 +514,44 @@ export function bossSounds(beat, cards = 0) {
     if (kind === 'escape') return [['cackle', 0], ['escape', sec(BEAT.escape.laugh)]];
     return [];
 }
+
+// --- The screw puzzle's sounds (BACKLOG B-236) ---
+
+// Every sound of the screw puzzle, made in code: name -> (kit, t, ...args),
+// started at context time `t` with sfxKit's tone and noise, through one
+// gain of SCREW_GAIN (starting values, DECISIONS 2026-12-12):
+//   ratchet  a bolt turning out: `dur` s of quick metal clicks, a little
+//            faster at the end, over a faint low whirr
+//   clink    a bolt landing (in its slot or the cup): two bright short
+//            pings and a tick
+//   clang    a plate falling off: a low metal ring and a knock
+//   thunk    a wrong bolt: a soft low knock, a bolt that won't turn
+// SCREW_GAIN is under SFX_GAIN (0.55), so the puzzle stays quiet next to
+// his voice.
+export const SCREW_GAIN = 0.35;
+export const SCREW_SFX = {
+    ratchet(k, t, dur = 0.35) {
+        const n = Math.max(3, Math.round(dur / 0.04));
+        for (let i = 0; i < n; i++) {
+            const at = t + dur * (1 - (1 - i / n) ** 1.3);
+            k.noise(at, { dur: 0.016, peak: 0.22, type: 'bandpass', f: i % 2 ? 3400 : 2700, q: 5 });
+        }
+        k.tone(t, { type: 'square', f0: 140, f1: 220, dur, peak: 0.025, a: 0.02 });
+    },
+    clink(k, t) {
+        k.tone(t, { type: 'sine', f0: 2350, f1: 2300, dur: 0.12, peak: 0.16, a: 0.002 });
+        k.tone(t + 0.012, { type: 'sine', f0: 3520, dur: 0.08, peak: 0.08, a: 0.002 });
+        k.noise(t, { dur: 0.02, peak: 0.12, type: 'highpass', f: 5000 });
+    },
+    clang(k, t) {
+        for (const [f, p] of [[294, 0.2], [698, 0.12], [1175, 0.08], [1760, 0.05]]) k.tone(t, { type: 'sine', f0: f, f1: f * 0.97, dur: 0.5, peak: p, a: 0.003 });
+        k.noise(t, { dur: 0.06, peak: 0.25, type: 'lowpass', f: 900 });
+    },
+    thunk(k, t) {
+        k.tone(t, { type: 'sine', f0: 160, f1: 90, dur: 0.13, peak: 0.4, a: 0.004 });
+        k.noise(t, { dur: 0.04, peak: 0.12, type: 'lowpass', f: 600 });
+    },
+};
 
 // The clips a boss fetches as it starts (pure): its words' own clips (the
 // cards' `audio`, each once), which the robot reads; nothing else of his
@@ -879,7 +924,7 @@ let ctx = null;             // the AudioContext, made on the first gesture
 // (BACKLOG B-229: a clip a pool at first, one more after each play), and a
 // file two pools name ('hmm no' in error and locked) has one.
 const soundClips = new Map();
-const live = new Set();     // sources now playing (or due, B-224): the pooled clips, his new voice's (B-223, B-224), the TV's hiss (B-214), the win's chime (B-227), a word's own win's sounds (B-228), the round end's fanfare (B-230) and the boss's sounds (B-232), { src, kind }
+const live = new Set();     // sources now playing (or due, B-224): the pooled clips, his new voice's (B-223, B-224), the TV's hiss (B-214), the win's chime (B-227), a word's own win's sounds (B-228), the round end's fanfare (B-230), the boss's sounds (B-232) and the screw puzzle's (B-236), { src, kind }
 // When his voice last went quiet (BACKLOG B-226): the performance.now() ms
 // at which a clip of his voice last ended or was cut (-Infinity before he
 // ever spoke), for the quiet gap (character.js CHATTER.TALK_GAP, saysLine).
@@ -1601,6 +1646,47 @@ function bossPlay(schedule) {
 export function bossTick(near = false) {
     if (state.screen !== 'boss') return;
     bossPlay([['tick', 0]]);
+}
+
+// --- The screw puzzle (BACKLOG B-236) ---
+
+// Each source of the screw puzzle's sounds joins the playing ones as
+// 'screw' until it ends, so the mute stops it.
+function keepScrew(...sources) {
+    for (const src of sources) {
+        const entry = { src, kind: 'screw' };
+        live.add(entry);
+        src.onended = () => live.delete(entry);
+    }
+}
+
+// The screw puzzle's sounds of one transition (screwfx.js calls it as its
+// motion starts): `schedule` ([[name, at s from now, ...args]], screwfx.js
+// fxPlan's `sounds`), each of SCREW_SFX at its time through one gain of
+// SCREW_GAIN. Effects: they may overlap anything. Muted or before the
+// first gesture: nothing.
+export function screwSound(schedule) {
+    if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;
+    try {
+        if (ctx.state !== 'running') {
+            const p = ctx.resume();
+            if (p && p.catch) p.catch(() => {});
+        }
+        const t0 = ctx.currentTime || 0;
+        let kit = null;
+        for (const [name, at, ...args] of schedule) {
+            if (!hasOwn(SCREW_SFX, name) || typeof at !== 'number') continue;
+            if (!kit) {
+                const out = ctx.createGain();
+                out.gain.value = SCREW_GAIN;
+                out.connect(ctx.destination);
+                kit = sfxKit(ctx, out, keepScrew);
+            }
+            SCREW_SFX[name](kit, t0 + at, ...args);
+        }
+    } catch (e) {
+        // no sound here; the puzzle still plays
+    }
 }
 
 // The boss's sounds still playing or due stop (leaving the boss, a new

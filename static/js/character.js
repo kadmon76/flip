@@ -580,6 +580,26 @@ export const MOMENTS = {
         ],
         sound: null,
     },
+    // The screw puzzle (BACKLOG B-236; screwMoments): a letter bolt lands
+    // in its slot, "Letter placed" with no swipe (the bolt's ratchet and
+    // clink are screwfx.js's); a plate falls, now and then (rare) his
+    // excited look (wide eyes, eyebrows up, a gasp and a pop, his
+    // eyebrows jumping), else the same glance. No lines.
+    boltPlaced: { steps: LETTER_PLACED, sound: null },
+    plateFell: {
+        variants: {
+            glance: { chance: 0.8, steps: LETTER_PLACED },
+            excited: {
+                chance: 0.2,
+                steps: [
+                    { at: 0, sink: 0, head: -4, eyes: 'wide', brows: 'up', hands: 'gasp', look: [-10, 22], pop: 1 },
+                    { at: 0.3, fx: 'browJump' },
+                    { at: 1.2, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+        },
+        sound: null,
+    },
 };
 
 // The kid-idle peek (kidIdle's `peek` step): PEEK.wait seconds after it,
@@ -950,6 +970,9 @@ export function snapshot(state) {
         lockedTaps: state.lockedTaps || 0,
         // the slot holding his second-miss letter (BACKLOG B-206), or -1
         hint: onWord ? current.placed.findIndex((p) => !!p && !!p.hint) : -1,
+        // the screw puzzle's plates fallen so far on this word (BACKLOG
+        // B-236; one more: plateFell), 0 on any other word
+        fallen: onWord && current.panel && Array.isArray(current.panel.fallen) ? current.panel.fallen.length : 0,
         // the slot holding a boost's letter (BACKLOG B-219), or -1, and the
         // boosts the word has taken (one more: boostGiven)
         boost: onWord ? current.placed.findIndex((p) => !!p && !!p.boost) : -1,
@@ -1071,11 +1094,27 @@ function classicMoments(prev, now) {
     return [];
 }
 
+// The screw puzzle's moments on the play screen (BACKLOG B-236): classic's
+// where they mean the same (round start, new picture, wrong, his peek and
+// his letter, third miss, correct, 3 in a row, the dome nudge, kid idle
+// and wake; the round end is the same for every game), read with the
+// slots left out; then a plate fallen (plateFell, now and then his excited
+// look), else a letter bolt into its slot (boltPlaced: "Letter placed"
+// with no swipe). A plain bolt into the cup is no moment. No lines of
+// their own.
+function screwMoments(prev, now) {
+    const shared = classicMoments({ ...prev, placed: now.placed }, now);
+    if (shared.length) return shared;
+    if (now.fallen > prev.fallen) return ['plateFell'];
+    if (now.placed !== prev.placed && blockEntered(prev.placed, now.placed)) return ['boltPlaced'];
+    return [];
+}
+
 // The robot's moments on the play screen per game of games.js GAMES
 // (BACKLOG B-233), by the snapshot's `game`; a snapshot with none (no
 // round named its game) reads as classic's. Every game has an entry; a
 // later game adds its own.
-const GAME_MOMENTS = { classic: classicMoments };
+const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments };
 
 // Whether a block went into a slot between two snapshots' `placed`
 // (tile ids per slot, '-' for an empty one): some slot now holds a block
@@ -1268,7 +1307,7 @@ export function pressDue(state, armed) {
 
 // The snapshot before any state was seen: where renderRobot and audio.js's
 // renderSound start comparing from.
-export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
+export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
 
 // --- Render ---
 

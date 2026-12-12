@@ -18,9 +18,12 @@
 // boost button and the scrim are wired in main.js). The tray and the
 // glowing slots are placed from where the console, the boost button and
 // the slots are on screen (fixed, as the page cannot scroll under the
-// scrim). The tray's pop-in is feedback.js's.
+// scrim). The tray's pop-in is feedback.js's. A round of a game with no
+// boosts (games.js boostsOff: the screw puzzle, BACKLOG B-236) keeps the
+// button off.
 
 import { boostOn, offered, pickable, COSTS } from './boost.js';
+import { boostsOff } from './games.js';
 import { cog } from './cogs.js';
 import { slotLayout } from './layout.js';
 
@@ -114,7 +117,7 @@ export function renderBoost(state, { onPick, onSlot }) {
     const layer = $('boost-layer');
     if (!btn || !layer) return;
     const { current } = state;
-    const on = state.screen === 'play' && boostOn(current);
+    const on = state.screen === 'play' && !boostsOff(state.round && state.round.game) && boostOn(current);
     btn.disabled = !on;
     const menu = on ? state.boostMenu : null;
     layer.hidden = menu !== 'tray' && menu !== 'pick';

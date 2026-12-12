@@ -4272,3 +4272,284 @@ body[data-screen="boss"] #screen-play .console::after {
         transition: none;
     }
 }
+
+/* --- The screw puzzle (BACKLOG B-236, M8a; screwview.js, screwfx.js) ---
+   A round of the screw puzzle (screens.js mirrors state.round.game onto
+   body[data-game] on the play screen) shows its panel in the bench's
+   place and its cup at the lever's place on the console; the bench and
+   the lever are hidden (no block is dragged, nothing is sent back). The
+   panel is the bench's box: from the rail's bottom to the console's top
+   (the 4px flex gaps taken back by its margins), at least 198px tall so a
+   bolt's sites stay about 48px apart (a shorter window pans, as the bench
+   does). It is its own stacking context: plates and bolts stack inside it
+   (screwview.js plateZ, boltZ), and a letter flying to its slot
+   (screwfx.js, z-index 30) passes over it. Drawn in code, lit from the
+   upper left, in the palette; a new scene object until a design pass
+   (DECISIONS 2026-12-12). */
+.screw-panel,
+.screw-cup {
+    display: none;
+}
+
+body[data-game="screw"] .screw-panel,
+body[data-game="screw"] .screw-cup {
+    display: block;
+}
+
+body[data-game="screw"] #letter-tray,
+body[data-game="screw"] #reset-btn {
+    display: none;
+}
+
+.screw-panel {
+    position: relative;
+    isolation: isolate;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 198px;
+    margin: -4px 0;
+}
+
+.screw-defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
+
+.screw-board,
+.screw-fall {
+    position: absolute;
+    inset: 0;
+}
+
+.screw-fall,
+.screw-temp {
+    pointer-events: none;
+}
+
+/* the gradients' stops (screwview.js defs) */
+.st-brass-hi { stop-color: var(--brass-hi); }
+.st-brass { stop-color: var(--brass); }
+.st-brass-dark { stop-color: var(--brass-dark); }
+.st-brass-dark-lo { stop-color: var(--brass-dark-lo); }
+.st-cream-hi { stop-color: var(--cream-hi); }
+.st-cream { stop-color: var(--cream); }
+.st-cream-lo { stop-color: var(--cream-lo); }
+.st-charcoal-hi { stop-color: var(--charcoal-hi); }
+.st-charcoal { stop-color: var(--charcoal); }
+
+/* A plate: a brass sheet (every other layer a deeper brass), a darker
+   rim, a highlight along its top and left edges, a hole under each of its
+   bolts and a soft contact shadow down-right. It takes no taps; a fallen
+   one is hidden (screwfx.js lets a copy of it fall). */
+.screw-plate {
+    position: absolute;
+    pointer-events: none;
+    filter: drop-shadow(2px 4px 4px var(--shadow-contact));
+}
+
+.screw-plate svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.screw-plate.fallen {
+    visibility: hidden;
+}
+
+.plate-rim {
+    stroke: var(--brass-dark);
+    stroke-width: 0.5;
+}
+
+.tone-deep .plate-rim {
+    stroke: var(--brass-dark-lo);
+}
+
+.plate-shine {
+    stroke: var(--brass-hi);
+    stroke-width: 0.5;
+    stroke-linecap: round;
+}
+
+.tone-deep .plate-shine {
+    stroke: var(--brass);
+}
+
+.plate-hole {
+    fill: var(--charcoal);
+    stroke: var(--brass-dark-lo);
+    stroke-width: 0.4;
+}
+
+/* A bolt: its tap area (at least 48px square, screwview.js VIEW.hit) with
+   its head in the middle, --head wide (screwview.js: the bolt's radius at
+   the panel's scale). A covered bolt is dimmed and takes no tap; a bolt
+   out of the panel is hidden. */
+.screw-bolt {
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.screw-bolt:disabled {
+    cursor: default;
+}
+
+.screw-bolt.covered {
+    pointer-events: none;
+}
+
+.screw-bolt.out {
+    visibility: hidden;
+}
+
+.bolt-head {
+    position: relative;
+    display: block;
+    width: var(--head, 36px);
+    height: var(--head, 36px);
+    filter: drop-shadow(1px 2px 2px var(--shadow-deep));
+    transition: transform 80ms ease-out;
+}
+
+.bolt-head svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.screw-bolt.covered .bolt-head {
+    filter: brightness(0.68);
+}
+
+.screw-bolt:not(:disabled):active .bolt-head {
+    transform: scale(0.92);
+}
+
+.bolt-washer {
+    stroke: var(--brass-dark-lo);
+    stroke-width: 0.5;
+}
+
+.bolt-hex {
+    stroke: var(--charcoal);
+    stroke-width: 0.5;
+}
+
+.bolt-slot {
+    stroke: var(--bench-deep);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+}
+
+.bolt-edge {
+    stroke: var(--cream-lo);
+    stroke-width: 0.6;
+}
+
+/* a letter bolt's letter: Andika Bold in ink, as the blocks' */
+.bolt-letter {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-bottom: 0.08em;
+    font-family: var(--font-block);
+    font-weight: 700;
+    font-size: calc(var(--head, 36px) * 0.62);
+    font-variant-ligatures: none;
+    line-height: 1;
+    color: var(--ink);
+    pointer-events: none;
+    user-select: none;
+}
+
+/* The cup on the console at the lever's place: a shallow brass dish
+   drawn in code, the plain bolts in it small (the first six). No taps. */
+.screw-cup {
+    position: absolute;
+    left: 13.4%;
+    top: 50%;
+    width: calc(var(--console-w) * 0.17);
+    aspect-ratio: 3 / 2;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.cup-dish {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.cup-shadow {
+    fill: var(--shadow-contact);
+}
+
+.cup-inside {
+    fill: var(--brass-dark-lo);
+}
+
+.cup-rim {
+    stroke: var(--brass-hi);
+    stroke-width: 1.2;
+}
+
+.cup-pips {
+    position: absolute;
+    inset: 0;
+}
+
+.cup-pip {
+    position: absolute;
+    width: 0;
+    height: 0;
+}
+
+.cup-pip .bolt-head {
+    position: absolute;
+    left: -6px;
+    top: -6px;
+    width: 12px;
+    height: 12px;
+    filter: none;
+}
+
+/* screwfx.js: the red flash on the slot a wrong bolt was tapped for, and
+   the amber ring round his bolt before he unscrews it */
+.slot-flash {
+    position: absolute;
+    inset: -3px;
+    border-radius: 9px;
+    background: var(--glow-error);
+    box-shadow: 0 0 10px var(--error);
+    opacity: 0;
+}
+
+.screw-glow {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: calc(var(--head, 36px) * 1.2);
+    height: calc(var(--head, 36px) * 1.2);
+    margin: calc(var(--head, 36px) * -0.6) 0 0 calc(var(--head, 36px) * -0.6);
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px var(--amber), 0 0 14px 6px var(--glow-amber);
+    opacity: 0;
+}

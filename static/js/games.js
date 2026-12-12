@@ -7,8 +7,9 @@
 // results are stored with `counts: false` (resultOf), which progress.js
 // afterRound leaves out of `solved`, which earns no sticker (main.js
 // settle), and which keeps a word on the missed list even when right
-// (missed.js afterRound). Only classic (today's spelling game) is built;
-// each later game adds its row when it is built.
+// (missed.js afterRound). Built: classic (today's spelling game) and the
+// screw puzzle (BACKLOG B-236, M8a; screw.js); each later game adds its row
+// when it is built.
 //
 // Pure: no DOM, no storage, no module state; a Django test runs it through
 // node. The last game played is kept per player by lastgame.js, the slot
@@ -23,13 +24,26 @@ import { stations } from './progress.js';
 // `words`: 'round', the round's words (round.js pickRound), or 'solved',
 // the player's solved words across themes, played only with `minWords` of
 // them at least (playable).
+// The screw puzzle opens at stage 2 until the runner's gates mode (M8b)
+// is built, then at stage 3, as M8's table has it (BACKLOG B-236).
 export const GAMES = [
     { id: 'classic', unlockStage: 1, spelling: true, words: 'round' },
+    { id: 'screw', unlockStage: 2, spelling: true, words: 'round' },
 ];
 
 // The game every round falls back to: always unlocked, the tutorial
 // word's.
 export const CLASSIC = 'classic';
+
+// The games whose words take no boost (BACKLOG B-236; M8a: boosts are off
+// in the screw puzzle for now): boosttray.js keeps the boost button off
+// while a round of one plays.
+export const NO_BOOSTS = ['screw'];
+
+// Whether a round of game `id` plays without boosts (NO_BOOSTS).
+export function boostsOff(id) {
+    return NO_BOOSTS.includes(id);
+}
 
 // How often a round plays a game other than classic (starting values the
 // human tunes, DECISIONS 2026-11-27): a recognition game with chance

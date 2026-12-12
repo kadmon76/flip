@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=42">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=43">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -219,6 +219,12 @@
         </div>
         <div id="letter-boxes" class="letter-boxes"></div>
         <div id="letter-tray" class="letter-tray"></div>
+        <!-- The screw puzzle (BACKLOG B-236, PROGRESSION.md "Games"): its
+             panel of plates and bolts in the bench's place, drawn in code
+             by screwview.js and moved by screwfx.js; game.css keyed on
+             body[data-game="screw"] (screens.js) shows it and hides the
+             bench. Labels are aria only. -->
+        <div id="screw-panel" class="screw-panel" role="group" aria-label="Panel"></div>
         <!-- The boss (BACKLOG B-232, PROGRESSION.md "Bosses"): the thief
              bot's screen is this scene with state.screen 'boss' (screens.js
              shows #screen-play for it, CSS keyed on body[data-screen]
@@ -356,6 +362,10 @@
                  drawn in code, thief.js): the part drops into it when the
                  thief is beaten -->
             <div id="boss-window" class="boss-window" aria-hidden="true"></div>
+            <!-- the screw puzzle's cup (BACKLOG B-236; its rounds only, at
+                 the lever's place, drawn in code, screwview.js): the plain
+                 bolts drop into it -->
+            <div id="screw-cup" class="screw-cup" aria-hidden="true"></div>
             <button id="reset-btn" class="ctl" type="button" aria-label="Reset">
                 <span class="sprite">
                     <img class="lever-up" src="{% static 'images/ui/lever-up.webp' %}" alt="" />

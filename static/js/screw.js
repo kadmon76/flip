@@ -32,7 +32,7 @@
 
 import { stageRules } from './stage.js';
 import { extraLetters, shuffle } from './round.js';
-import { isBreak } from './layout.js';
+import { isBreak, ONE_ROW_MAX } from './layout.js';
 
 // The panel's numbers (starting values the human tunes, DECISIONS
 // 2026-12-12):
@@ -45,6 +45,11 @@ import { isBreak } from './layout.js';
 //                area)
 //   robot        the robot's corner (CLAUDE.md: at rest nothing covers
 //                him): no plate reaches into it
+//   robotTall    the robot's corner for a word whose rail takes two rows
+//                (more than layout.js ONE_ROW_MAX letters, BACKLOG B-213):
+//                the bench under that rail is shorter, so the panel is
+//                drawn smaller and his head reaches higher up it (BACKLOG
+//                B-236; cornerOf)
 //   pad          how far a plate's edge stands past its outer bolts'
 //                centres, at random per side
 //   reach        a plate that covers its neighbour's bolt stops this far
@@ -65,6 +70,7 @@ export const PANEL = {
     radius: 5.5,
     sites: { cols: 6, rows: 4, x: 10, y: 9, dx: 16, dy: 15 },
     robot: { x: 0, y: 48, w: 38, h: 16 },
+    robotTall: { x: 0, y: 36, w: 38, h: 28 },
     pad: { min: 7, max: 8.5 },
     reach: { min: 0, max: 2 },
     reachChance: 0.6,
@@ -83,6 +89,27 @@ export function countsOf(length) {
     const keys = Object.keys(PANEL.plates).map(Number).sort((a, b) => a - b);
     const n = Math.min(Math.max(Number.isInteger(length) ? length : 0, keys[0]), keys[keys.length - 1]);
     return { plates: PANEL.plates[n], plain: PANEL.plain[n] };
+}
+
+// The robot's corner of a word of `length` letters (BACKLOG B-236): a
+// word whose rail takes two rows (more than layout.js ONE_ROW_MAX letters)
+// has PANEL.robotTall, any other PANEL.robot.
+export function cornerOf(length) {
+    return Number.isInteger(length) && length > ONE_ROW_MAX ? PANEL.robotTall : PANEL.robot;
+}
+
+// Random numbers from a seed (mulberry32): the same seed, the same
+// numbers. main.js draws a seed per word and hands `seeded(seed)` to
+// screwWord, so a word's panel can be made again from its seed (BACKLOG
+// B-236).
+export function seeded(seed) {
+    let a = Number.isFinite(seed) ? seed | 0 : 0;
+    return () => {
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
 }
 
 // --- Geometry ---
@@ -164,11 +191,11 @@ const SHAPES = {
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 // Whether site (c, r) exists and a plate round a bolt there stays out of
-// the robot's corner.
-function open(c, r) {
+// the robot's corner (`corner`, cornerOf).
+function open(c, r, corner = PANEL.robot) {
     if (c < 0 || r < 0 || c >= S.cols || r >= S.rows) return false;
     const p = PANEL.pad.max;
-    return !meets({ x: siteX(c) - p, y: siteY(r) - p, w: 2 * p, h: 2 * p }, PANEL.robot);
+    return !meets({ x: siteX(c) - p, y: siteY(r) - p, w: 2 * p, h: 2 * p }, corner);
 }
 
 const siteKey = (c, r) => `${c},${r}`;
@@ -187,7 +214,7 @@ function spanSites(p) {
 // the stage's extra letters (round.js extraLetters, the beginner confusions
 // first; stageRules extras), how many plain bolts and plates (countsOf;
 // every plate gets a bolt, at most PANEL.perPlate.max) and each letter's
-// first and last place on the panel.
+// first and last place on the panel, and the robot's corner (cornerOf).
 function specOf(entry, stage, rand) {
     const word = entry && typeof entry.word === 'string' ? entry.word : '';
     const rules = stageRules(stage);
@@ -204,7 +231,7 @@ function specOf(entry, stage, rand) {
         if (!has(first, letter)) first[letter] = pos;
         last[letter] = pos;
     }
-    return { word, letters, extras, plain, plates, total, first, last, lively: word.length >= 3 };
+    return { word, letters, extras, plain, plates, total, first, last, lively: word.length >= 3, corner: cornerOf(word.length) };
 }
 
 // How many bolts each of `count` plates holds: `total` in all, 1 to
@@ -222,8 +249,8 @@ function split(total, count, rand) {
 // The plates' spans on the sites, the biggest first, each touching a bolt
 // of one placed before it where it can (so plates can reach over their
 // neighbours), at random; then the whole cluster moved to the box's middle.
-// null when a plate finds no room.
-function pack(sizes, rand) {
+// Out of the robot's corner `corner`. null when a plate finds no room.
+function pack(sizes, rand, corner = PANEL.robot) {
     const claimed = new Set();
     const bolted = new Set();
     const placed = [];
@@ -235,7 +262,7 @@ function pack(sizes, rand) {
             for (let r0 = 0; r0 + h <= S.rows; r0++) {
                 for (let c0 = 0; c0 + w <= S.cols; c0++) {
                     const p = { c0, r0, c1: c0 + w - 1, r1: r0 + h - 1, cells: cells.map(([c, r]) => [c0 + c, r0 + r]) };
-                    if (spanSites(p).every(([c, r]) => open(c, r) && !claimed.has(siteKey(c, r)))) all.push(p);
+                    if (spanSites(p).every(([c, r]) => open(c, r, corner) && !claimed.has(siteKey(c, r)))) all.push(p);
                 }
             }
         }
@@ -247,14 +274,14 @@ function pack(sizes, rand) {
         pick.cells.forEach(([c, r]) => bolted.add(siteKey(c, r)));
         placed.push(pick);
     }
-    return centred(placed);
+    return centred(placed, corner);
 }
 
 // The plates moved by whole sites so the cluster sits in the middle of the
 // box, or as near to it as the robot's corner lets it (of the moves that
 // keep every site open, the one that brings the cluster's middle nearest
 // the box's; the smaller move on a tie).
-function centred(plates) {
+function centred(plates, corner = PANEL.robot) {
     const sites = plates.flatMap(spanSites);
     const cs = sites.map(([c]) => c);
     const rs = sites.map(([, r]) => r);
@@ -263,7 +290,7 @@ function centred(plates) {
     let best = [0, 0];
     for (let dc = -S.cols + 1; dc < S.cols; dc++) {
         for (let dr = -S.rows + 1; dr < S.rows; dr++) {
-            if (!sites.every(([c, r]) => open(c + dc, r + dr))) continue;
+            if (!sites.every(([c, r]) => open(c + dc, r + dr, corner))) continue;
             const better = off([dc, dr]) - off(best);
             if (better < -1e-9 || (Math.abs(better) < 1e-9 && Math.abs(dc) + Math.abs(dr) < Math.abs(best[0]) + Math.abs(best[1]))) best = [dc, dr];
         }
@@ -280,10 +307,11 @@ const between = (lo, hi, rand) => round1(lo + rand() * (hi - lo));
 // A plate's rect from its edges.
 const rectOf = (p) => ({ x: p.edges.l, y: p.edges.t, w: round1(p.edges.r - p.edges.l), h: round1(p.edges.b - p.edges.t) });
 
-// Whether a plate's rect is in the box and out of the robot's corner.
-function placeable(p) {
+// Whether a plate's rect is in the box and out of the robot's corner
+// `corner`.
+function placeable(p, corner = PANEL.robot) {
     const rect = rectOf(p);
-    return rect.x >= 0 && rect.y >= 0 && rect.x + rect.w <= PANEL.box.w && rect.y + rect.h <= PANEL.box.h && !meets(rect, PANEL.robot);
+    return rect.x >= 0 && rect.y >= 0 && rect.x + rect.w <= PANEL.box.w && rect.y + rect.h <= PANEL.box.h && !meets(rect, corner);
 }
 
 // The share of bolt `b`'s head that no plate above its own covers.
@@ -302,9 +330,10 @@ function seenShare(b, plates) {
 // their edges, PANEL.pad past their outer bolts' centres, at random per
 // side (makePanel then lets some reach over a lower neighbour's bolt,
 // reach); and the bolts: { c, r, x, y, plate } (`plate` an index into the
-// plates). With PANEL's numbers no plate covers a bolt yet: a pad stops at
-// least a unit short of the next site's head.
-function layOut(packed, layers, rand) {
+// plates), and the robot's corner `corner` the plates keep out of. With
+// PANEL's numbers no plate covers a bolt yet: a pad stops at least a unit
+// short of the next site's head.
+function layOut(packed, layers, rand, corner = PANEL.robot) {
     const pad = () => between(PANEL.pad.min, PANEL.pad.max, rand);
     const plates = packed.map((p, i) => ({
         ...p,
@@ -312,7 +341,7 @@ function layOut(packed, layers, rand) {
         edges: { l: round1(siteX(p.c0) - pad()), r: round1(siteX(p.c1) + pad()), t: round1(siteY(p.r0) - pad()), b: round1(siteY(p.r1) + pad()) },
     }));
     const bolts = plates.flatMap((p, i) => p.cells.map(([c, r]) => ({ c, r, x: siteX(c), y: siteY(r), plate: i })));
-    return { plates, bolts };
+    return { plates, bolts, corner };
 }
 
 // The sites just past side `side` of plate `p` ('l', 'r', 't' or 'b') and
@@ -338,7 +367,7 @@ function reach(layout, i, side, short) {
     if (!under) return false;
     const was = p.edges[side];
     p.edges[side] = edge;
-    if (placeable(p) && bolts.every((b) => seenShare(b, plates) >= PANEL.seen)) return true;
+    if (placeable(p, layout.corner) && bolts.every((b) => seenShare(b, plates) >= PANEL.seen)) return true;
     p.edges[side] = was;
     return false;
 }
@@ -478,7 +507,7 @@ function plainLayout(spec, rand) {
             const c0 = at % S.cols;
             const r0 = Math.floor(at / S.cols);
             const cells = Array.from({ length: size }, (_, k) => [c0 + k, r0]);
-            if (cells.every(([c, r]) => c < S.cols && open(c, r) && !claimed.has(siteKey(c, r)))) {
+            if (cells.every(([c, r]) => c < S.cols && open(c, r, spec.corner) && !claimed.has(siteKey(c, r)))) {
                 spot = { c0, r0, c1: c0 + size - 1, r1: r0, cells };
                 at += size - 1;
             }
@@ -487,7 +516,7 @@ function plainLayout(spec, rand) {
         spot.cells.forEach(([c, r]) => claimed.add(siteKey(c, r)));
         bars.push(spot);
     }
-    const layout = layOut(centred(bars), bars.map((b, k) => n - 1 - k), rand);
+    const layout = layOut(centred(bars, spec.corner), bars.map((b, k) => n - 1 - k), rand, spec.corner);
     const [top, next] = layout.plates;
     const joined = !!next && next.r0 === top.r0 && next.c0 === top.c1 + 1 && sizes[0] <= spec.plain;
     if (joined) reach(layout, 0, 'r', 1);
@@ -557,9 +586,9 @@ function panelOf(layout, labels) {
 export function makePanel(entry, stage, rand = Math.random) {
     const spec = specOf(entry, stage, rand);
     for (let t = 0; t < PANEL.tries; t++) {
-        const packed = pack(split(spec.total, spec.plates, rand), rand);
+        const packed = pack(split(spec.total, spec.plates, rand), rand, spec.corner);
         if (!packed) continue;
-        const layout = layOut(packed, shuffle(packed.map((p, i) => i), rand), rand);
+        const layout = layOut(packed, shuffle(packed.map((p, i) => i), rand), rand, spec.corner);
         for (const i of shuffle(layout.plates.map((p, j) => j), rand)) {
             for (const side of shuffle(['l', 'r', 't', 'b'], rand)) {
                 if (rand() < PANEL.reachChance) reach(layout, i, side, between(PANEL.reach.min, PANEL.reach.max, rand));

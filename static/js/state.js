@@ -95,8 +95,9 @@ export const state = {
     // stars, celebrate.js pops it in). game (BACKLOG B-233): the game the
     // round plays, a games.js GAMES id picked by main.js startRound
     // (games.js pickGame; the tutorial word's round is classic) and fixed
-    // for the round; main.js PLAYS and character.js GAME_MOMENTS play it;
-    // null while no round is in play.
+    // for the round; main.js PLAYS and character.js GAME_MOMENTS play it
+    // ('classic', or 'screw', the screw puzzle, BACKLOG B-236); null while
+    // no round is in play.
     round: { index: 0, size: 5, stage: null, bulbs: 3, results: [], cleared: [], justCleared: false, keyEarned: false, spareEarned: false, game: null },
     // A round is being set up: true from a tap that starts one (a station
     // on the stage map, play again) until main.js startRound has the theme's data file
@@ -149,6 +150,14 @@ export const state = {
         // with one is not clean (gears.js isClean). Counted apart from the
         // round's bulbs (`lives`).
         misses: 0,
+        // A screw puzzle's word (BACKLOG B-236, screw.js screwWord; absent
+        // on classic's) also has: panel (its plates and bolts, screw.js
+        // makePanel; its letter bolts' ids are the blocks' tile ids, and
+        // its tray holds only the blocks in slots, all locked), wrongBolt
+        // (the bolt of its last wrong tap while 'wrong', else null; screw.js
+        // tapBolt), missBolt (the same, kept through his letter and the
+        // reveal, for screwfx.js's jiggle; main.js onBolt) and seed (the
+        // seed its panel was made from, main.js screwPlayWord).
     },
     // The round's bulbs still lit (BACKLOG B-231, bulbs.js): set to
     // round.bulbs when a round starts (3 and the player's spare bulbs), one
