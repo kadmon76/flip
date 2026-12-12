@@ -665,6 +665,7 @@ Decided by the human on 2026-11-07: every stage ends with a boss that plays diff
   - Pure parts with no DOM, tested through `node`: the deck (pairs, missed first, fakes never equal to a real word and never read), the fake maker and the letter diff, the stage table, the clock (position from time, knock-back, push, the slower walk after losses), pair checks (pair, fake caught, miss), stars and gears, the gate (which stages are open given `cleared` and `bosses`, old saves).
   - Docs: PROGRESSION.md (a "Bosses" section: the gate, the deck, the table, win and lose); CLAUDE.md (the new modules in the architecture list, `bosses`/`bossLosses` in progress.js's bullet, the boss screen, "Product rules"); DESIGN.md (the boss screen, the thief); CHARACTER.md (the robot during a boss: ducks at the entrance, cheers on pairs, says only the words).
   - Screenshots at 360x740: the entrance (thief pointing along the lit track), mid-boss with the thief half way (red lamps behind him), the swap on the table, a fake caught (red letters and the bubble), the ending's fakes being fixed, the win card, the lose card, the stage map with a boss station and a beaten one, the round end with the thief button. Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/122
 
 ### B-234 Boss: tap a flipped word card again to call it a fake
 - why: playing the boss, the human found that a kid who flips a word card first and sees it is misspelled ("brid") has to waste his second flip on it. A second tap on that first card says "this one is spelled wrong" (human, 2026-11-27, his design: no new button, so nothing on screen gives a fake away).
@@ -678,6 +679,7 @@ Decided by the human on 2026-11-07: every stage ends with a boss that plays diff
   - Untouched: the deck, the table's numbers, a fake flipped second with its own picture (the bubble and the push, as today), win and lose, stars, the gate.
   - Docs: PROGRESSION.md "Bosses" "Play" gets the second-tap rule; CLAUDE.md's boss bullet names `canDecline`, `declineOf`, `RETAP_MS`, `bossCatch`.
   - Screenshots at 360x740: a fake turned up first, the caught beat (red letters, then fixed and the zap), the table after it left; a real word card tapped twice (the miss and the swap). Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/128
 
 ## M8 — More than one game
 Decided by the human on 2026-11-26/27: even with the bosses the game feels repetitive, so a round can play one of several games, all inside Flip, on the same words, bulbs, gears, missed words, stage progress, bosses and machine parts. One game for the whole round; a round's game is random among the games the player has unlocked. Spelling games count toward clearing a stage; recognition games earn gears but don't. Bosses stay as they are, and each stage's boss still wins its machine part, whichever games the stage's rounds played.
@@ -688,7 +690,7 @@ The games and when each opens (one new game per stage; pedagogical order agreed 
 | --- | --- | --- | --- | --- |
 | 1 | classic (today's) | spelling | yes | the round's |
 | 2 | runner, gates mode: a picture shows, run through the gate with its word | recognition | no | the round's |
-| 3 | screw puzzle: letters are bolts on overlapping plates, unscrew them in an order that spells the word | spelling | yes | the round's |
+| 3 (2 until the runner is built, M8a) | screw puzzle: letters are bolts on overlapping plates, unscrew them in an order that spells the word | spelling | yes | the round's |
 | 4 | sorting bins: word cards only (no picture), each into its theme's bin (bins are theme pictures, no English) | reading for meaning | no | solved words, across themes |
 | 5 | runner, letters mode: collect the word's letters in order, dodge the wrong ones | spelling from memory, at speed | yes | the round's, solved words first |
 | long | merge sorting: same-theme word cards merge into crates, crates into the full bin | reading for meaning | no | solved words, across themes |
@@ -706,6 +708,49 @@ A game whose words are the solved words only plays when the player has enough of
   - Tests through `node`: `pickGame` (only classic → classic; both shares over seeded runs; never two recognition rounds in a row; no repeat of `last`), `unlocked` by stage across themes, a `'solved'` game left out below its `minWords`, `afterRound` skipping `counts: false` results.
   - Docs: PROGRESSION.md gets a "Games" section (the table, the pick, what counts); CLAUDE.md gets `games.js` in the architecture list and the round's `game` in the product rules.
   - Screenshots at 360x740: `play-empty.png`, `play-long.png` and `round-end.png`, the same as before this item. Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/125
+
+## M8a — Screw puzzle (ROADMAP.md)
+Planned by Claude on the human's hand-over of 2026-12-12 (ROADMAP.md): the first new game, opened early so kids who start to drift after stage 1 meet something new. Spelling game (counts toward clearing). Opens at stage 2 for now (`unlockStage: 2`); when the runner (gates mode, M8b) is built it takes stage 2 and the screw puzzle moves to 3, as M8's table says.
+
+**The game.** The play scene stays: the TV with the word's picture and its tune-in, the plate, the rail with the word's slots, the console with the robot, the speaker and the dome. The bench's letter blocks are replaced by a **panel of overlapping metal plates** fastened with bolts, drawn in code (inline SVG, like the thief): brass and dark steel in the palette's tints, a soft drop shadow per plate so the stacking reads. Two kinds of bolt: **letter bolts** (a round cream bolt head with the letter in Andika Bold, lowercase, as the blocks) and **plain bolts** (a hex head, no letter). A bolt under a plate above it is **covered**: drawn under that plate, partly hidden, and not tappable. A plate **falls** (tilts and drops out of the panel, with a clang) once all its bolts are out, uncovering what was under it.
+- A tap on an uncovered **plain bolt** unscrews it (it spins out with a ratchet sound) into a small cup on the panel's side. Free, never a miss.
+- A tap on an uncovered **letter bolt** that is the **next letter** of the word (any bolt with that letter, when the word has it twice) unscrews it and it flies into the next empty slot on the rail, landing as a placed block.
+- A tap on an uncovered letter bolt that is **not** the next letter is a **wrong check**: the bolt jiggles in place (stays in), the next slot flashes red, and it is treated exactly as a classic wrong check (bulbs.js `afterCheck` and `missKind`: a bulb off; the word's second miss brings the robot's letter: the right next bolt glows and unscrews itself into the slot, his mitten tapping it; its third miss, or no bulb left, reveals the word: the remaining letters fly into their slots).
+- The word is done when its last slot fills: the TV's win and the robot's correct moment play as in classic, and the dome turns into "next" as in classic. There is no check press and no lever in this game (the lever is hidden; the dome is unlit until the word is done).
+- The stage's rules carry over: `givenFirst` (stage 1–2 give the first letter) puts the first letter in its slot from the start (no bolt for it); `extras` become extra **letter bolts** with wrong letters (a tap on one is a wrong check, since it is never the next letter); boosts are off in this game for now (the boost button is disabled while a screw round plays).
+
+### B-235 Screw puzzle: the rules and the panel maker (pure)
+- why: the game's logic, tested on its own before any screen (ROADMAP M8a).
+- acceptance:
+  - New pure module `screw.js` (no DOM, no storage, no module state). `makePanel(entry, stage, rand)`: from a word and its stage's rules (`stageRules`), a panel `{ plates: [{ id, x, y, w, h, layer, bolts: [boltId] }], bolts: { [id]: { id, letter|null, x, y, plate } }, cup: [] }` in a fixed panel box (units, not px), with `layer` the stacking order (higher on top). It must always be **solvable in the word's order**, and **interesting**: at least one of the word's letters (from the 2nd on, words of 3+ letters) starts covered, and freeing it needs at least one plain bolt or an earlier letter out first. Each plate holds 1–4 bolts; 3–6 plates by word length (starting values, a table `PANEL` logged in DECISIONS). Same `rand` → same panel.
+  - `covered(panel, boltId)`: a bolt is covered when a plate with a higher `layer` than its own plate overlaps its position (bolt radius counted). `free(panel)`: the bolts still in and not covered.
+  - Transitions, each returning a new panel/word (never mutating): `tapBolt(current, boltId)` → `{ kind: 'plain' | 'letter' | 'wrong' | 'covered' | 'none', current }`: plain goes to the cup; letter (the next slot's letter, either of a doubled letter) leaves the panel and becomes a placed, locked block in the next slot; wrong changes nothing on the panel; covered and none change nothing. After a bolt leaves, every plate with no bolts left falls (`fallen`, in the order they fell). `hintBolt(current)`: the bolt the robot unscrews on the second miss (the next letter's, uncovering it first by taking out whatever covers it, plain bolts into the cup and plates falling, in a fixed order). `revealAll(current)`: every slot filled, the panel cleared.
+  - `current` keeps the shape classic's words have where the shared code reads it (word, slots, placed, status, misses, `filledOnce`, the B-231 fields), plus `panel`, so main.js `settle`, bulbs.js, missed.js and character.js's shared moments read it unchanged.
+  - Tests through `node`: every word of `static/data/*.json`, on every stage, over 50 seeds: solvable in order (a solver taps only free bolts: plain first when the next letter is covered), at least one covered letter when 3+ letters, no bolt or plate outside the box, same seed same panel; `tapBolt` per kind; doubled letters; `givenFirst`; `extras` as wrong bolts; plates falling and uncovering; `hintBolt` from a covered next letter; `revealAll`.
+  - Docs: PROGRESSION.md "Games" gets the screw puzzle's rules (as above); CLAUDE.md gets `screw.js` in the architecture list.
+  - No screen change: screenshots not needed beyond the checklist's `play-empty.png` unchanged.
+
+### B-236 Screw puzzle on the play screen
+- why: the kid plays it (ROADMAP M8a).
+- acceptance:
+  - `games.js` `GAMES` gets `{ id: 'screw', unlockStage: 2, spelling: true, words: 'round' }` (stage 2 until the runner's gates mode is built, then 3; DECISIONS). main.js `PLAYS.screw`: `word` from screw.js `makePanel` (seeded per word), its taps (`bolt`, `speak`, `dome` as next only); a wrong bolt goes through the same path as classic's wrong check (bulbs, misses, hint at the second miss through `hintBolt`, reveal through `revealAll`), a filled word through classic's correct path (`settle`, the TV's win, gears, sticker when clean).
+  - New `screwview.js` (a subscriber, DOM cache only): draws the panel in the bench's place (same box, under the rail, above the console; nothing overlaps the robot's area beyond what the bench does), plates and bolts as inline SVG per the milestone's look; covered bolts dimmed under their plate, no tap. Tap targets ≥48px (a bolt's tap area may be larger than its head). New ids: `screw-panel`, `screw-cup` (DECISIONS).
+  - New `screwfx.js` (one-shot motion on transitions, Web Animations, render cache only): a bolt unscrews (2 turns + lift, ~350 ms), a letter bolt flies to its slot and lands with the classic block's landing; a plain bolt drops into the cup; a plate tilts and falls out of view (~450 ms); a wrong bolt jiggles and the slot flashes red; the robot's hint bolt glows, then unscrews. Reduced motion: fades only.
+  - audio.js: sounds made in code (ratchet while a bolt turns, a clink as it lands, a clang as a plate falls, a soft thunk for a wrong bolt; effects the mute stops, quiet next to his voice).
+  - character.js: `GAME_MOMENTS.screw` reuses classic's moments where they mean the same (new picture, wrong, hint, third miss, correct, streak, kid idle, round end); a plate falling may draw his "excited" look at random (rare). No new lines.
+  - The game's pick follows B-233 (only from stage 2 on, half of the spelling rounds); the tutorial word stays classic.
+  - Tests through `node`: `GAMES` has screw at stage 2; `unlocked` with stage 2 open; `PLAYS.screw` wiring (a wrong bolt costs a bulb and counts a miss; second miss → hint; third → reveal; a filled word settles correct and clean when no miss).
+  - Screenshots at 360x740: `screw-start.png` (panel with covered bolts), `screw-plate-falling.png`, `screw-half.png` (half the slots filled), `screw-wrong.png`, `screw-hint.png`, `screw-correct.png`, a long word (`screw-long.png`, 8+ letters). Checklist passes; `play-empty.png` (classic) unchanged.
+
+### B-237 A new game opens: the moment and the first-time demo
+- why: the kids can't read instructions, and a new game should feel like a gift, not a surprise (ROADMAP M8a; M8 "the part comes first, then the new game moment").
+- acceptance:
+  - When a game unlocks (games.js `unlocked` grows after a boss win or a round end), the next screen the kid sees shows a short **"new game" moment** before anything else: a sealed crate drops onto the stage map (or the round end), the robot pops up excited, the crate opens with a little burst and the new game's icon (drawn in code: for screw, a bolt and a plate) rises and settles on a small shelf of game icons under the theme picture on the stage map (one icon per unlocked game; classic's is the letter block). About 2 s, a tap skips it. Where a boss win also brings its part, the part comes first (as today), then this moment. Kept per player: a game's moment plays once (a small save module, through players.js `keyOf`, try/catch; or a field in lastgame.js's store — log the choice).
+  - The **first round** of a new game for a player plays a **ghost-mitten demo** on its first word, like coach.js: for screw, the mitten taps a plain bolt (it spins out), then the first letter bolt (it flies to the slot), then lets the kid go on. No bulb is lost on that first word's first wrong tap. Kept per player (once).
+  - Sounds made in code for the crate (thud, creak, burst); the robot's existing excited moment, no new lines.
+  - Tests through `node` for the pure parts (which games just unlocked from before/after progress; once per player).
+  - Screenshots at 360x740: `newgame-crate.png`, `newgame-shelf.png`, `screw-demo.png`.
 
 ## Later / not now
 - Boss: show the kid once that a second tap calls a fake (the robot's ghost mitten taps a word card twice the first time a boss deals fakes); B-234 ships without it.

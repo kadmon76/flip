@@ -134,7 +134,7 @@ built, and build order is not unlock order):
 | --- | --- | --- | --- | --- |
 | 1 | classic (today's) | spelling | yes | the round's |
 | 2 | runner, gates mode | recognition | no | the round's |
-| 3 | screw puzzle | spelling | yes | the round's |
+| 3 (2 until the runner is built) | screw puzzle | spelling | yes | the round's |
 | 4 | sorting bins | recognition | no | solved words, across themes |
 | 5 | runner, letters mode | spelling | yes | the round's, solved words first |
 | long | merge sorting | recognition | no | solved words, across themes |
