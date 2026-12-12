@@ -160,6 +160,30 @@ built, and build order is not unlock order):
   word is not spelling it; it comes back in a spelling game). Its gears,
   bulbs, stars and misses are as in any round. Bosses stay as they are,
   whichever games a stage's rounds played.
+- **The screw puzzle** (M8a, B-235; `screw.js`; on the play screen with
+  B-236). A spelling game: the word's letters are bolts on a panel of
+  overlapping metal plates, in the bench's place (the TV, the rail, the
+  speaker and the dome stay). A tap on an uncovered plain bolt (no
+  letter) unscrews it into a cup beside the panel: free, never a miss.
+  A tap on an uncovered letter bolt that is the next letter (either bolt
+  of a doubled letter) sends it into the next empty slot, where it stays.
+  A tap on any other uncovered letter bolt is a wrong check, as in
+  classic: a bulb off, the robot's letter on the word's second miss (he
+  unscrews whatever covers it first), the reveal on its third or when
+  the round's last bulb goes off; the same wrong bolt tapped again with
+  no bolt out since is no new check. A bolt under a plate above it is
+  covered and takes no tap; a plate falls once all its bolts are out,
+  uncovering what was under it. The word is done when its last slot
+  fills: there is no check press and no lever. The stage's rules carry
+  over: `givenFirst` (stage 1) puts the first letter in its slot from
+  the start, with no bolt for it; `extras` become letter bolts with
+  wrong letters (always a wrong check; they stay on the panel); and
+  boosts are off in this game for now. Every panel is solvable in the
+  word's order whatever the kid taps (a free plain bolt at any time,
+  either bolt of a doubled letter), and in a word of 3 letters or more
+  one of its letters from the second on starts covered. The plates (3 to
+  6) and plain bolts per word length are starting values to tune in play
+  (`PANEL`).
 
 ## Repetition and stickers
 - **Missed words return** in the next rounds of their stage or a later
