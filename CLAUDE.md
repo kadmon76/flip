@@ -70,6 +70,12 @@ a phone.
 
 ## How to work
 - Read BACKLOG.md, pick the first unblocked item, do only that item.
+- ROADMAP.md is the plan the backlog is written from (human, 2026-12-12:
+  Claude plans and makes the design calls, the human playtests). When
+  BACKLOG.md has fewer than 3 open items, the run first writes the next
+  milestone's items from ROADMAP.md ("Planning"), then builds. Decide
+  visual, sound, motion, wording and numbers yourself and log them in
+  DECISIONS; ask the human only for what ROADMAP.md "Planning" lists.
 - Follow DESIGN.md for anything visual. Follow ~/agent-platform/docs/ask-rule.md
   and question-protocol.md for decisions and questions.
 - Follow CHARACTER.md for anything the robot does.
@@ -84,8 +90,12 @@ a phone.
   a Django test that runs it through `node` where practical; otherwise the
   acceptance criteria are verified by screenshots.
 - When an item changes a rule, grep `static/js/` and `static/css/` for the old rule's backlog id and wording (e.g. `B-205`, `easy`) and update every code comment that still describes it; list the files touched in the DECISIONS doc-lines entry.
-- Open PRs as drafts. PR body: what changed, screenshots, DECISIONS made,
-  reviewer verdict. A human reviews and merges every PR; agents never merge.
+- PR body: what changed, screenshots, DECISIONS made, reviewer verdict.
+  PRs target `preview` (once that branch exists; until then `main`, as
+  drafts). The orchestrator merges a PR into `preview` once the reviewer
+  passes; preview.flip.yaronl.com follows `preview`. Only the human merges
+  `preview` into `main` (the live game). The implementer and reviewer
+  never merge.
 
 ## Definition of done for a backlog item
 - Acceptance criteria in BACKLOG.md met and demonstrated in screenshots
@@ -133,7 +143,9 @@ a phone.
   4 but never two rounds in a row, another spelling game half of the
   rest. Every game shares the words, bulbs, gears, missed words, stage
   progress and bosses; a recognition game's words do not count toward
-  clearing a stage and earn no sticker. Only classic is built so far.
+  clearing a stage and earn no sticker. Only classic is built so far; the
+  screw puzzle (M8a) is next and opens at stage 2 until the runner is
+  built (ROADMAP.md).
 - Rewards: stars per round and stickers in the book (cosmetic), and gears,
   earned only by playing, never lost, spent only on boosts. Animals and
   Food are open from the start; each other theme opens with a theme key,
