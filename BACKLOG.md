@@ -730,6 +730,7 @@ Planned by Claude on the human's hand-over of 2026-12-12 (ROADMAP.md): the first
   - Tests through `node`: every word of `static/data/*.json`, on every stage, over 50 seeds: solvable in order (a solver taps only free bolts: plain first when the next letter is covered), at least one covered letter when 3+ letters, no bolt or plate outside the box, same seed same panel; `tapBolt` per kind; doubled letters; `givenFirst`; `extras` as wrong bolts; plates falling and uncovering; `hintBolt` from a covered next letter; `revealAll`.
   - Docs: PROGRESSION.md "Games" gets the screw puzzle's rules (as above); CLAUDE.md gets `screw.js` in the architecture list.
   - No screen change: screenshots not needed beyond the checklist's `play-empty.png` unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/130
 
 ### B-236 Screw puzzle on the play screen
 - why: the kid plays it (ROADMAP M8a).
