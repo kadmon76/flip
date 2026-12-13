@@ -187,6 +187,43 @@ the table when it is built, and build order is not unlock order):
   one of its letters from the second on starts covered. The plates (3 to
   6) and plain bolts per word length are starting values to tune in play
   (`PANEL`).
+- **The runner, gates mode** (M8b, B-238; `runner.js`, its rules; on the
+  play screen with B-239, until then no round plays it). It is a
+  recognition game: a picture shows on the TV and the kid steers the
+  robot through the gate that carries its word. The bench becomes a test
+  track of three lanes, and he runs on it (the TV, the rail, the speaker
+  and the dome stay). Rows of three gates roll in from the track's right
+  edge toward him, one word per lane: the picture's word and two other
+  real words of its theme, never misspelt (telling a right spelling from
+  an almost-right one is the boss's job): one sharing its first letter
+  when the theme has one, the other the nearest in length (the same
+  length, then one letter more or less, then any), both from the round's
+  stage or an earlier one first (a later stage's, the nearest first, only
+  when those run out). A tap on a lane (or a swipe up or down, or the
+  arrow keys) moves him there, and the lane he is in when a row reaches
+  him decides. The right gate answers the word: its letters fill the
+  slots (the rail shows none until the word is answered, as their count
+  would give its length away), the word is correct, and the dome goes on
+  to the next word. Another gate he was steered into is a wrong check, as
+  in classic: a bulb off and one of the word's own misses; then the same
+  three words come again, the lanes shuffled (the word in another lane).
+  From the word's second miss the right sign glows on every row; on its
+  third, or when the round's last bulb goes off, he steers himself into
+  the right lane and passes it, and the word is revealed (missed). A row
+  that reaches him at another gate with no tap on the track since it
+  appeared counts as no answer (no bulb, no miss), and the next row waits
+  at the edge until the kid taps a lane; at the right gate with no tap
+  the word is correct. A hidden page holds the row. It has no lever, no
+  check press and no boosts, and the stage's letters rules do not apply
+  (no letter given, no extra letters: the slots stay empty until the
+  answer). It plays without sound: every cue is the picture, a word, a
+  light or motion. The tutorial word stays classic. Its numbers are
+  starting values to tune in play (`RUN`): `approachMs` 5000 for a row's
+  trip to him, plus `perLetterMs` 250 for each letter of the row's longest
+  word over 4 (5 s for cat, 6.5 s for helicopter), `leadMs` 600 from the
+  picture's lock to the word's first row, `gapMs` 900 from a row passing
+  him to the next, `slideMs` 180 for his slide between lanes, and
+  `runnerX` 0.22, his place across the track.
 - **A new game** (B-237; `newgame.js`). When a game unlocks (a boss won, or a round's end), the next stage map or round end the kid sees opens with its crate: about 2 s, the robot excited, the game's icon flying to the shelf of game icons under the stage map's picture; a tap skips it. The player's first round of a game with a demo (the screw puzzle) shows it on its first word with the ghost mitten (it taps a plain bolt, then the next letter's bolt, then lets the kid go on), and that word's first wrong tap costs no bulb. Each is kept once per player (`flip.newgame.v1`); a player who had the game before B-237 gets both once.
 
 ## Repetition and stickers
