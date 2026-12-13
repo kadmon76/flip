@@ -127,8 +127,8 @@ cards train telling a right spelling from an almost-right one.
 A round plays one game for all of its words (B-233, M8; human
 2026-11-26/27), on the same words, bulbs, gears, missed words, stage
 progress and bosses. The games and the stage each opens with (`games.js`
-`GAMES`; only classic is built, each game joins the table when it is
-built, and build order is not unlock order):
+`GAMES`; classic and the screw puzzle are built (B-236), each game joins
+the table when it is built, and build order is not unlock order):
 
 | Opens with stage | Game | Kind | Counts toward clearing | Words |
 | --- | --- | --- | --- | --- |
@@ -160,11 +160,12 @@ built, and build order is not unlock order):
   word is not spelling it; it comes back in a spelling game). Its gears,
   bulbs, stars and misses are as in any round. Bosses stay as they are,
   whichever games a stage's rounds played.
-- **The screw puzzle** (M8a, B-235; `screw.js`; on the play screen with
-  B-236). A spelling game: the word's letters are bolts on a panel of
+- **The screw puzzle** (M8a, B-235; `screw.js`; on the play screen,
+  built (B-236): it opens at stage 2 until the runner is built, then at
+  stage 3). A spelling game: the word's letters are bolts on a panel of
   overlapping metal plates, in the bench's place (the TV, the rail, the
   speaker and the dome stay). A tap on an uncovered plain bolt (no
-  letter) unscrews it into a cup beside the panel: free, never a miss.
+  letter) unscrews it into a cup on the console, at the lever's place: free, never a miss.
   A tap on an uncovered letter bolt that is the next letter (either bolt
   of a doubled letter) sends it into the next empty slot, where it stays.
   A tap on any other uncovered letter bolt is a wrong check, as in
@@ -174,7 +175,9 @@ built, and build order is not unlock order):
   no bolt out since is no new check. A bolt under a plate above it is
   covered and takes no tap; a plate falls once all its bolts are out,
   uncovering what was under it. The word is done when its last slot
-  fills: there is no check press and no lever. The stage's rules carry
+  fills (settled as classic's correct check once its last letter has
+  landed): there is no check press and no lever; the dome only goes on
+  to the next word. The stage's rules carry
   over: `givenFirst` (stage 1) puts the first letter in its slot from
   the start, with no bolt for it; `extras` become letter bolts with
   wrong letters (always a wrong check; they stay on the panel); and

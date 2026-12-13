@@ -45,12 +45,17 @@ export function renderCard(state) {
 
     // Placed tiles live inside their box, upright; a locked one (class
     // `locked`: the riveted brass look in game.css, BACKLOG B-211) cannot
-    // be moved…
+    // be moved… On the screw puzzle (BACKLOG B-236, `current.panel`) every
+    // letter in a slot is locked, as nothing there moves a letter once it
+    // is in, but only the given letter and his letter (`hint`) wear the
+    // brass look: the kid's bolts and a reveal's look like placed blocks.
     const boxes = $('letter-boxes').children;
     const locked = new Set();
+    const given = new Set(current.tray.filter((t) => t.given).map((t) => t.id));
     current.placed.forEach((slot, i) => {
+        const brass = isLocked(slot) && (!current.panel || !!slot.hint || given.has(slot.tileId));
         boxes[i].classList.toggle('filled', !!slot);
-        boxes[i].classList.toggle('locked', isLocked(slot));
+        boxes[i].classList.toggle('locked', brass);
         if (isLocked(slot)) locked.add(slot.tileId);
         if (slot) mount(tiles.get(slot.tileId), boxes[i], 0);
     });
@@ -64,7 +69,9 @@ export function renderCard(state) {
         if (!t.used && !t.gone) mount(tiles.get(t.id), spotEls[i], spots[i].rot);
     });
 
-    setDragEnabled(current.status === 'playing' || current.status === 'wrong', new Set([...locked, ...gone]));
+    // Nothing drags on the screw puzzle: its letters come from its bolts.
+    const play = current.status === 'playing' || current.status === 'wrong';
+    setDragEnabled(play && !current.panel, new Set([...locked, ...gone]));
 }
 
 // No alt text: it would be English on screen if the picture failed to

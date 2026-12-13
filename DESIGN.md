@@ -35,6 +35,8 @@ Exception (the boss, BACKLOG B-232): the thief bot, the stolen part, the vent wi
 
 Exception (theme keys, human 2026-10-24): the brass key and the padlock (the key holder on the theme screen, the key a round earned on the round end, the padlock over a locked theme's card) are new scene objects drawn in code (inline SVG, lit from the upper left like the gear counter's cog) until the Claude Design pass replaces them.
 
+Exception (the screw puzzle, BACKLOG B-236): its panel of overlapping brass plates and their bolts (cream letter bolts, charcoal hex plain bolts) in the bench's place, and the brass cup on the console at the lever's place (the lever is hidden in its rounds), are new scene objects drawn in code (inline SVG, screwview.js, lit from the upper left, in the palette) until a design pass replaces them.
+
 ## Assets (`static/images/ui/`)
 | File | What | Shown at (CSS px, 360 wide) |
 |---|---|---|
@@ -162,7 +164,7 @@ is an icon, a light, a sound, motion or the robot. No result-line text.
   taken out. Press: `pressed` for 120ms, then the result. After a correct
   answer or a reveal it is `next`: the lit dome blinks on and off (1.2s a blink: lit 480ms, an ember at 0.2 for 408ms, 156ms changes) and, while lit, its glass shines and an amber halo spills past its rim onto the console and the bench, under the blocks (B-212); pressing it goes to
   the next word (the dome is both check and next). After a wrong check it
-  stays `off` until a block moves (drag, tap or the reset lever), or until the robot's second-miss letter completes the word (a stage with extra letters, B-207, B-215), when it is `ready` at once.
+  stays `off` until a block moves (drag, tap or the reset lever), or until the robot's second-miss letter completes the word (a stage with extra letters, B-207, B-215), when it is `ready` at once. On the screw puzzle (B-236) the dome never checks: it stays `off` until the word is answered (its bolts check each letter as it is tapped, and the word settles once its last letter lands), then it is `next`.
 - **Reset lever** (`#reset-btn`): tap → `lever-down` for 250ms, rail shakes
   ±4px for 200ms, the blocks it sends back hop to their starting spots (300ms,
   30ms stagger) and the letters it keeps stay in their slots; lever springs back. Tap area 48x48. Which letters it keeps, the same on every stage (PROGRESSION.md "Lever rule", B-215b): after a wrong check a pull keeps the letters that check found right that are still in their own slot, and they lock with the locked look; every other letter goes back, also one moved or placed since the check, even a right one (the lever never judges a letter the check didn't, so it is never a free check). A pull again right after a pull (no block dragged, tapped or placed by the robot since) starts the word over: every letter goes back, the ones a pull locked too, and the check is forgotten. Before the word's first wrong check a pull sends every letter back. The given first letter (stage 1, B-204, B-215), the robot's second-miss letter (B-206) and a boost's letter (B-219) stay through every pull.
@@ -237,7 +239,7 @@ Block into slot → `swipe/` (not a block back to the bench or the reset
 lever; the reveal fly-in plays no swipe, only his `reveal-open` line or the error clip). One voice clip at a
 time; a new one cuts the previous, except the target word: the word stops
 the voice clip playing, and a voice clip due while the word plays is
-dropped. How often he speaks is CHARACTER.md's Says column (B-226): a sometimes or rare line is dropped while he talks and for 8 s after his voice went quiet, and a dropped line plays no clip in its place. The swipe, the TV's tune-in hiss (B-214, made in code), the win's chime (B-227, made in code), a word's own win's sounds (B-228, made in code), the round end's fanfare (B-230, made in code; his end line waits for it) and the boss's sounds (B-232, made in code) are effects and may overlap anything. Muted: nothing
+dropped. How often he speaks is CHARACTER.md's Says column (B-226): a sometimes or rare line is dropped while he talks and for 8 s after his voice went quiet, and a dropped line plays no clip in its place. The swipe, the TV's tune-in hiss (B-214, made in code), the win's chime (B-227, made in code), a word's own win's sounds (B-228, made in code), the round end's fanfare (B-230, made in code; his end line waits for it), the boss's sounds (B-232, made in code) and the screw puzzle's (B-236, made in code: a ratchet, a clink, a clang, a thunk; quieter than his voice) are effects and may overlap anything. Muted: nothing
 plays; a speaker tap that would play the word is ignored, and the robot's head-shake still comes, silently. All playback goes through `audio.js`.
 
 ## Other screens (interim, until designed)

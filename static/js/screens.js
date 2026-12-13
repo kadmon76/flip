@@ -3,7 +3,12 @@
 // scene, frame and header placement of the play screen). The attribute is
 // render output, written on every render and never read by any script.
 // The boss (BACKLOG B-232) is the play scene: 'boss' shows #screen-play,
-// and game.css keyed on body[data-screen="boss"] swaps its parts.
+// and game.css keyed on body[data-screen="boss"] swaps its parts. On the
+// play screen it also mirrors the round's game (state.round.game, BACKLOG
+// B-233) onto <body data-game>, the same kind of CSS-only hook: game.css
+// keyed on body[data-game="screw"] shows the screw puzzle's panel and cup
+// in place of the bench and the lever (BACKLOG B-236). Off the play
+// screen there is none.
 
 const SCREENS = {
     'start': 'screen-start',
@@ -22,4 +27,7 @@ export function renderScreens(state) {
         if (el) el.style.display = id === shown ? '' : 'none';
     }
     document.body.dataset.screen = state.screen;
+    const game = state.screen === 'play' && state.round ? state.round.game : null;
+    if (game) document.body.dataset.game = game;
+    else delete document.body.dataset.game;
 }
