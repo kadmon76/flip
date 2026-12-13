@@ -2438,10 +2438,10 @@ class AudioTests(TestCase):
         # and the round end's fanfare (B-230, in place of the tada); the
         # word he says on a correct check and his lines (B-223, B-224) are
         # his voice; the boss's sounds (B-232) are effects too, and so are
-        # the screw puzzle's (B-236)
+        # the screw puzzle's (B-236) and a new game's crate's (B-237)
         self.assertEqual(self.run_node("out(a.CHANNEL);"),
                          {'correct': 'voice', 'error': 'voice', 'swipe': 'fx', 'locked': 'voice', 'hiss': 'fx',
-                          'chime': 'fx', 'sfx': 'fx', 'fanfare': 'fx', 'boss': 'fx', 'screw': 'fx', 'word': 'voice', 'line': 'voice'})
+                          'chime': 'fx', 'sfx': 'fx', 'fanfare': 'fx', 'boss': 'fx', 'screw': 'fx', 'crate': 'fx', 'word': 'voice', 'line': 'voice'})
 
     def test_mute_flag_is_remembered_in_flip_muted(self):
         self.assertEqual(self.run_node(
@@ -8014,14 +8014,18 @@ class StageMapTests(TestCase):
         shift = int(re.search(r'margin-right: (\d+)px;', self.rule('.station:nth-child(odd)')).group(1))
         self.assertEqual(f'margin-left: {shift}px;', self.rule('.station:nth-child(even)').strip())
         self.assertLessEqual(w + shift, 324)
-        # six stations and the picture fit under the logo at 360x640:
-        # logo line 70, picture clamp(88px, 100vh - 544px, 120px) in its
-        # row, the screen's 12px gap, six stations with 6px between, the
-        # 22px bottom safe area
-        self.assertIn('width: clamp(88px, 100vh - 544px, 120px);', self.rule('.stages-pic'))
+        # six stations, the picture and the shelf of game icons under it
+        # (BACKLOG B-237) fit under the logo at 360x640: logo line 70,
+        # picture clamp(72px, 100vh - 560px, 120px) in its row, the top
+        # rows' 4px gap, the shelf's 36px, the screen's 12px gap, six
+        # stations with 6px between, the 22px bottom safe area
+        self.assertIn('width: clamp(72px, 100vh - 560px, 120px);', self.rule('.stages-pic'))
+        self.assertIn('row-gap: 4px;', self.rule('.stages-top'))
+        shelf = int(re.search(r'\n\s*height: (\d+)px;', self.rule('.game-shelf')).group(1))
+        self.assertEqual(shelf, 36)
         for height in (740, 667, 640):
-            pic = max(88, min(120, height - 544))
-            self.assertLessEqual(70 + pic + 12 + 6 * h + 5 * 6 + 22, height, height)
+            pic = max(72, min(120, height - 560))
+            self.assertLessEqual(70 + pic + 4 + shelf + 12 + 6 * h + 5 * 6 + 22, height, height)
         self.assertIn('flex-direction: column-reverse;', self.rule('.stations'))      # stage 1 at the bottom
         # the start raised and glowing; the current bulb pulses (steady
         # under reduced motion); a station not open is dimmed
@@ -8143,7 +8147,9 @@ class StageMapTests(TestCase):
         self.assertNotRegex(code, r'(?m)^(let|var) ')
         self.assertEqual(re.findall(r"^import .*$", code, flags=re.M),
                          ["import { stations } from './progress.js';", "import { renderFlaps } from './flaps.js';",
-                          "import { thiefFace, partIcon } from './thief.js';"])
+                          "import { thiefFace, partIcon } from './thief.js';",
+                          # the shelf of game icons (BACKLOG B-237)
+                          "import { shelfOf } from './newgame.js';", "import { gameIcon } from './gameicons.js';"])
 
     # --- main.js: the flow ---
 
@@ -8216,7 +8222,7 @@ class StageMapTests(TestCase):
             "const loadWins = () => Promise.resolve(null);"
             # the round's game (BACKLOG B-233): games.js, the last game stood in
             f"const {{ unlocked: unlockedGames, playable, pickGame, CLASSIC }} = await import('{(self.JS / 'games.js').as_uri()}');"
-            "const loadLastGame = () => null; const recordGame = () => {};"
+            "const loadLastGame = () => null; const recordGame = () => {}; const needsDemo = () => false;"
             "const playOf = () => ({ word: (e, st) => makeWord(e, st, newTileId) });"
             + start +
             "const go = async (from, theme, leave, stage = 1) => {"
@@ -14192,7 +14198,7 @@ class RoundBulbsTests(TestCase):
         for phrase in ('`flip.bulbs.v1`', 'keyOf', 'try/catch', '`startBulbs`', '`afterCheck', '`missKind', '`roundOver',
                        '`isPerfect', '`afterRound', '`record(', 'round.spareEarned', '`SPARE_MAX` (2)', '`BULBS` (3)'):
             self.assertIn(phrase, bullet, phrase)
-        self.assertIn('keys.js and bulbs.js import only it', claude)
+        self.assertIn('keys.js, bulbs.js, lastgame.js and newgame.js import only it', claude)
         self.assertIn('isClean(correct, current.misses, boosted)', claude)
         self.assertNotIn('LIVES - lives', claude)
         self.assertIn('a round its bulbs ended early (B-231)', claude)
@@ -15497,6 +15503,7 @@ class GamesTests(TestCase):
             "const playable = (ids, p) => { asked.push(['playable', ids]); return G.playable(ids, p, TABLE); };"
             "const pickGame = (ids, l) => { asked.push(['pick', ids, l]); return G.pickGame(ids, l, () => 0, TABLE); };"
             "const loadLastGame = () => last; const recordGame = (g) => recorded.push(g); const CLASSIC = 'classic';"
+            "const needsDemo = () => false;"
             "const playOf = (game) => ({ word: (e, stage) => ({ word: e.word, stage, game }) });"
             + start +
             "const go = async (leave = () => {}) => { asked.length = 0; recorded.length = 0;"
@@ -16096,9 +16103,11 @@ class ScrewTests(TestCase):
                      'hintPlan', 'hintBolt', 'revealAll'):
             self.assertRegex(code, rf'export (const|function) {name}\b', name)
         # its play screen (BACKLOG B-236): main.js plays it, screwview.js
-        # draws it and screwfx.js moves it; nothing else imports it
+        # draws it and screwfx.js moves it; coach.js reads it for a new
+        # game's demo (BACKLOG B-237: the bolts its mitten taps); nothing
+        # else imports it
         users = sorted(p.name for p in self.JS.glob('*.js') if p.name != 'screw.js' and "from './screw.js'" in p.read_text())
-        self.assertEqual(users, ['main.js', 'screwfx.js', 'screwview.js'])
+        self.assertEqual(users, ['coach.js', 'main.js', 'screwfx.js', 'screwview.js'])
 
     def test_docs(self):
         progression = (self.ROOT / 'PROGRESSION.md').read_text()
@@ -16180,7 +16189,10 @@ class ScrewPlayTests(TestCase):
             "const addGears = (n) => { state.gears += n; return state.gears; };"
             "let nudged = 0; let seen = 0; let domes = 0;"
             "const armNudge = () => nudged++; const tutorialSeen = () => seen++; const onDome = () => domes++;"
-            "const fresh = (word, stage, seed, o = {}) => { Object.assign(state, { screen: 'play', pressed: null, lives: 3, tutorial: false,"
+            # a new game's demo word (BACKLOG B-237): newgame.js freeMiss, its mark stood in
+            f"const {{ freeMiss }} = await import('{(self.JS / 'newgame.js').as_uri()}');"
+            "let demoed = 0; const demoSeen = () => demoed++;"
+            "const fresh = (word, stage, seed, o = {}) => { Object.assign(state, { screen: 'play', pressed: null, lives: 3, tutorial: false, demo: false,"
             " theme: 'animals', gears: 0, round: { index: 0, size: 5, stage, results: [], game: 'screw' }, ...o });"
             " state.current = screwWord({ word, image: '/i.webp', audio: '/a.mp3' }, stage, newId, seeded(seed)); stickers.length = 0; nudged = 0; };"
             # a seed whose panel has a free wrong letter at the start
@@ -16241,6 +16253,25 @@ class ScrewPlayTests(TestCase):
             "fresh('zebra', 4, s, { tutorial: true }); onBolt(wrongOf(state.current)); const tut = [state.current.status, state.lives, state.current.misses];"
             "out([last, tut]);")
         self.assertEqual(res, [['revealed', 0, 1], ['wrong', 3, 1]])
+
+    def test_the_demo_words_first_wrong_tap_costs_no_bulb_and_its_answer_ends_the_demo(self):
+        # BACKLOG B-237: on a new game's demo word (state.demo) the first
+        # wrong tap is free (newgame.js freeMiss through bulbs.js
+        # afterCheck), the next ones are not; the word's misses count as
+        # ever; the word answered (revealed or spelled) ends the demo
+        res = self.play(
+            "const s = seedWithWrong('zebra', 4); fresh('zebra', 4, s, { demo: true }); const log = [];"
+            "const step = () => { const w = wrongOf(state.current); if (!w) { onBolt(toward(state.current)); return step(); }"
+            " onBolt(w); log.push([state.lives, state.current.misses, state.current.status]); };"
+            "step(); step(); step(); const revealed = demoed;"
+            "fresh('zebra', 4, s); onBolt(wrongOf(state.current)); const plain = [state.lives, state.current.misses];"
+            "fresh('frog', 2, 3, { demo: true }); spell(); const before = demoed; flush();"
+            "out([log, revealed, plain, before, demoed]);")
+        log, revealed, plain, before, after = res
+        self.assertEqual(log, [[3, 1, 'wrong'], [2, 2, 'wrong'], [1, 3, 'revealed']])
+        self.assertEqual(revealed, 1)
+        self.assertEqual(plain, [2, 1])                          # not the demo word: a bulb, as ever
+        self.assertEqual([before, after], [1, 2])                # spelled: once its last letter has landed
 
     def test_a_word_with_a_miss_is_solved_but_not_clean_and_a_plain_bolt_is_never_a_miss(self):
         res = self.play(
@@ -16318,7 +16349,7 @@ class ScrewPlayTests(TestCase):
         self.assertIn('renderScrew(state, SCREW_TAPS);', resize[:resize.index('});')])
         # a bolt's wrong tap is classic's wrong check; settle is the only writer
         bolt = self.function('onBolt')
-        for line in ('const left = afterCheck(lives, false, state.tutorial);', 'const miss = missKind(misses, left);',
+        for line in ('const left = afterCheck(lives, false, state.tutorial || freeMiss(state.demo, current.misses));', 'const miss = missKind(misses, left);',
                      'const settled = settle({ word: current.word, correct: false });', "current: revealAll(word) });",
                      "const next = miss === 'hint' ? hintBolt(word) : word;", 'if (spelled(next)) settleSpelled(current, next);',
                      'if (spelled(tapped)) settleSpelled(current, tapped);'):
@@ -16611,3 +16642,419 @@ class ScrewPlayTests(TestCase):
         self.assertEqual(len(rows), 2)
         self.assertLess(table.index('| Block returned'), table.index('| Bolt placed (screw puzzle'))
         self.assertIn('about 1 in 5 times excited', rows[1])
+
+
+class NewGameTests(TestCase):
+    """A new game opens (BACKLOG B-237, M8a; PROGRESSION.md "Games"):
+    newgame.js (which games just unlocked, from the progress before and
+    after; the shelf; the demo and its free first wrong tap; kept once per
+    player), coach.js's screw demo step, crate.js's numbers and sounds,
+    character.js stillLook, audio.js's crate sounds, main.js's crate and
+    demo wiring and the stage map's shelf, through node; the template, the
+    look and the wiring checked in the source."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    def run_node(self, body):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            "const store = new Map(); globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null),"
+            " setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };"
+            f"const N = await import('{(self.JS / 'newgame.js').as_uri()}');"
+            f"const G = await import('{(self.JS / 'games.js').as_uri()}');"
+            f"const P = await import('{(self.JS / 'players.js').as_uri()}');"
+            "const THEMES = [{ name: 'animals', stages: [1, 2, 3, 4, 5, 'long'] }, { name: 'food', stages: [1, 2, 3] }];"
+            "const prog = (cleared, bosses = cleared) => ({ animals: { solved: ['cat'], cleared, bosses } });"
+            + body
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def function(self, name, file='main.js'):
+        js = self.code(file)
+        start = re.search(rf'\n(export )?(async )?function {name}\(', js).start()
+        return js[start:js.index('\n}\n', start) + 2]
+
+    # --- newgame.js ---
+
+    def test_which_games_just_unlocked_from_the_progress_before_and_after(self):
+        res = self.run_node(
+            # a later game of stage 3, to show one per stage, in order
+            "const TABLE = [...G.GAMES, { id: 'runner', unlockStage: 3, spelling: false, words: 'round' }];"
+            "const none = N.load();"
+            "out([N.newGames(prog([]), THEMES, none),"
+            # stage 1 cleared, its boss not beaten yet: stage 2 is not open
+            " N.newGames(prog([1], []), THEMES, none),"
+            # the boss won: stage 2 opens, the screw puzzle just unlocked
+            " N.newGames(prog([1]), THEMES, none),"
+            # its moment had: nothing new any more
+            " N.newGames(prog([1]), THEMES, { moments: ['screw'], demos: [] }),"
+            # two at once come in GAMES order; the one had is left out
+            " N.newGames(prog([1, 2]), THEMES, none, TABLE), N.newGames(prog([1, 2]), THEMES, { moments: ['screw'] }, TABLE),"
+            # no themes loaded yet, nothing stored, junk: nothing new
+            " N.newGames(prog([1]), [], none), N.newGames(null, null, null), N.newGames(prog([1]), THEMES, 'junk'),"
+            " G.unlocked(prog([1]), THEMES)]);")
+        self.assertEqual(res, [[], [], ['screw'], [], ['screw', 'runner'], ['runner'], [], [], ['screw'], ['classic', 'screw']])
+
+    def test_moments_and_demos_are_kept_once_per_player(self):
+        res = self.run_node(
+            "P.add('fox', [], 'Noa');"
+            "const fresh = N.load(); const m1 = N.markMoment('screw'); const m2 = N.markMoment('screw'); const d1 = N.markDemo('screw');"
+            "const raw = store.get('flip.newgame.v1@p1');"
+            # classic has no moment and no demo; an unknown game is no game
+            "const junk = [N.markMoment('classic'), N.markMoment('runner'), N.markDemo(null)];"
+            "P.add('cat'); const other = N.load(); P.select('p1'); const back = N.load();"
+            # a broken or odd store reads as none had, cleaned
+            "store.set('flip.newgame.v1@p1', '{bad'); const broken = N.load();"
+            "store.set('flip.newgame.v1@p1', JSON.stringify({ moments: ['screw', 'screw', 'classic', 'x'], demos: 'no' })); const odd = N.load();"
+            "globalThis.localStorage = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('full'); } };"
+            "const blocked = [N.load(), N.markMoment('screw')];"
+            "out([fresh, m1, m2, d1, raw, junk, other, back, broken, odd, blocked, [...store.keys()].filter((k) => k.startsWith('flip.newgame'))]);")
+        fresh, m1, m2, d1, raw, junk, other, back, broken, odd, blocked, keys = res
+        empty = {'moments': [], 'demos': []}
+        both = {'moments': ['screw'], 'demos': ['screw']}
+        self.assertEqual(fresh, empty)
+        self.assertEqual([m1, m2, d1], [{'moments': ['screw'], 'demos': []}, {'moments': ['screw'], 'demos': []}, both])
+        self.assertEqual(json.loads(raw), both)
+        self.assertEqual(junk, [both, both, both])
+        # the next player has had none; the first still has hers
+        self.assertEqual([other, back], [empty, both])
+        self.assertEqual([broken, odd], [empty, {'moments': ['screw'], 'demos': []}])
+        # blocked storage: never throws, the moment still counts for now
+        self.assertEqual(blocked, [empty, {'moments': ['screw'], 'demos': []}])
+        self.assertEqual(keys, ['flip.newgame.v1@p1'])
+
+    def test_the_shelf_the_demo_and_its_free_first_wrong_tap(self):
+        res = self.run_node(
+            f"const B = await import('{(self.JS / 'bulbs.js').as_uri()}');"
+            "const none = { moments: [], demos: [] }; const had = { moments: ['screw'], demos: ['screw'] };"
+            "out([N.KEY, N.DEMOS, N.shelfOf(none, null), N.shelfOf({ moments: ['screw'] }, 'screw'), N.shelfOf(had, null), N.shelfOf(null, 'screw'),"
+            " [N.needsDemo(none, 'screw'), N.needsDemo(had, 'screw'), N.needsDemo(none, 'classic'), N.needsDemo(none, 'runner'), N.needsDemo(none, null)],"
+            " [N.freeMiss(true, 0), N.freeMiss(true, undefined), N.freeMiss(true, 1), N.freeMiss(false, 0)],"
+            # through bulbs.js afterCheck, as the tutorial word's
+            " [B.afterCheck(3, false, N.freeMiss(true, 0)), B.afterCheck(3, false, N.freeMiss(true, 1)), B.afterCheck(3, false, N.freeMiss(false, 0))]]);")
+        key, demos, shelf_none, arriving, landed, no_record, needs, free, bulbs = res
+        self.assertEqual([key, demos], ['flip.newgame.v1', ['screw']])
+        self.assertEqual(shelf_none, [{'id': 'classic', 'arriving': False}])
+        self.assertEqual(arriving, [{'id': 'classic', 'arriving': False}, {'id': 'screw', 'arriving': True}])
+        self.assertEqual(landed, [{'id': 'classic', 'arriving': False}, {'id': 'screw', 'arriving': False}])
+        self.assertEqual(no_record, [{'id': 'classic', 'arriving': False}])
+        self.assertEqual(needs, [True, False, False, False, False])
+        self.assertEqual(free, [True, True, False, False])
+        self.assertEqual(bulbs, [3, 2, 2])
+
+    def test_newgame_js_is_pure_and_its_key_is_its_own(self):
+        code = self.code('newgame.js')
+        for word in ('document', 'window', 'setState', 'state.', 'gsap'):
+            self.assertNotIn(word, code, word)
+        self.assertNotRegex(code, r'(?m)^(let|var) ')
+        self.assertEqual(re.findall(r'^import .*$', code, flags=re.M),
+                         ["import { keyOf } from './players.js';", "import { GAMES, CLASSIC, unlocked } from './games.js';"])
+        self.assertIn('store.getItem(keyOf(KEY))', code)
+        self.assertIn('store.setItem(keyOf(KEY), JSON.stringify(record));', code)
+        for path in sorted(self.JS.glob('*.js')):
+            if path.name != 'newgame.js':
+                self.assertNotIn('flip.newgame', path.read_text(), path.name)
+
+    # --- coach.js: the screw puzzle's demo ---
+
+    def coach(self, body):
+        return self.run_node(
+            f"const S = await import('{(self.JS / 'screw.js').as_uri()}');"
+            f"const K = await import('{(self.JS / 'coach.js').as_uri()}');"
+            "let seq = 0; const newId = () => `t${++seq}`;"
+            "const st = (current, o = {}) => ({ screen: 'play', demo: true, tuned: true, pressed: null, current, ...o });"
+            + body)
+
+    def test_the_demo_taps_a_plain_bolt_then_the_next_letters_bolt_then_lets_go(self):
+        res = self.coach(
+            "const runs = [];"
+            "for (const word of ['cat', 'frog', 'zebra', 'giraffe', 'elephant']) for (const stage of [1, 2, 3, 4, 5]) for (let seed = 1; seed <= 12; seed++) {"
+            " let cur = S.screwWord({ word }, stage, newId, S.seeded(seed)); const kinds = []; const taps = []; let step;"
+            " const plainFree = S.free(cur.panel).some((id) => cur.panel.bolts[id].letter === null);"
+            " const next = cur.word[cur.placed.findIndex((p) => !p)];"
+            " while ((step = K.screwCoach(st(cur))) && kinds.length < 12) {"
+            "  const b = cur.panel.bolts[step.bolt]; kinds.push(step.kind);"
+            "  const t = S.tapBolt(cur, step.bolt); taps.push([t.kind, b.letter === null, step.kind === 'letter' ? b.letter === next : true, S.free(cur.panel).includes(step.bolt)]);"
+            "  cur = t.current; }"
+            " runs.push({ kinds, taps, plainFree, placed: cur.tray.filter((t) => !t.given).length, given: cur.tray.filter((t) => t.given).length }); }"
+            "out(runs);")
+        self.assertEqual(len(res), 5 * 5 * 12)
+        # almost always a plain bolt first; on a short word's panel with no
+        # plain bolt free at the start (about 1 in 100), the letter alone
+        self.assertGreater(sum(r['kinds'][0] == 'plain' for r in res), len(res) * 0.95)
+        for run in res:
+            # one or more plain bolts (each spins out to the cup), then the
+            # next letter's bolt (it flies to its slot), then nothing
+            self.assertEqual(run['kinds'][0], 'plain' if run['plainFree'] else 'letter', run)
+            self.assertEqual(run['kinds'][-1], 'letter', run)
+            self.assertNotIn('letter', run['kinds'][:-1], run)
+            for kind, plain, right, free in run['taps'][:-1]:
+                self.assertEqual([kind, plain, free], ['plain', True, True], run)
+            self.assertEqual(run['taps'][-1], ['letter', False, True, True], run)
+            self.assertEqual(run['placed'], 1, run)
+        # a stage-1 word's first letter is given: the demo's letter is its second
+        self.assertTrue(any(r['given'] == 1 for r in res))
+
+    def test_no_demo_step_without_the_demo_or_while_nothing_should_move(self):
+        res = self.coach(
+            "const w = S.screwWord({ word: 'frog' }, 2, newId, S.seeded(3));"
+            "out([K.screwCoach(st(w)) !== null, K.screwCoach(st(w, { demo: false })), K.screwCoach(st(w, { tuned: false })),"
+            " K.screwCoach(st(w, { screen: 'stages' })), K.screwCoach(st(w, { pressed: 'dome' })),"
+            " K.screwCoach(st({ ...w, status: 'wrong' })), K.screwCoach(st({ ...w, status: 'correct' })),"
+            " K.screwCoach(st({ word: 'frog', status: 'playing', placed: [null], tray: [] })), K.screwCoach(null),"
+            # the tutorial's step is unchanged by the demo
+            " K.coachStep(st(w, { tutorial: false }))]);")
+        self.assertEqual(res, [True, None, None, None, None, None, None, None, None, None])
+
+    # --- character.js, crate.js, audio.js ---
+
+    def test_his_still_excited_look_is_plate_fells(self):
+        res = self.run_node(
+            f"const C = await import('{(self.JS / 'character.js').as_uri()}');"
+            "const l = C.stillLook('plateFell', 'excited'); const k = C.crateLook(); const pose = C.CRATE_POSE;"
+            "const again = C.crateLook(); again.look[0] = 99;"
+            "out([l.eyes, C.eyeShape('wide'), l.brows, C.browPose('up'), l.hands, C.handPose('gasp'), l.head, l.look,"
+            " C.stillLook('plateFell', 'glance').hands.L.shape, C.MOMENTS.plateFell.variants.excited.steps[0].fx || null,"
+            " { ...k, look: null }, { ...l, look: null }, k.look, pose, C.crateLook().look]);")
+        eyes, wide, brows, up, hands, gasp, head, look, glance, fx, crate, still, gaze, pose, fresh = res
+        self.assertEqual([eyes, brows, hands], [wide, up, gasp])
+        self.assertEqual([head, look], [-4, [-10, 22]])
+        self.assertEqual(glance, 'rest')
+        self.assertIsNone(fx)
+        # his part in a new game's crate (B-237): plateFell's excited look,
+        # his eyes on the crate (up and right of him) in place of its gaze
+        self.assertEqual([pose['moment'], pose['variant']], ['plateFell', 'excited'])
+        self.assertEqual(crate, still)
+        self.assertEqual(gaze, pose['look'])
+        self.assertGreater(gaze[0], 0)
+        self.assertLess(gaze[1], 0)
+        self.assertEqual(fresh, pose['look'])                     # a copy, never the table's own
+        # the pop-up from below the screen, a small bob once up
+        self.assertGreater(pose['from'], 100)
+        self.assertGreater(pose['ms'], 0)
+        self.assertTrue(pose['ease'].startswith('cubic-bezier('))
+        self.assertLess(pose['bob']['lift'], 0)
+        self.assertGreaterEqual(pose['bob']['lift'], -5)
+        self.assertGreater(pose['bob']['ms'], 0)
+        self.assertGreaterEqual(pose['bob']['times'], 1)
+
+    def test_the_crates_numbers_and_sounds(self):
+        res = self.run_node(
+            f"const R = await import('{(self.JS / 'crate.js').as_uri()}');"
+            f"const A = await import('{(self.JS / 'audio.js').as_uri()}');"
+            f"const C = await import('{(self.JS / 'character.js').as_uri()}');"
+            "const made = []; const node = () => ({ connect() {}, start(t) { made.push(t); }, stop() {}, type: '',"
+            " frequency: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },"
+            " gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} }, Q: { value: 0 } });"
+            "const ctx = { sampleRate: 100, currentTime: 0, createOscillator: node, createGain: node, createBiquadFilter: node,"
+            " createBufferSource: node, createBuffer: () => ({ getChannelData: () => new Float32Array(100) }) };"
+            "const kit = A.sfxKit(ctx, node()); const counts = {};"
+            "for (const [name, fn] of Object.entries(A.CRATE_SFX)) { const before = made.length; fn(kit, 1); counts[name] = made.length - before; }"
+            "A.crateSound(R.crateSounds()); A.stopCrateSound();"
+            "out([R.CRATE, R.crateSounds(), ['stages', 'round-end', 'play', 'boss', 'theme', 'start', 'gallery'].map(R.crateScreen),"
+            " Object.keys(A.CRATE_SFX), counts, A.CRATE_GAIN, A.SFX_GAIN, A.SCREW_GAIN, made.every((t) => t >= 1), C.CRATE_POSE]);")
+        crate, sounds, screens, names, counts, gain, sfx_gain, screw_gain, in_time, pose = res
+        c = crate
+        # about 2 s, its beats in order, everything over by its end
+        self.assertGreaterEqual(c['length'], 1800)
+        self.assertLessEqual(c['length'], 2600)
+        beats = [c['drop'], c['creak'], c['burst'], c['rise'], c['fly'], c['out']]
+        self.assertEqual(beats, sorted(beats))
+        self.assertLessEqual(c['fly'] + c['flyMs'], c['length'])
+        self.assertLessEqual(c['out'] + c['outMs'], c['length'])
+        # the robot is up before the creak; crate.js only places him, his
+        # look and moves are character.js's
+        self.assertLess(pose['at'] + pose['ms'], c['creak'])
+        self.assertEqual(sorted(c['robot']), ['left', 'show', 'width'])
+        # the thud as it lands, the creak, the burst
+        self.assertEqual(sounds, [['thud', c['drop'] / 1000], ['creak', c['creak'] / 1000], ['burst', c['burst'] / 1000]])
+        self.assertEqual(screens, [True, True, False, False, False, False, False])
+        self.assertEqual(names, ['thud', 'creak', 'burst'])
+        for name in names:
+            self.assertGreater(counts[name], 0, name)
+        self.assertEqual(gain, 0.45)
+        self.assertLess(gain, sfx_gain)
+        self.assertGreater(gain, screw_gain)
+        self.assertTrue(in_time)
+        audio = (self.JS / 'audio.js').read_text()
+        # effects the mute stops (and a skip): each source kept in `live` as 'crate'
+        self.assertIn("const entry = { src, kind: 'crate' };", audio)
+        self.assertIn('if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;', self.function('crateSound', 'audio.js'))
+        self.assertIn("if (entry.kind === 'crate') stopSource(entry);", self.function('stopCrateSound', 'audio.js'))
+
+    def test_crate_js_and_gameicons_js_never_set_state_and_draw_no_text(self):
+        crate = self.code('crate.js')
+        icons = self.code('gameicons.js')
+        for code in (crate, icons):
+            self.assertNotIn('setState', code)
+            self.assertNotIn('localStorage', code)
+            self.assertNotIn('<text', code)
+            self.assertNotIn('confetti', code)
+        # one render cache, the run it plays
+        self.assertEqual(re.findall(r'(?m)^(?:let|var) (\w+)', crate), ['shown'])
+        self.assertNotRegex(icons, r'(?m)^(let|var) ')
+        self.assertIn("import { crateSound, stopCrateSound } from './audio.js';", crate)
+        self.assertIn('crateSound(crateSounds());', self.function('play', 'crate.js'))
+        self.assertIn('stopCrateSound();', self.function('stop', 'crate.js'))
+        # the robot's look, gaze, pop-up and bob are character.js's (CRATE_POSE, crateLook)
+        self.assertIn("import { crateLook, CRATE_POSE, fxFor, pct, CANVAS, PIVOT, REST, HAND_SHAPES } from './character.js';", crate)
+        self.assertIn('const look = crateLook();', self.function('robot', 'crate.js'))
+        self.assertIn('const [lx, ly] = look.look;', self.function('robot', 'crate.js'))
+        self.assertNotIn('stillLook', crate)
+        self.assertNotIn('translateY(110%)', crate)
+        self.assertNotIn('translateY(-2%)', crate)
+        self.assertNotIn('cubic-bezier(0.3, 1.5', crate)
+        res = self.run_node(
+            f"const I = await import('{(self.JS / 'gameicons.js').as_uri()}');"
+            "out([Object.keys(I.ICONS), Object.values(I.ICONS).map((s) => [s.startsWith('<svg viewBox=\"0 0 32 32\"'), /[A-Za-z]{2,}<\\//.test(s)])]);")
+        self.assertEqual(res[0], ['classic', 'screw'])
+        self.assertEqual(res[1], [[True, False], [True, False]])
+
+    # --- main.js ---
+
+    def crate_flow(self, body):
+        fns = ''.join(self.function(n) for n in ('armCrate', 'startCrate', 'onCrateSkip'))
+        return self.run_node(
+            f"const R = await import('{(self.JS / 'crate.js').as_uri()}');"
+            "const { newGames, markMoment } = N; const { crateScreen, CRATE } = R;"
+            "P.add('fox');"
+            "const state = { screen: 'stages', crate: null, crateRuns: 0, startingRound: false, progress: prog([1]), themes: THEMES, newgame: N.load() };"
+            "const setState = (p) => Object.assign(state, p);"
+            "const timers = []; const setTimeout = (fn, ms) => timers.push([fn, ms]);"
+            "const queued = []; const queueMicrotask = (fn) => queued.push(fn);"
+            "const run = () => queued.splice(0).forEach((fn) => fn());"
+            + fns + body)
+
+    def test_the_crate_starts_on_the_next_crate_screen_once_and_ends_or_is_skipped(self):
+        res = self.crate_flow(
+            "const log = [];"
+            "state.screen = 'boss'; armCrate(state); log.push(queued.length);"
+            "state.screen = 'stages'; state.startingRound = true; armCrate(state); log.push(queued.length); state.startingRound = false;"
+            # the stage map after a boss won: armed twice, one crate
+            "armCrate(state); armCrate(state); run();"
+            "log.push([state.crate, state.crateRuns, state.newgame, N.load(), timers.map((t) => t[1])]);"
+            "armCrate(state); log.push(queued.length);"
+            # it ends CRATE.length later; nothing new after it
+            "timers.splice(0).forEach(([fn]) => fn()); log.push(state.crate); armCrate(state); log.push(queued.length);"
+            # another player: a tap skips the crate at once; its timer then does nothing to a newer crate
+            "P.add('cat'); state.newgame = N.load(); state.screen = 'round-end'; armCrate(state); run(); const first = state.crate;"
+            "onCrateSkip(); log.push([first, state.crate]);"
+            "state.crate = { game: 'screw', run: 9 }; timers.splice(0).forEach(([fn]) => fn()); log.push(state.crate);"
+            # its screen left (a key press under it): the crate is over
+            "state.screen = 'play'; armCrate(state); run(); log.push(state.crate);"
+            "out(log);")
+        self.assertEqual(res[0], 0)                               # not on the boss screen
+        self.assertEqual(res[1], 0)                               # not while a round starts
+        crate, runs, record, stored, waits = res[2]
+        self.assertEqual(crate, {'game': 'screw', 'run': 1})
+        self.assertEqual(runs, 1)
+        self.assertEqual(record, {'moments': ['screw'], 'demos': []})
+        self.assertEqual(stored, record)                          # noted as it starts
+        self.assertEqual(len(waits), 1)
+        self.assertEqual(res[3], 0)                               # one at a time
+        self.assertIsNone(res[4])
+        self.assertEqual(res[5], 0)                               # once per player
+        self.assertEqual(res[6], [{'game': 'screw', 'run': 2}, None])
+        self.assertEqual(res[7], {'game': 'screw', 'run': 9})
+        self.assertIsNone(res[8])
+
+    def test_startround_starts_the_demo_on_a_new_games_first_round(self):
+        start = self.function('startRound')
+        res = self.run_node(
+            "const state = { screen: 'stages', theme: 'animals', startingRound: false, roundsStarted: 0, round: null,"
+            " progress: prog([1]), themes: THEMES, newgame: N.load() };"
+            "const setState = (p) => Object.assign(state, p);"
+            "globalThis.fetch = () => Promise.resolve({ json: () => ({ cat: { stage: 2 } }) });"
+            "const progressFor = () => ({ solved: [], cleared: [] }); const currentStage = () => 2; const missedWords = () => [];"
+            "const pickRound = () => ['cat']; const newTileId = () => 't1';"
+            "const stopWord = () => {}; const armIdle = () => {}; const ROUND_SIZE = 5; let tutor = false; const needsTutorial = () => tutor;"
+            "const loadSpares = () => 0; const startBulbs = (n) => 3 + n; const loadWins = () => Promise.resolve(null);"
+            "let game = 'screw'; const unlockedGames = G.unlocked; const playable = G.playable; const pickGame = () => game;"
+            "const loadLastGame = () => null; const recordGame = () => {}; const CLASSIC = 'classic'; const { needsDemo } = N;"
+            "const playOf = (g) => ({ word: (e, stage) => ({ word: e.word, stage, game: g }) });"
+            + start +
+            "const go = async () => { Object.assign(state, { screen: 'stages', startingRound: false, demo: null });"
+            " await startRound({ name: 'animals', dataUrl: '/a.json' }, 2); return [state.round.game, state.tutorial, state.demo]; };"
+            "const first = await go();"
+            "state.newgame = { moments: ['screw'], demos: ['screw'] }; const again = await go();"
+            "state.newgame = { moments: [], demos: [] }; game = 'classic'; const classic = await go();"
+            "game = 'screw'; tutor = true; const tutorial = await go();"
+            "out([first, again, classic, tutorial]);")
+        self.assertEqual(res, [['screw', False, True], ['screw', False, False], ['classic', False, False], ['classic', True, False]])
+        self.assertIn('const demo = !tutorial && needsDemo(state.newgame, game);', start)
+
+    def test_the_wiring(self):
+        main = self.code('main.js')
+        self.assertIn("import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss } from './newgame.js';", main)
+        self.assertIn("import { renderCrate, crateScreen, CRATE } from './crate.js';", main)
+        # the crate after the stage map and the round end, armed after it
+        order = [main.index(s) for s in ('subscribe(renderRoundEnd);', 'subscribe((s) => renderStageMap(s, onStation));',
+                                         'subscribe(renderCrate);', 'subscribe(armCrate);')]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("$('newgame').addEventListener('click', onCrateSkip);", main)
+        # the demo's mitten taps through the round's game
+        self.assertIn('subscribe((s) => renderCoach(s, onDemoTap));', main)
+        self.assertIn('renderCoach(state, onDemoTap);', main[main.index("window.addEventListener('resize'"):])
+        tap = self.function('onDemoTap')
+        self.assertIn('const step = screwCoach(state);', tap)
+        self.assertIn("if (step && step.bolt === bolt) tap('bolt', bolt);", tap)
+        # the record read at start-up and when a player starts
+        self.assertIn('setState({ newgame: loadNewgame() });', main)
+        self.assertIn('newgame: loadNewgame(),', self.function('startAs'))
+        # the demo is over with its word, kept once (markDemo); a new word
+        # and leaving the round clear it
+        self.assertIn('setState({ newgame: markDemo(state.round.game) });', self.function('demoSeen'))
+        self.assertEqual(self.function('onBolt').count('demoSeen();'), 1)
+        self.assertIn('demoSeen();', self.function('settleSpelled'))
+        self.assertEqual(self.function('onNext').count('demo: false,'), 2)
+        self.assertIn('demo: false,', self.function('leaveRound'))
+        state = (self.JS / 'state.js').read_text()
+        for decl in ('\n    demo: false,', '\n    newgame: { moments: [], demos: [] },', '\n    crate: null,', '\n    crateRuns: 0,'):
+            self.assertIn(decl, state, decl)
+
+    # --- stagemap.js: the shelf ---
+
+    def test_the_stage_maps_shelf_of_game_icons(self):
+        res = self.run_node(
+            StageMapTests.DOM.replace('STAGEMAP', (self.JS / 'stagemap.js').as_uri())
+            + "ids['game-shelf'] = make('div');"
+            "const shelf = () => ids['game-shelf'].children.map((s) => [s.dataset.game, s.className, s.children[0].className, s.children[0].dataset.game]);"
+            "M.renderStageMap(st({ newgame: { moments: [], demos: [] }, crate: null }), onPick); const a = shelf();"
+            "M.renderStageMap(st({ newgame: { moments: ['screw'], demos: [] }, crate: { game: 'screw', run: 1 } }), onPick); const b = shelf();"
+            "const slot = ids['game-shelf'].children[1];"
+            "M.renderStageMap(st({ newgame: { moments: ['screw'], demos: [] }, crate: null }), onPick); const c = shelf();"
+            "out([a, b, c, ids['game-shelf'].children[1] === slot]);")
+        a, b, c, kept = res
+        self.assertEqual(a, [['classic', 'shelf-slot', 'game-icon', 'classic']])
+        self.assertEqual(b, [['classic', 'shelf-slot', 'game-icon', 'classic'], ['screw', 'shelf-slot is-arriving', 'game-icon', 'screw']])
+        self.assertEqual(c, [['classic', 'shelf-slot', 'game-icon', 'classic'], ['screw', 'shelf-slot', 'game-icon', 'screw']])
+        self.assertTrue(kept)                                     # updated in place
+
+    def test_the_template_and_the_look(self):
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        top = html[html.index('<div class="stages-top">'):html.index('id="stage-stations"')]
+        self.assertIn('<div id="game-shelf" class="game-shelf" aria-hidden="true"></div>', top)
+        self.assertIn('<div id="newgame" class="newgame" aria-hidden="true" hidden></div>', html)
+        self.assertLess(html.index('id="newgame"'), html.index('<div class="frame"'))
+        self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", html).group(1)), 45)
+        css = (self.ROOT / 'static' / 'css' / 'game.css').read_text()
+
+        def rule(sel):
+            start = css.index('\n' + sel + ' {') + 1
+            return css[start:css.index('}', start)]
+        over = rule('.newgame')
+        for decl in ('position: fixed;', 'overflow: hidden;', 'z-index: 16;', 'width: var(--scene-w);'):
+            self.assertIn(decl, over, decl)
+        self.assertIn('visibility: hidden;', rule('.shelf-slot.is-arriving'))
+        self.assertIn('pointer-events: none;', rule('.game-shelf'))
+        section = css[css.index('/* --- A new game\'s icons and its crate (BACKLOG B-237) --- */'):]
+        self.assertNotRegex(section, r'#[0-9a-fA-F]{3,8}\b')
+        self.assertNotRegex(section, r'rgba?\(')

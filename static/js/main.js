@@ -29,7 +29,11 @@
 // game writes a word's result through settle and ends the round through
 // onNext. Built: classic and the screw puzzle (BACKLOG B-236, screw.js:
 // its bolts' taps are onBolt; its panel screwview.js's, its motion
-// screwfx.js's).
+// screwfx.js's). A new game opens (BACKLOG B-237, newgame.js): its
+// new-game moment, the crate, on the next stage map or round end
+// (armCrate, startCrate; crate.js), and its first-time demo on the first
+// word of the player's first round of it (state.demo; coach.js's mitten
+// taps through onDemoTap).
 
 import { state, setState, subscribe } from './state.js';
 import { renderScreens } from './screens.js';
@@ -57,7 +61,7 @@ import { pickRound, makeWord, swapForStruggle } from './round.js';
 import { wordsFor as missedWords, record as recordMissed } from './missed.js';
 import { forTheme as progressFor, currentStage, record as recordProgress, load as loadProgress, stations, recordBoss, bossLossesOf } from './progress.js';
 import { load as loadPlayers, add as addPlayer, select as selectPlayer, markTutored } from './players.js';
-import { renderCoach, resetCoach } from './coach.js';
+import { renderCoach, resetCoach, screwCoach } from './coach.js';
 import { load as loadKeys, open as openTheme, record as recordKeys, isOpen, held as keysHeld } from './keys.js';
 import { load as loadSpares, record as recordBulbs, startBulbs, afterCheck, missKind, roundOver, BULBS } from './bulbs.js';
 import { renderLocks, padlock } from './locks.js';
@@ -71,6 +75,8 @@ import { screwWord, tapBolt, hintBolt, revealAll, spelled, seeded } from './scre
 import { renderScrew } from './screwview.js';
 import { renderScrewFx, fxView, fxPlan } from './screwfx.js';
 import { load as loadLastGame, record as recordGame } from './lastgame.js';
+import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss } from './newgame.js';
+import { renderCrate, crateScreen, CRATE } from './crate.js';
 // The save modules' keys, for the first player to take over the saves
 // made before players existed (players.js add); each key stays named only
 // in its own module.
@@ -166,7 +172,7 @@ function renderThemeButtons(state) {
 function startAs(players) {
     setState({
         screen: 'theme', players: players.list, player: players.current, picking: false, naming: null, theme: null,
-        progress: loadProgress(), gears: loadGears(), keys: loadKeys(),
+        progress: loadProgress(), gears: loadGears(), keys: loadKeys(), newgame: loadNewgame(),
     });
 }
 
@@ -225,6 +231,13 @@ function tutorialSeen() {
     if (!state.tutorial) return;
     const players = markTutored(state.player);
     if (players) setState({ players: players.list });
+}
+
+// A new game's demo word is answered (correct or revealed; BACKLOG B-237):
+// its demo never comes back for this player (newgame.js markDemo).
+function demoSeen() {
+    if (!state.demo) return;
+    setState({ newgame: markDemo(state.round.game) });
 }
 
 // The theme screen's player button: back to the start screen, to switch.
@@ -344,6 +357,9 @@ async function startRound({ name, dataUrl }, chosen = null) {
     const tutorial = needsTutorial();
     const game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes), state.progress), loadLastGame());
     recordGame(game);
+    // The player's first round of a new game (BACKLOG B-237, newgame.js
+    // needsDemo): its first word is the game's demo (coach.js).
+    const demo = !tutorial && needsDemo(state.newgame, game);
     const words = pickRound(data, ROUND_SIZE, stage, missedWords(name), progress.solved)
         .map((word) => ({ word, image: data[word].image, audio: data[word].audio, break: data[word].break }));
     // The round's bulbs (BACKLOG B-231, bulbs.js startBulbs): 3 and the
@@ -360,6 +376,7 @@ async function startRound({ name, dataUrl }, chosen = null) {
         round: { index: 0, size: ROUND_SIZE, stage, bulbs, results: [], cleared: [], justCleared: false, keyEarned: false, spareEarned: false, game },
         current: playOf(game).word(words[0], stage),
         tutorial,
+        demo,
         lives: bulbs,
         pressed: null,
         speaking: false,
@@ -466,12 +483,14 @@ function onScrewDome() {
 // next letter's goes to its slot, and when it spells the word the word is
 // settled as classic's correct check is (settleSpelled), once its letter
 // has landed. Any other letter is classic's wrong check (onCheck): one of
-// the round's bulbs off (bulbs.js afterCheck; none on the tutorial word),
-// the word's own misses one more, its result written as not correct
-// (settle); the word's second miss brings his letter (screw.js hintBolt,
-// in the same setState, as drag.js giveHint is), its third, or the round's
-// last bulb gone, reveals it (screw.js revealAll; the round then ends
-// after it, onNext). `missBolt` keeps the bolt of the last wrong tap
+// the round's bulbs off (bulbs.js afterCheck; none on the tutorial word,
+// nor for a new game's demo word's first wrong tap, BACKLOG B-237,
+// newgame.js freeMiss), the word's own misses one more, its result written
+// as not correct (settle); the word's second miss brings his letter
+// (screw.js hintBolt, in the same setState, as drag.js giveHint is), its
+// third, or the round's last bulb gone, reveals it (screw.js revealAll;
+// the round then ends after it, onNext); the word answered ends a demo
+// (demoSeen). `missBolt` keeps the bolt of the last wrong tap
 // through his letter and the reveal, for its jiggle (screwfx.js). A
 // covered bolt, or one tapped while nothing can change, does nothing.
 function onBolt(boltId) {
@@ -485,13 +504,14 @@ function onBolt(boltId) {
         if (spelled(tapped)) settleSpelled(current, tapped);
     } else if (kind === 'wrong') {
         const misses = (current.misses || 0) + 1;
-        const left = afterCheck(lives, false, state.tutorial);
+        const left = afterCheck(lives, false, state.tutorial || freeMiss(state.demo, current.misses));
         const miss = missKind(misses, left);
         const settled = settle({ word: current.word, correct: false });
         const word = { ...tapped, misses, missBolt: boltId };
         if (miss === 'reveal') {
             setState({ lives: left, ...settled, current: revealAll(word) });
             tutorialSeen();
+            demoSeen();
             armNudge();
             return;
         }
@@ -519,6 +539,7 @@ function settleSpelled(before, word) {
         const settled = settle({ word: word.word, correct: true, clean: isClean(true, misses, false), boosted: false });
         setState({ ...settled, current: { ...word, status: 'correct' } });
         tutorialSeen();
+        demoSeen();
         armNudge();
     }, wait);
 }
@@ -689,6 +710,7 @@ function onNext(extra = {}) {
             gears: addGears(GEARS.round),
             screen: 'round-end',
             tutorial: false,
+            demo: false,
             speaking: false,
             idleBeat: null,
             nudges: 0,
@@ -703,6 +725,7 @@ function onNext(extra = {}) {
             round: { ...round, index: nextIndex, results },
             current: playOf(round.game).word(words[nextIndex], state.round.stage),
             tutorial: false,
+            demo: false,
             speaking: false,
             lastInput: performance.now(),
             idleBeat: null,
@@ -1005,6 +1028,7 @@ function leaveRound(patch) {
         words: [],
         round: { index: 0, size: ROUND_SIZE, stage: null, bulbs: BULBS, results: [], cleared: [], justCleared: false, keyEarned: false, spareEarned: false, game: null },
         current: { word: null, image: null, audio: null, placed: [], tray: [], status: 'playing' },
+        demo: false,
         pressed: null,
         speaking: false,
         idleBeat: null,
@@ -1361,6 +1385,58 @@ function onRoundBoss() {
     if (theme) startBoss(theme, state.round.stage);
 }
 
+// --- A new game opens (BACKLOG B-237, newgame.js, crate.js) ---
+
+// The new-game moment: on a crate screen (crate.js crateScreen: the stage
+// map, the round end) with no crate playing, when a game the player has
+// unlocked has not had its moment yet (newgame.js newGames: it just
+// unlocked, by a boss won or a round's end, or before B-237), its crate
+// starts, after the render of the screen (a microtask), so the screen's
+// own render and its celebrations come first and the crate plays over
+// them. One game at a time, in games.js GAMES order; the next one's (if
+// two unlocked at once) when this one ends. A crate whose screen is left
+// (a key press under it: taps land on the crate) is over.
+function armCrate(s) {
+    if (s.crate && !crateScreen(s.screen)) {
+        queueMicrotask(() => {
+            if (state.crate && !crateScreen(state.screen)) setState({ crate: null });
+        });
+        return;
+    }
+    if (s.crate || !crateScreen(s.screen) || s.startingRound) return;
+    if (!newGames(s.progress, s.themes, s.newgame).length) return;
+    queueMicrotask(startCrate);
+}
+
+// The crate of the first game newGames gives: its moment is noted as had
+// at once (newgame.js markMoment; a tap that skips it counts), and it ends
+// CRATE.length later, if it is still the one playing. The run and the
+// game live in state.crate; nothing is kept outside state.
+function startCrate() {
+    if (state.crate || !crateScreen(state.screen) || state.startingRound) return;
+    const [game] = newGames(state.progress, state.themes, state.newgame);
+    if (!game) return;
+    const run = (state.crateRuns || 0) + 1;
+    setState({ crate: { game, run }, crateRuns: run, newgame: markMoment(game) });
+    setTimeout(() => {
+        if (state.crate && state.crate.run === run) setState({ crate: null });
+    }, CRATE.length);
+}
+
+// A tap anywhere while the crate plays skips it: it ends at once (crate.js
+// stops its motion and its sounds; the icon is on the shelf).
+function onCrateSkip() {
+    if (state.crate) setState({ crate: null });
+}
+
+// The demo's mitten taps a bolt (coach.js renderCoach): the round's game
+// gets it as the kid's tap (tap), while that bolt is still the demo's step
+// (screwCoach).
+function onDemoTap(bolt) {
+    const step = screwCoach(state);
+    if (step && step.bolt === bolt) tap('bolt', bolt);
+}
+
 // --- Header: the mute toggle (BACKLOG B-108, B-108b) ---
 
 // The toggle shows the speaker glyph and the switch with its knob right,
@@ -1415,7 +1491,7 @@ subscribe(renderFeedback);    // after the card render: keys off its DOM (and th
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture
 subscribe((s) => renderPicture(s, winSound));   // after the TV: the picture's life once it has locked (BACKLOG B-221), its win (B-222; a word's own, B-228) and the win's sounds
 subscribe(renderControls);
-subscribe(renderCoach);       // after the card and the controls: the ghost mitten finds the tiles, slots and dome
+subscribe((s) => renderCoach(s, onDemoTap));   // after the card and the controls: the ghost mitten finds the tiles, slots and dome (and a new game's demo, its bolts; B-237)
 subscribe((s) => renderRobot(s, peekLine));   // his idle peeks whisper (audio.js, B-224)
 subscribe(armPress);          // his press nudge, a while after every slot is filled (B-226)
 subscribe(renderRoundEnd);
@@ -1427,6 +1503,8 @@ subscribe((s) => renderBoss(s, BOSS_TAPS));   // the boss screen (BACKLOG B-232)
 subscribe(renderBossFx);      // after the boss render: its beats' motion
 subscribe(armEscape);         // the thief reaching the vent
 subscribe(renderCelebrate);   // after the card and round-end renders: keys off their DOM
+subscribe(renderCrate);       // after the stage map and the round end: a new game's crate over them (B-237)
+subscribe(armCrate);          // a game just unlocked: its crate starts
 subscribe(renderMute);
 subscribe(renderSound);       // the robot's clips (character.js's table) and the mute
 
@@ -1461,6 +1539,7 @@ $('boss-btn').addEventListener('click', onRoundBoss);
 $('boss-back-btn').addEventListener('click', onBossBack);
 $('boss-again-btn').addEventListener('click', onBossAgain);
 $('boost-scrim').addEventListener('click', () => tap('boostClose'));
+$('newgame').addEventListener('click', onCrateSkip);
 // Any touch, click or key counts as input for the idle timer (capture:
 // seen before a block or a control handles it).
 document.addEventListener('pointerdown', onInput, true);
@@ -1486,6 +1565,8 @@ setState({ progress: loadProgress() });
 setState({ keys: loadKeys() });
 // The kid's gears (gears.js, BACKLOG B-218), for the gear counters.
 setState({ gears: loadGears() });
+// The player's new-game moments and demos had (newgame.js, BACKLOG B-237).
+setState({ newgame: loadNewgame() });
 loadThemes();
 
 // Box sizing depends on the row width (layout.js); re-render on rotate,
@@ -1494,7 +1575,7 @@ window.addEventListener('resize', () => {
     renderCard(state);
     renderScrew(state, SCREW_TAPS);
     resetCoach();
-    renderCoach(state);
+    renderCoach(state, onDemoTap);
     renderBoost(state, BOOST_TAPS);
 });
 

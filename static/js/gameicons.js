@@ -1,0 +1,47 @@
+// gameicons.js — each game's icon (BACKLOG B-237): the stage map's shelf
+// of game icons (stagemap.js) and the icon a new game's crate brings
+// (crate.js). Drawn in code (inline SVG, DESIGN "Exceptions": no image
+// file), one per game id of games.js GAMES; the parts are classes game.css
+// colours from the palette (`.game-icon .gi-*`). No text and no letter
+// (DESIGN "Words on screen"): a block or a bolt head is blank, lit on its
+// top left edge. Classic: a cream letter block over a dark slot in a brass
+// rail, an amber arrow between them. The screw puzzle: a brass plate held
+// by a charcoal hex bolt and a cream letter bolt. A later game adds its own
+// (the runner's: a gate).
+//
+// No state, no module globals: each call makes a new element.
+
+// The icons, each a 32x32 drawing.
+export const ICONS = {
+    classic: '<svg viewBox="0 0 32 32" aria-hidden="true">'
+        + '<rect class="gi-rail" x="3" y="24" width="26" height="7" rx="2"/>'
+        + '<rect class="gi-slot" x="9" y="25.6" width="14" height="3.8" rx="1.4"/>'
+        + '<path class="gi-arrow" d="M13 19.2l3 2.6 3-2.6"/>'
+        + '<g transform="rotate(-8 16 10)">'
+        + '<rect class="gi-block" x="8.5" y="1.5" width="15" height="15" rx="3.2"/>'
+        + '<path class="gi-bevel" d="M10.6 13V5.6a2 2 0 0 1 2-2h7.6"/>'
+        + '</g></svg>',
+    screw: '<svg viewBox="0 0 32 32" aria-hidden="true">'
+        + '<g transform="rotate(-7 16 16)">'
+        + '<rect class="gi-plate" x="3" y="6" width="26" height="20" rx="3"/>'
+        + '<path class="gi-shine" d="M5.4 8.4h21"/>'
+        + '<circle class="gi-hole" cx="10" cy="16" r="5"/>'
+        + '<path class="gi-hex" d="M10 11.6l3.8 2.2v4.4L10 20.4l-3.8-2.2v-4.4z"/>'
+        + '<path class="gi-cut" d="M8 16h4"/>'
+        + '<circle class="gi-hole" cx="22" cy="16" r="5"/>'
+        + '<circle class="gi-head" cx="22" cy="16" r="4.4"/>'
+        + '<path class="gi-bevel" d="M19.4 15.2a2.8 2.8 0 0 1 2-2.2"/>'
+        + '</g></svg>',
+};
+
+// The icon of game `id` (a span holding its drawing; classic's for an id
+// with none), `data-game` its id.
+export function gameIcon(id) {
+    const el = document.createElement('span');
+    const own = Object.prototype.hasOwnProperty.call(ICONS, id);
+    el.className = 'game-icon';
+    el.dataset.game = own ? id : 'classic';
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = ICONS[own ? id : 'classic'];
+    return el;
+}
