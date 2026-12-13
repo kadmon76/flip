@@ -27,7 +27,9 @@
 // round plays one game, picked as it starts (round.game); the play
 // screen's taps and each word's start reach it through PLAYS, and every
 // game writes a word's result through settle and ends the round through
-// onNext. Only classic is built.
+// onNext. Built: classic and the screw puzzle (BACKLOG B-236, screw.js:
+// its bolts' taps are onBolt; its panel screwview.js's, its motion
+// screwfx.js's).
 
 import { state, setState, subscribe } from './state.js';
 import { renderScreens } from './screens.js';
@@ -65,6 +67,9 @@ import { renderBoss, renderBossClock } from './bossview.js';
 import { renderBossFx } from './bossfx.js';
 import { thiefFace } from './thief.js';
 import { unlocked as unlockedGames, playable, pickGame, resultOf, CLASSIC } from './games.js';
+import { screwWord, tapBolt, hintBolt, revealAll, spelled, seeded } from './screw.js';
+import { renderScrew } from './screwview.js';
+import { renderScrewFx, fxView, fxPlan } from './screwfx.js';
 import { load as loadLastGame, record as recordGame } from './lastgame.js';
 // The save modules' keys, for the first player to take over the saves
 // made before players existed (players.js add); each key stays named only
@@ -335,7 +340,7 @@ async function startRound({ name, dataUrl }, chosen = null) {
     // and recorded now). The tutorial word's round is always classic. The
     // game's first word starts through the slot (PLAYS); a game whose words
     // are the solved words ('solved') brings its own words with its item:
-    // only classic, a 'round' game, is built.
+    // the games built (classic, the screw puzzle) are 'round' games.
     const tutorial = needsTutorial();
     const game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes), state.progress), loadLastGame());
     recordGame(game);
@@ -374,10 +379,14 @@ async function startRound({ name, dataUrl }, chosen = null) {
 
 // What each game of games.js GAMES plays: how a word of it starts
 // (`word(entry, stage)`: its `current`) and the play screen's taps it
-// handles. Only classic for now: its words are round.js makeWord's, its
-// taps the console's (the dome, the lever, the speaker) and the boosts'
-// (the boost button, its tray, its glowing slots and its scrim). Every
-// game of GAMES has an entry; a later game adds its own.
+// handles. Classic: its words are round.js makeWord's, its taps the
+// console's (the dome, the lever, the speaker) and the boosts' (the boost
+// button, its tray, its glowing slots and its scrim). The screw puzzle
+// (BACKLOG B-236): its words are screw.js screwWord's, each panel made
+// from a seed drawn per word (`seed` on the word, so a panel can be made
+// again), its taps a bolt's (onBolt), the speaker and the dome as "next"
+// only (a word is checked by its bolts); no lever and no boosts (games.js
+// boostsOff). Every game of GAMES has an entry; a later game adds its own.
 const PLAYS = {
     classic: {
         word: (entry, stage) => makeWord(entry, stage, newTileId),
@@ -388,6 +397,12 @@ const PLAYS = {
         boostPick: onBoostPick,
         boostSlot: onBoostSlot,
         boostClose: onBoostClose,
+    },
+    screw: {
+        word: screwPlayWord,
+        bolt: onBolt,
+        speak: onSpeak,
+        dome: onScrewDome,
     },
 };
 
@@ -429,6 +444,83 @@ function settle({ word, correct, clean = false, boosted = false }) {
     if (!result.correct) return { round: { ...round, results } };
     result.newSticker = result.clean && result.counts !== false && addSticker(state.theme, result.word);
     return { round: { ...round, results }, gears: addGears(wordGears(result)) };
+}
+
+// --- The screw puzzle (BACKLOG B-236, screw.js; PROGRESSION.md "Games") ---
+
+// A screw word: screw.js screwWord with its panel made from a seed drawn
+// now (`seed`, kept on the word).
+function screwPlayWord(entry, stage) {
+    const seed = Math.floor(Math.random() * 4294967296);
+    return { ...screwWord(entry, stage, newTileId, seeded(seed)), seed };
+}
+
+// The dome on the screw puzzle: "next" only, once the word is answered
+// (the bolts check every letter as it is tapped; controls.js domeAction
+// has no 'check' for a screw word, so the dome is unlit until then).
+function onScrewDome() {
+    if (domeAction(state.current) === 'next') onDome();
+}
+
+// A tap on a bolt (screw.js tapBolt). A plain bolt goes to the cup; the
+// next letter's goes to its slot, and when it spells the word the word is
+// settled as classic's correct check is (settleSpelled), once its letter
+// has landed. Any other letter is classic's wrong check (onCheck): one of
+// the round's bulbs off (bulbs.js afterCheck; none on the tutorial word),
+// the word's own misses one more, its result written as not correct
+// (settle); the word's second miss brings his letter (screw.js hintBolt,
+// in the same setState, as drag.js giveHint is), its third, or the round's
+// last bulb gone, reveals it (screw.js revealAll; the round then ends
+// after it, onNext). `missBolt` keeps the bolt of the last wrong tap
+// through his letter and the reveal, for its jiggle (screwfx.js). A
+// covered bolt, or one tapped while nothing can change, does nothing.
+function onBolt(boltId) {
+    const { current, lives } = state;
+    if (state.screen !== 'play' || state.pressed || !current.panel) return;
+    const { kind, current: tapped } = tapBolt(current, boltId);
+    if (kind === 'plain') {
+        setState({ current: tapped });
+    } else if (kind === 'letter') {
+        setState({ current: tapped });
+        if (spelled(tapped)) settleSpelled(current, tapped);
+    } else if (kind === 'wrong') {
+        const misses = (current.misses || 0) + 1;
+        const left = afterCheck(lives, false, state.tutorial);
+        const miss = missKind(misses, left);
+        const settled = settle({ word: current.word, correct: false });
+        const word = { ...tapped, misses, missBolt: boltId };
+        if (miss === 'reveal') {
+            setState({ lives: left, ...settled, current: revealAll(word) });
+            tutorialSeen();
+            armNudge();
+            return;
+        }
+        const next = miss === 'hint' ? hintBolt(word) : word;
+        setState({ lives: left, ...settled, current: next });
+        // his letter can be the word's last (as with extras on classic,
+        // drag.js afterHint): the word is then spelled, not clean
+        if (spelled(next)) settleSpelled(current, next);
+    }
+}
+
+// A screw word whose slots are all filled (`word`, from `before`) is
+// settled as classic's correct check (onCheck): its result through settle
+// (clean when it had no miss of its own: gears.js isClean; no boosts on
+// this game), so its sticker when clean and its gears, and the word
+// 'correct' (the TV's win, the robot's correct moment, the dome "next").
+// Not at once: when its last letter has landed (screwfx.js fxPlan's
+// length), if the word is still the one on the screen; meanwhile the dome
+// stays unlit (controls.js domeAction: no 'check' on a screw word).
+function settleSpelled(before, word) {
+    const wait = fxPlan(fxView(before), fxView(word)).length;
+    setTimeout(() => {
+        if (state.screen !== 'play' || state.current !== word) return;
+        const misses = word.misses || 0;
+        const settled = settle({ word: word.word, correct: true, clean: isClean(true, misses, false), boosted: false });
+        setState({ ...settled, current: { ...word, status: 'correct' } });
+        tutorialSeen();
+        armNudge();
+    }, wait);
 }
 
 // --- Play screen: the console (DESIGN "Controls and states") ---
@@ -1308,12 +1400,16 @@ function onGalleryBack() {
 const BOOST_TAPS = { onPick: (kind) => tap('boostPick', kind), onSlot: (index) => tap('boostSlot', index) };
 // The boss screen's card taps (bossview.js).
 const BOSS_TAPS = { onCard: onBossCard };
+// The screw puzzle's bolt taps (screwview.js), for the round's game.
+const SCREW_TAPS = { onBolt: (id) => tap('bolt', id) };
 
 subscribe(renderScreens);
 subscribe((s) => renderStart(s, START));   // after renderScreens: focuses the name field once it shows
 subscribe(renderPlayerButton);
 subscribe(renderThemeButtons);
 subscribe(renderCard);
+subscribe((s) => renderScrew(s, SCREW_TAPS));   // the screw puzzle's panel and cup (BACKLOG B-236)
+subscribe(renderScrewFx);     // after the card and the panel: moves their bolts, plates and letters
 subscribe((s) => renderBoost(s, BOOST_TAPS));   // after the card render: places the boost tray and the glowing slots on it
 subscribe(renderFeedback);    // after the card render: keys off its DOM (and the boost tray's)
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture
@@ -1396,6 +1492,7 @@ loadThemes();
 // and the boost tray or its glowing slots follow (boosttray.js).
 window.addEventListener('resize', () => {
     renderCard(state);
+    renderScrew(state, SCREW_TAPS);
     resetCoach();
     renderCoach(state);
     renderBoost(state, BOOST_TAPS);
