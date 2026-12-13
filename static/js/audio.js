@@ -58,7 +58,12 @@
 //     its slot or the cup, the clang as a plate falls, the soft thunk of a
 //     wrong bolt), through one gain of SCREW_GAIN, quieter than his voice;
 //     screwfx.js plays each transition's at the times its motion has
-//     (screwSound, its schedule: fxPlan's `sounds`).
+//     (screwSound, its schedule: fxPlan's `sounds`);
+//   - a new game's crate (BACKLOG B-237): effects made in code (CRATE_SFX:
+//     the thud as it lands, the creak of its lid, the burst as it opens),
+//     through one gain of CRATE_GAIN; crate.js plays them as its moment
+//     starts (crateSound, its schedule: crateSounds) and stops them when a
+//     tap skips it (stopCrateSound).
 // On iPhone the silent switch would mute all of the Web Audio sound: at
 // the first gesture the page asks to play like a media app
 // (navigator.audioSession, where there is one) and a silent clip made in
@@ -162,9 +167,9 @@ export const FILES = {
 // are the TV's hiss (B-214; made in code, not a pool), the win's chime
 // (B-227; made in code too), a word's own win's sounds (B-228, `sfx`;
 // made in code), the round end's fanfare (B-230; made in code, before
-// his end line, not under it) and the screw puzzle's sounds (B-236; made
-// in code).
-export const CHANNEL = { correct: 'voice', error: 'voice', swipe: 'fx', locked: 'voice', hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', word: 'voice', line: 'voice' };
+// his end line, not under it), the screw puzzle's sounds (B-236; made
+// in code) and a new game's crate (B-237; made in code).
+export const CHANNEL = { correct: 'voice', error: 'voice', swipe: 'fx', locked: 'voice', hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', word: 'voice', line: 'voice' };
 
 // The TV's tune-in hiss (BACKLOG B-214, design/reference/tv-motion.html
 // hiss()): white noise `tail` s longer than the hiss, its first samples
@@ -553,6 +558,37 @@ export const SCREW_SFX = {
     },
 };
 
+// --- A new game's crate (BACKLOG B-237) ---
+
+// The crate's sounds, made in code: name -> (kit, t), started at context
+// time `t` with sfxKit's tone and noise, through one gain of CRATE_GAIN
+// (starting values, DECISIONS 2026-12-13):
+//   thud   the crate landing: a low wooden boom falling in pitch, a
+//          muffled knock and a puff of low noise
+//   creak  its lid straining: two short creaks of a nail giving, a narrow
+//          band of noise sweeping up under them
+//   burst  the lid popping open: a bright crack, a soft low boom and a
+//          sparkle of three quick rising notes
+// CRATE_GAIN is under SFX_GAIN (0.55) and over the screw puzzle's.
+export const CRATE_GAIN = 0.45;
+export const CRATE_SFX = {
+    thud(k, t) {
+        k.tone(t, { type: 'sine', f0: 120, f1: 46, dur: 0.32, peak: 0.6, a: 0.004 });
+        k.tone(t, { type: 'triangle', f0: 240, f1: 150, dur: 0.08, peak: 0.22, a: 0.002 });
+        k.noise(t, { dur: 0.18, peak: 0.35, type: 'lowpass', f: 700, f1: 200 });
+    },
+    creak(k, t) {
+        k.tone(t, { type: 'sawtooth', f0: 210, f1: 290, dur: 0.16, peak: 0.07, a: 0.02 });
+        k.tone(t + 0.2, { type: 'sawtooth', f0: 250, f1: 360, dur: 0.14, peak: 0.06, a: 0.02 });
+        k.noise(t, { dur: 0.34, peak: 0.12, type: 'bandpass', f: 900, f1: 1500, q: 9 });
+    },
+    burst(k, t) {
+        k.noise(t, { dur: 0.09, peak: 0.45, type: 'highpass', f: 2400 });
+        k.tone(t, { type: 'sine', f0: 160, f1: 70, dur: 0.24, peak: 0.35, a: 0.003 });
+        [1046, 1318, 1760].forEach((f, i) => k.tone(t + 0.05 + i * 0.06, { type: 'triangle', f0: f, f1: f * 1.02, dur: 0.18, peak: 0.12, a: 0.004 }));
+    },
+};
+
 // The clips a boss fetches as it starts (pure): its words' own clips (the
 // cards' `audio`, each once), which the robot reads; nothing else of his
 // voice is said in a boss.
@@ -924,7 +960,7 @@ let ctx = null;             // the AudioContext, made on the first gesture
 // (BACKLOG B-229: a clip a pool at first, one more after each play), and a
 // file two pools name ('hmm no' in error and locked) has one.
 const soundClips = new Map();
-const live = new Set();     // sources now playing (or due, B-224): the pooled clips, his new voice's (B-223, B-224), the TV's hiss (B-214), the win's chime (B-227), a word's own win's sounds (B-228), the round end's fanfare (B-230), the boss's sounds (B-232) and the screw puzzle's (B-236), { src, kind }
+const live = new Set();     // sources now playing (or due, B-224): the pooled clips, his new voice's (B-223, B-224), the TV's hiss (B-214), the win's chime (B-227), a word's own win's sounds (B-228), the round end's fanfare (B-230), the boss's sounds (B-232), the screw puzzle's (B-236) and a new game's crate (B-237), { src, kind }
 // When his voice last went quiet (BACKLOG B-226): the performance.now() ms
 // at which a clip of his voice last ended or was cut (-Infinity before he
 // ever spoke), for the quiet gap (character.js CHATTER.TALK_GAP, saysLine).
@@ -1686,6 +1722,53 @@ export function screwSound(schedule) {
         }
     } catch (e) {
         // no sound here; the puzzle still plays
+    }
+}
+
+// --- A new game's crate (BACKLOG B-237) ---
+
+// Each source of the crate's sounds joins the playing ones as 'crate'
+// until it ends, so the mute stops it, and so does a tap that skips it.
+function keepCrate(...sources) {
+    for (const src of sources) {
+        const entry = { src, kind: 'crate' };
+        live.add(entry);
+        src.onended = () => live.delete(entry);
+    }
+}
+
+// The crate's sounds (crate.js calls it as its moment starts): `schedule`
+// ([[name, at s from now]], crate.js crateSounds), each of CRATE_SFX at its
+// time through one gain of CRATE_GAIN. Effects: they may overlap anything.
+// Muted or before the first gesture: nothing.
+export function crateSound(schedule) {
+    if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;
+    try {
+        if (ctx.state !== 'running') {
+            const p = ctx.resume();
+            if (p && p.catch) p.catch(() => {});
+        }
+        const t0 = ctx.currentTime || 0;
+        let kit = null;
+        for (const [name, at] of schedule) {
+            if (!hasOwn(CRATE_SFX, name) || typeof at !== 'number') continue;
+            if (!kit) {
+                const out = ctx.createGain();
+                out.gain.value = CRATE_GAIN;
+                out.connect(ctx.destination);
+                kit = sfxKit(ctx, out, keepCrate);
+            }
+            CRATE_SFX[name](kit, t0 + at);
+        }
+    } catch (e) {
+        // no sound here; the moment still plays
+    }
+}
+
+// The crate's sounds still playing or due stop (a tap skipped its moment).
+export function stopCrateSound() {
+    for (const entry of [...live]) {
+        if (entry.kind === 'crate') stopSource(entry);
     }
 }
 

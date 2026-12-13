@@ -16,17 +16,24 @@
 // and is the start (raised and glowing; the next stage stays closed until
 // he is beaten); a tap starts the boss. A beaten boss shows the part
 // there instead, and a tap replays the stage. The face and the part are
-// drawn in code (thief.js). No text: the stage is only in aria-label.
+// drawn in code (thief.js). Under the theme's picture, the shelf of game
+// icons (BACKLOG B-237, #game-shelf): one icon per game the player has
+// (newgame.js shelfOf: classic, then each game whose new-game moment has
+// played), drawn in code (gameicons.js); the slot of the game whose crate
+// plays now (state.crate, crate.js) stays empty until its icon lands. No
+// text: the stage is only in aria-label.
 //
 // Renders from state.theme (the theme whose map shows), state.themes (its
-// picture and `stages`) and state.progress (its cleared stages, through
-// progress.js stations); it never mutates state and keeps no module
-// state. A tap on an open station calls `onPick(stage)` (main.js
+// picture and `stages`), state.progress (its cleared stages, through
+// progress.js stations), state.newgame and state.crate (the shelf); it
+// never mutates state and keeps no module state. A tap on an open station calls `onPick(stage)` (main.js
 // onStation, which starts the round, or the boss).
 
 import { stations } from './progress.js';
 import { renderFlaps } from './flaps.js';
 import { thiefFace, partIcon } from './thief.js';
+import { shelfOf } from './newgame.js';
+import { gameIcon } from './gameicons.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -84,6 +91,29 @@ function badge(btn, s) {
     btn.insertBefore(made, btn.lastElementChild);
 }
 
+// The shelf of game icons (BACKLOG B-237): a slot per game of
+// newgame.js shelfOf, its icon inside; `is-arriving` hides the slot of the
+// game whose crate plays now. DOM cache: the slots, made again only when
+// the games differ from the ones they show.
+function renderShelf(el, state) {
+    if (!el) return;
+    const list = shelfOf(state.newgame, state.crate ? state.crate.game : null);
+    const same = el.children.length === list.length && list.every((g, i) => el.children[i].dataset.game === g.id);
+    if (!same) {
+        el.innerHTML = '';
+        for (const g of list) {
+            const slot = document.createElement('span');
+            slot.className = 'shelf-slot';
+            slot.dataset.game = g.id;
+            slot.appendChild(gameIcon(g.id));
+            el.appendChild(slot);
+        }
+    }
+    list.forEach((g, i) => {
+        el.children[i].className = g.arriving ? 'shelf-slot is-arriving' : 'shelf-slot';
+    });
+}
+
 export function renderStageMap(state, onPick) {
     if (state.screen !== 'stages') return;
     const theme = state.themes.find((t) => t.name === state.theme);
@@ -93,6 +123,7 @@ export function renderStageMap(state, onPick) {
     pic.setAttribute('aria-label', theme.name);
     const img = $('stages-picture');
     if (img.getAttribute('src') !== (theme.image || '')) img.setAttribute('src', theme.image || '');
+    renderShelf($('game-shelf'), state);
 
     const list = stations(theme.stages, (state.progress || {})[theme.name]);
     // DOM cache: the station buttons. They are rebuilt only when the

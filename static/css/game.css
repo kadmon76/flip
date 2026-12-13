@@ -81,6 +81,7 @@
     --alarm-sweep: color-mix(in srgb, var(--error) 30%, transparent);
     --glow-zap: color-mix(in srgb, var(--teal-glow) 55%, transparent);
     --scrim: color-mix(in srgb, var(--bench-deep) 72%, transparent);
+    --scrim-light: color-mix(in srgb, var(--bench-deep) 50%, transparent);   /* a new game's crate (B-237) */
 
     /* type (DESIGN.md "Type"): Andika Bold for the letter blocks,
        Courier Prime Bold for the split-flap logo and counter. The interim
@@ -2515,6 +2516,7 @@ body[data-screen="theme"] .header-gears {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: start;
+    row-gap: 4px;
 }
 
 .stages-top .panel-btn {
@@ -2522,10 +2524,11 @@ body[data-screen="theme"] .header-gears {
 }
 
 /* the theme's picture in a small card, as on the theme screen; smaller
-   on a short screen (120px at 740 tall, 96px at 640) */
+   on a short screen (120px at 740 tall, 80px at 640: BACKLOG B-237 made
+   room for the shelf of game icons under it) */
 .stages-pic {
     display: block;
-    width: clamp(88px, 100vh - 544px, 120px);
+    width: clamp(72px, 100vh - 560px, 120px);
     aspect-ratio: 1 / 1;
     padding: 6px;
 }
@@ -2538,6 +2541,41 @@ body[data-screen="theme"] .header-gears {
     border-radius: 6px;
     user-select: none;
     -webkit-user-drag: none;
+}
+
+/* The shelf of game icons (BACKLOG B-237, stagemap.js): under the
+   picture, across the top row, a brass ledge 6px thick (lit along its top
+   edge, the DESIGN contact shadow under it) with the icons of the games
+   the player has standing on it, 32px each, 6px apart. It takes no taps.
+   A slot whose crate plays now (crate.js) waits empty, keeping its place,
+   until its icon lands. */
+.game-shelf {
+    grid-column: 1 / -1;
+    justify-self: center;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 0 0 4px 4px;
+    background: linear-gradient(to bottom, transparent 30px, var(--brass-hi) 30px, var(--brass) 32px, var(--brass-dark) 36px);
+    filter: drop-shadow(0 2px 2px var(--shadow-contact));
+    pointer-events: none;
+}
+
+.shelf-slot {
+    display: block;
+    width: 32px;
+    height: 32px;
+}
+
+.shelf-slot.is-arriving {
+    visibility: hidden;
+}
+
+.shelf-slot .game-icon {
+    width: 100%;
+    height: 100%;
 }
 
 .stations {
@@ -4576,4 +4614,263 @@ body[data-game="screw"] #reset-btn {
     border-radius: 50%;
     box-shadow: 0 0 0 3px var(--amber), 0 0 14px 6px var(--glow-amber);
     opacity: 0;
+}
+
+/* --- A new game's icons and its crate (BACKLOG B-237) --- */
+
+/* A game's icon (gameicons.js), drawn in code, its parts from the
+   palette: classic's blank cream letter block (lit on its top left edge,
+   no letter) over a dark slot in a brass rail, an amber arrow between
+   them; the screw puzzle's brass plate with a charcoal hex bolt and a
+   blank cream letter bolt. */
+.game-icon {
+    display: block;
+}
+
+.game-icon svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.game-icon .gi-rail,
+.game-icon .gi-plate {
+    fill: var(--brass);
+    stroke: var(--brass-dark);
+    stroke-width: 1;
+}
+
+.game-icon .gi-slot,
+.game-icon .gi-hole {
+    fill: var(--bench-deep);
+    stroke: var(--brass-dark-lo);
+    stroke-width: 0.8;
+}
+
+.game-icon .gi-block,
+.game-icon .gi-head {
+    fill: var(--cream);
+    stroke: var(--cream-lo);
+    stroke-width: 1;
+}
+
+.game-icon .gi-bevel {
+    fill: none;
+    stroke: var(--cream-hi);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+}
+
+.game-icon .gi-arrow {
+    fill: none;
+    stroke: var(--amber-deep);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.game-icon .gi-shine {
+    fill: none;
+    stroke: var(--brass-hi);
+    stroke-width: 1;
+    stroke-linecap: round;
+}
+
+.game-icon .gi-hex {
+    fill: var(--charcoal-hi);
+    stroke: var(--charcoal);
+    stroke-width: 0.8;
+    stroke-linejoin: round;
+}
+
+.game-icon .gi-cut {
+    fill: none;
+    stroke: var(--bench-deep);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+}
+
+/* The new-game moment (crate.js): over every screen but the frame, the
+   scene's column, a dim scrim and the crate, its dust, glow and sparks,
+   the rising icon and the robot, all placed by crate.js from the top left
+   and moved with Web Animations. Its own box clips them, so nothing it
+   moves can scroll the page. A tap anywhere skips it (main.js). */
+.newgame {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: var(--scene-w);
+    margin: 0 auto;
+    z-index: 16;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.newgame[hidden] {
+    display: none;
+}
+
+.newgame > * {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+}
+
+.crate-scrim {
+    right: 0;
+    bottom: 0;
+    background: var(--scrim-light);
+}
+
+/* the crate: the bench's wood with darker seams and a brace, brass
+   brackets and rivets at its corners, the DESIGN contact shadow under it;
+   its lid a plank with a brass latch, sitting on its top */
+.crate {
+    transform-origin: 50% 100%;
+    filter: drop-shadow(3px 6px 5px var(--shadow-lift));
+}
+
+.crate-box {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 87.5%;
+}
+
+.crate-lid {
+    position: absolute;
+    left: -4px;
+    right: -4px;
+    top: 0;
+    transform-origin: 30% 100%;
+}
+
+.crate-box svg,
+.crate-lid svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.crate .cr-wood {
+    fill: var(--bench);
+    stroke: var(--bench-deep);
+    stroke-width: 2;
+}
+
+.crate .cr-seam,
+.crate .cr-brace {
+    fill: none;
+    stroke: var(--bench-deep);
+    stroke-width: 2.4;
+}
+
+.crate .cr-brace {
+    stroke-width: 5;
+    stroke-linecap: round;
+    opacity: 0.55;
+}
+
+.crate .cr-grain {
+    fill: none;
+    stroke: var(--bulb-off);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+}
+
+.crate .cr-bracket {
+    fill: var(--brass);
+    stroke: var(--brass-dark);
+    stroke-width: 1;
+}
+
+.crate .cr-rivet {
+    fill: var(--brass-dark);
+}
+
+.crate .cr-hole {
+    fill: var(--bench-deep);
+}
+
+.crate-dust {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--cream-lo);
+    opacity: 0;
+}
+
+.crate-glow {
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--amber-hi) 0%, var(--glow-amber) 35%, transparent 70%);
+    opacity: 0;
+}
+
+.crate-spark {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--amber-hi);
+    box-shadow: 0 0 6px var(--amber);
+    opacity: 0;
+}
+
+.crate-spark.is-teal {
+    background: var(--teal-glow-hi);
+    box-shadow: 0 0 6px var(--teal-glow);
+}
+
+.crate-icon {
+    filter: drop-shadow(0 2px 3px var(--shadow-deep));
+    opacity: 0;
+}
+
+/* the robot from his parts (the puppet's canvas, 505 square), still in
+   his excited look, popping up from the bottom left */
+.newgame > .crate-robot {
+    left: auto;
+    top: auto;
+    aspect-ratio: 1 / 1;
+    filter: drop-shadow(3px 6px 6px var(--shadow-contact));
+}
+
+.crate-pup,
+.crate-part {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.crate-part img,
+img.crate-part,
+svg.crate-part {
+    overflow: visible;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+.crate-brows > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.crate-visor .ball {
+    fill: var(--teal-glow);
+}
+
+.crate-hand {
+    position: absolute;
+    height: auto;
 }

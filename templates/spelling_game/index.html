@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=44">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=45">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -167,6 +167,11 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M19.5 12H5.5M11 5.5L4.5 12l6.5 6.5"/></svg>
             </button>
             <div id="stages-pic" class="stages-pic panel" role="img" aria-label="Theme"><img id="stages-picture" src="" alt="" /></div>
+            <!-- the shelf of game icons (BACKLOG B-237, stagemap.js): one icon
+                 per game the player has, drawn in code (gameicons.js), on a
+                 brass ledge under the theme's picture; a new game's crate
+                 (crate.js) brings its icon here -->
+            <div id="game-shelf" class="game-shelf" aria-hidden="true"></div>
         </div>
         <div id="stage-stations" class="stations" role="group" aria-label="Stages"></div>
     </div>
@@ -517,6 +522,13 @@
         <div id="boost-tray" class="boost-tray" role="group" aria-label="Boosts" hidden></div>
         <div id="boost-picks" class="boost-picks" role="group" aria-label="Slots" hidden></div>
     </div>
+
+    <!-- A new game opens (BACKLOG B-237, crate.js): its moment, about 2 s,
+         over the stage map (or the round end) and under the frame: a dim
+         scrim, the sealed crate dropping in, the robot popping up, the lid
+         bursting off and the new game's icon flying to the stage map's
+         shelf; all drawn in code. A tap anywhere skips it. No text. -->
+    <div id="newgame" class="newgame" aria-hidden="true" hidden></div>
 
     <!-- Bakelite frame over every screen (DESIGN.md "Layout", "Other
          screens (interim)"): border-image only, click-through, above

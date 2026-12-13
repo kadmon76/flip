@@ -833,6 +833,50 @@ export function browPose(name) {
     return { L: { y: b[0], rotation: b[1] }, R: { y: b[2], rotation: b[3] } };
 }
 
+// His look at the start of variant `variant` of moment `name` (the
+// first variant when none is named), as one still pose: the first step's
+// eyes (eyeShape), brows (browPose), hands (handPose; rest when it names
+// none), head turn and gaze (`look`, visor units). Where he is drawn still
+// from his parts outside the console (crate.js: a new game's crate,
+// BACKLOG B-237, his excited look of plateFell, through crateLook).
+export function stillLook(name, variant) {
+    const first = stepsOf(name, variant)[0] || {};
+    return {
+        eyes: eyeShape(first.eyes || 'idle'),
+        brows: browPose(first.brows || 'calm'),
+        hands: handPose(first.hands || 'rest'),
+        head: Number.isFinite(first.head) ? first.head : 0,
+        look: Array.isArray(first.look) ? first.look.slice() : [0, 0],
+    };
+}
+
+// His part in a new game's crate (crate.js, BACKLOG B-237; starting
+// values, DECISIONS 2026-12-13), ms from the crate's start: his look is
+// `moment`'s `variant` (stillLook), his eyes on the crate (`look`, visor
+// units, in place of that step's own gaze); he pops up from `from`% of his
+// height below the screen's bottom at `at`, for `ms`, overshooting a little
+// (`ease`); once up he bobs `bob.lift`% of his height and back, `bob.ms`
+// each, `bob.times` times, and his eyebrows jump (fxFor browJump); he
+// sinks back to `from`% with the crate as it goes (`outEase`). crate.js
+// only places and plays him.
+export const CRATE_POSE = {
+    moment: 'plateFell',
+    variant: 'excited',
+    look: [26, -16],
+    at: 260,
+    ms: 320,
+    from: 110,
+    ease: 'cubic-bezier(0.3, 1.5, 0.6, 1)',
+    outEase: 'ease-in',
+    bob: { lift: -2, ms: 900, times: 2 },
+};
+
+// His still look in a new game's crate: CRATE_POSE's moment and variant
+// (stillLook), his gaze on the crate (CRATE_POSE.look).
+export function crateLook() {
+    return { ...stillLook(CRATE_POSE.moment, CRATE_POSE.variant), look: CRATE_POSE.look.slice() };
+}
+
 // Puppet px as a percentage of the canvas: the parts are canvas-sized
 // layers, so GSAP's xPercent / yPercent move them by puppet px at any
 // size (game.css scales the canvas with the console).

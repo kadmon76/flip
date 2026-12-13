@@ -4,9 +4,10 @@
 // and starts motion only on a transition; a re-render in the same state
 // does nothing. It never mutates state.
 //   - one of the round's bulbs went out (any wrong check but the
-//     tutorial word's, BACKLOG B-231): that bulb flickers three times and
-//     stays dark; and on every wrong check (the word's own misses one
-//     more) the TV picture gets a short static flicker
+//     tutorial word's, BACKLOG B-231, and a new game's demo word's first,
+//     B-237): that bulb flickers three times and stays dark; and on every
+//     wrong check (the word's own misses one more) the TV picture gets a
+//     short static flicker
 //   - status became 'wrong': blocks in wrong slots wiggle
 //   - status became 'revealed' (the word's third miss, or the round's last
 //     bulb gone, B-231): the right blocks fly into the
@@ -79,7 +80,8 @@ export function renderFeedback(state) {
     if (!onWord || prev.key !== now.key) return;
 
     // a wrong check: one of the round's bulbs out (none on the tutorial
-    // word, BACKLOG B-231), the static on every one
+    // word, BACKLOG B-231, nor on a new game's demo word's first, B-237),
+    // the static on every one
     const missed = now.lives < prev.lives || now.misses > prev.misses;
     if (now.lives < prev.lives) flickerBulb(now.lives);
     if (missed) staticTv();

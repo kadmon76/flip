@@ -187,6 +187,7 @@ the table when it is built, and build order is not unlock order):
   one of its letters from the second on starts covered. The plates (3 to
   6) and plain bolts per word length are starting values to tune in play
   (`PANEL`).
+- **A new game** (B-237; `newgame.js`). When a game unlocks (a boss won, or a round's end), the next stage map or round end the kid sees opens with its crate: about 2 s, the robot excited, the game's icon flying to the shelf of game icons under the stage map's picture; a tap skips it. The player's first round of a game with a demo (the screw puzzle) shows it on its first word with the ghost mitten (it taps a plain bolt, then the next letter's bolt, then lets the kid go on), and that word's first wrong tap costs no bulb. Each is kept once per player (`flip.newgame.v1`); a player who had the game before B-237 gets both once.
 
 ## Repetition and stickers
 - **Missed words return** in the next rounds of their stage or a later
@@ -249,7 +250,7 @@ glows, never depends on whether a placed letter is right.
   human 2026-10-28, from stage 1). A round starts with 3 bulbs plus the
   kid's spare bulbs; the TV shows them (up to 5) and they do not refill
   on a new word. Each wrong check, on any word, turns one off; the first
-  word's tutorial costs none. Per word nothing else changes: the robot's
+  word's tutorial costs none, nor does a new game's demo word's first wrong tap (B-237). Per word nothing else changes: the robot's
   letter after the word's own second miss, the reveal after its own
   third, the lever rule. When the last bulb goes off, the word on screen
   is revealed (it counts as missed and comes back later) and the round
