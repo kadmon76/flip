@@ -777,6 +777,7 @@ Planned by Claude on 2026-12-13 (ROADMAP.md). M9, the music machine, comes first
   - Tests through `node` (`RunnerTests`): every word of `static/data/*.json`, on every stage, over 50 seeds (three different real words of the theme with the word among them, one sharing its first letter whenever the theme has one, the stage-or-earlier rule, the same seed the same row); `rowMs`; `rowAt` and `passAt` with a hold and a resume, and a waiting row; `steer` (range, a waiting row started, nothing after the answer); `pass` per kind; `nextRow` (the same words shuffled, a waiting row); `hintGate`; `revealRun`; the word's shape against `makeWord`'s; no transition changes the word it is given; purity; nothing imports it yet.
   - Docs: PROGRESSION.md "Games" gets "**The runner, gates mode**" (the rules as in M8b above, with `RUN`); CLAUDE.md gets `runner.js` in the architecture list.
   - No screen change: screenshots not needed beyond the checklist's `play-empty.png`, unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/135
 
 ### B-239 Runner on the play screen
 - why: the kid plays it, and with it the runner takes stage 2 and the screw puzzle moves to stage 3 (ROADMAP M8b, M8's table).
