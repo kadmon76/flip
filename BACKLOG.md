@@ -743,6 +743,7 @@ Planned by Claude on the human's hand-over of 2026-12-12 (ROADMAP.md): the first
   - The game's pick follows B-233 (only from stage 2 on, half of the spelling rounds); the tutorial word stays classic.
   - Tests through `node`: `GAMES` has screw at stage 2; `unlocked` with stage 2 open; `PLAYS.screw` wiring (a wrong bolt costs a bulb and counts a miss; second miss → hint; third → reveal; a filled word settles correct and clean when no miss).
   - Screenshots at 360x740: `screw-start.png` (panel with covered bolts), `screw-plate-falling.png`, `screw-half.png` (half the slots filled), `screw-wrong.png`, `screw-hint.png`, `screw-correct.png`, a long word (`screw-long.png`, 8+ letters). Checklist passes; `play-empty.png` (classic) unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/133
 
 ### B-237 A new game opens: the moment and the first-time demo
 - why: the kids can't read instructions, and a new game should feel like a gift, not a surprise (ROADMAP M8a; M8 "the part comes first, then the new game moment").
