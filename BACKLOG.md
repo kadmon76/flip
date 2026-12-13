@@ -753,6 +753,7 @@ Planned by Claude on the human's hand-over of 2026-12-12 (ROADMAP.md): the first
   - Sounds made in code for the crate (thud, creak, burst); the robot's existing excited moment, no new lines.
   - Tests through `node` for the pure parts (which games just unlocked from before/after progress; once per player).
   - Screenshots at 360x740: `newgame-crate.png`, `newgame-shelf.png`, `screw-demo.png`.
+- status: done: https://github.com/kadmon76/flip/pull/134
 
 ## M8b — Runner, gates mode (ROADMAP.md)
 Planned by Claude on 2026-12-13 (ROADMAP.md). M9, the music machine, comes first in the roadmap's order but waits for its carousel mock and sounds (issue #131). The runner is the recognition game of stage 2 (M8's table): a picture shows on the TV, and the kid steers the robot through the gate that carries its word. It is a recognition game (`spelling: false`): its words earn gears, bulbs and stars as in any round, but they do not count toward clearing a stage and earn no sticker (B-233). It must play without sound, because kids often play muted in public: every cue is the picture, a word, a light or motion. With it built, the runner takes stage 2 and the screw puzzle moves to stage 3, as M8's table says. A player who already has the screw puzzle keeps it.
