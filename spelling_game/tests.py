@@ -17058,3 +17058,520 @@ class NewGameTests(TestCase):
         section = css[css.index('/* --- A new game\'s icons and its crate (BACKLOG B-237) --- */'):]
         self.assertNotRegex(section, r'#[0-9a-fA-F]{3,8}\b')
         self.assertNotRegex(section, r'rgba?\(')
+
+
+class RunnerTests(TestCase):
+    """The runner's pure part, gates mode (BACKLOG B-238, M8b; PROGRESSION.md
+    "Games"): static/js/runner.js. The numbers (RUN, rowMs); a row's words
+    (gateWords) on every word of static/data/*.json, on every stage, over 50
+    seeds: three different real words of the theme with the word among them,
+    one sharing its first letter whenever the theme has one, the stage or an
+    earlier one first and a later stage's nearest first, the nearest in
+    length, the same seed the same row; the word (runnerWord: classic's shape
+    plus his lane and the row); the clock (rowAt, passAt, holdRow, resumeRow,
+    a waiting row); the transitions (startRow, steer, pass per kind, nextRow,
+    hintGate, revealRun), all through node; no transition changes the word it
+    is given; purity, nothing imports it yet, and the docs."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    PRELUDE = """
+        const out = (v) => console.log(JSON.stringify(v));
+        // a seeded random (mulberry32), so the runs are the same every time
+        const seeded = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        let seq = 0;
+        const newId = () => `t${++seq}`;
+        const STAGES = [1, 2, 3, 4, 5, 'long'];
+        const freeze = (o) => { Object.values(o).forEach((v) => { if (v && typeof v === 'object') freeze(v); }); return Object.freeze(o); };
+        const others = (row) => row.words.filter((w, i) => i !== row.right);
+        // What a row of `word` on `stage` must be (BACKLOG B-238), as a list
+        // of what it is not. The rule, written apart from runner.js's: each
+        // other word is the best of its pool, `group` 0 the theme's words of
+        // the stage or earlier (or with no stage), then 1, 2, ... the later
+        // stages, the nearest first; inside the first group that has one,
+        // the first-letter word any of them, the length word one of the
+        // nearest (the same length, then one more or less, then any).
+        const faults = (theme, word, stage, row) => {
+            const bad = [];
+            const k = STAGES.includes(stage) ? STAGES.indexOf(stage) : 0;
+            const stageOf = (w) => (theme[w] && STAGES.includes(theme[w].stage) ? STAGES.indexOf(theme[w].stage) : -1);
+            const group = (w) => (stageOf(w) <= k ? 0 : stageOf(w) - k);
+            const names = Object.keys(theme).filter((w) => w !== word);
+            const bucket = (w) => Math.min(Math.abs(w.length - word.length), 2);
+            const best = (pool, rank, w) => {
+                if (!pool.includes(w)) return false;
+                const g = Math.min(...pool.map(group));
+                const first = pool.filter((x) => group(x) === g);
+                return group(w) === g && rank(w) === Math.min(...first.map(rank));
+            };
+            const initials = names.filter((w) => w[0] === word[0]);
+            const fits = (a, b) => (initials.length ? best(initials, () => 0, a) : best(names, bucket, a))
+                && best(names.filter((w) => w !== a), bucket, b);
+            const [a, b] = others(row);
+            if (row.words.length !== 3) bad.push('lanes ' + row.words.length);
+            if (row.words[row.right] !== word || row.words.indexOf(word) !== row.right) bad.push('right');
+            if (others(row).some((w) => typeof w !== 'string' || !(w in theme) || w === word)) bad.push('not a theme word');
+            if (new Set(row.words).size !== row.words.length) bad.push('twice');
+            if (initials.length && !others(row).some((w) => w[0] === word[0])) bad.push('first letter');
+            if (!fits(a, b) && !fits(b, a)) bad.push('rule ' + a + ' ' + b);
+            return bad;
+        };
+    """
+
+    def themes(self):
+        return {path.stem: json.loads(path.read_text()) for path in sorted((self.ROOT / 'static' / 'data').glob('*.json'))}
+
+    def run_node(self, body, timeout=60):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            f"const R = await import('{(self.JS / 'runner.js').as_uri()}');"
+            f"const Rd = await import('{(self.JS / 'round.js').as_uri()}');"
+            f"const THEMES = {json.dumps(self.themes())};"
+            + self.PRELUDE + body
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=timeout)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    # A word on the track for the clock and the transitions: cat (animals,
+    # stage 1), its first row started at 0 (a 5 s trip), him in the middle.
+    CAT = """
+        const ANIMALS = THEMES.animals;
+        const catWord = (lane = 1, seed = 3) => R.runnerWord({ word: 'cat', image: 'cat.webp', audio: 'cat.mp3' }, ANIMALS, 1, newId, seeded(seed), lane);
+        const started = (lane = 1, seed = 3) => R.startRow(catWord(lane, seed), 0);
+        const wrongLane = (cur) => [0, 1, 2].find((l) => l !== cur.row.right);
+    """
+
+    # --- the table ---
+
+    def test_the_run_table_and_a_rows_trip(self):
+        res = self.run_node(
+            "const row = (words) => ({ words, right: 0, seq: 1, startAt: 0, heldMs: 0, heldAt: null, waiting: false, passed: false });"
+            "out([R.RUN, [['cat', 'dog', 'pig'], ['frog', 'crab', 'bat'], ['helicopter', 'bus', 'helmet'], ['zebra', 'cat', null],"
+            " ['kangaroo', null, null], []].map((w) => R.rowMs(row(w))), R.rowMs(null), R.rowMs({})]);")
+        run, trips, none, empty = res
+        self.assertEqual(run, {'lanes': 3, 'approachMs': 5000, 'baseLetters': 4, 'perLetterMs': 250, 'leadMs': 600,
+                               'gapMs': 900, 'slideMs': 180, 'runnerX': 0.22})
+        # 5 s for a cat row, 6.5 s for a helicopter row: 250 ms per letter of
+        # the row's longest word over 4
+        self.assertEqual(trips, [5000, 5000, 6500, 5250, 6000, 5000])
+        self.assertEqual([none, empty], [5000, 5000])
+
+    # --- a row's words on every word ---
+
+    def test_every_word_on_every_stage_over_50_seeds(self):
+        # three different real words of the theme with the word among them,
+        # one sharing its first letter whenever the theme has one, the stage
+        # or earlier first (a later stage's, the nearest first, only when
+        # none fits), the nearest in length, the same seed the same row, and
+        # runnerWord's first row the same as gateWords'
+        res = self.run_node(
+            "const bad = []; let rows = 0; const rights = new Set(), later = new Set();"
+            "for (const [name, theme] of Object.entries(THEMES)) for (const word of Object.keys(theme)) for (const stage of STAGES) for (let s = 1; s <= 50; s++) {"
+            "  const seed = s * 31 + word.length;"
+            "  const row = R.gateWords({ word }, theme, stage, seeded(seed));"
+            "  const f = faults(theme, word, stage, row);"
+            "  if (JSON.stringify(row) !== JSON.stringify(R.gateWords({ word }, theme, stage, seeded(seed)))) f.push('seed');"
+            "  const first = R.runnerWord({ word, image: 'x', audio: 'y' }, theme, stage, newId, seeded(seed)).row;"
+            "  if (JSON.stringify([first.words, first.right]) !== JSON.stringify([row.words, row.right])) f.push('runnerWord');"
+            "  if (f.length) bad.push([name, word, stage, s, row, f]);"
+            "  rights.add(row.right);"
+            "  const k = STAGES.indexOf(stage);"
+            "  others(row).forEach((w) => { if (STAGES.indexOf(theme[w].stage) > k) later.add(name + ':' + word + ':' + stage); });"
+            "  rows += 1;"
+            "}"
+            "out([rows, bad.slice(0, 10), [...rights].sort(), later.size]);", timeout=240)
+        rows, bad, rights, later = res
+        words = sum(len(theme) for theme in self.themes().values())
+        self.assertEqual(rows, words * 6 * 50)
+        self.assertEqual(bad, [])
+        self.assertEqual(rights, [0, 1, 2])          # the word in every lane
+        self.assertGreater(later, 0)                 # the later stages were needed now and then
+
+    def test_ties_at_random_and_the_lanes_random(self):
+        # cat on stage 1: no other stage 1 animal starts with c, so the
+        # first-letter word is crab (stage 2, the nearest later stage with
+        # one; crocodile is the long stage's); the other is any of stage 1's
+        # 3-letter words, at random; the word in any lane
+        res = self.run_node(
+            "const seen = new Set(), firsts = new Set(), lanes = new Set();"
+            "for (let s = 1; s <= 60; s++) {"
+            "  const row = R.gateWords({ word: 'cat' }, THEMES.animals, 1, seeded(s));"
+            "  const [a, b] = others(row).sort((x, y) => (x === 'crab' ? -1 : y === 'crab' ? 1 : 0));"
+            "  firsts.add(a); seen.add(b); lanes.add(row.right);"
+            "}"
+            "out([[...firsts], [...seen].sort(), [...lanes].sort()]);")
+        firsts, seen, lanes = res
+        self.assertEqual(firsts, ['crab'])
+        self.assertEqual(seen, ['dog', 'fox', 'hen', 'pig'])
+        self.assertEqual(lanes, [0, 1, 2])
+
+    def test_the_rules_on_small_themes(self):
+        res = self.run_node(
+            "const pairs = (word, theme, stage) => { const s = new Set();"
+            "  for (let i = 1; i <= 40; i++) s.add(others(R.gateWords({ word }, theme, stage, seeded(i))).sort().join(' ')); return [...s].sort(); };"
+            "const row = (word, theme, stage) => R.gateWords({ word }, theme, stage, seeded(1));"
+            # the first letter from the nearest later stage when the earlier ones have none
+            "const a = { cat: { stage: 1 }, dog: { stage: 1 }, pig: { stage: 1 }, crab: { stage: 3 }, cub: { stage: 2 } };"
+            # no word with its first letter: both by length (the same, then one more or less, then any)
+            "const b = { cat: { stage: 1 }, dog: { stage: 1 }, frog: { stage: 1 }, horse: { stage: 1 }, hippo: { stage: 1 }, ant: { stage: 2 } };"
+            "const b2 = { cat: { stage: 1 }, frog: { stage: 1 }, horse: { stage: 1 }, hippo: { stage: 1 } };"
+            # a later stage only when the earlier ones run out, the nearest first
+            "const c = { cat: { stage: 1 }, dog: { stage: 2 }, owl: { stage: 3 }, emu: { stage: 4 } };"
+            # a word with no stage counts with the stage and the earlier ones
+            "const d = { cat: { stage: 1 }, cup: {}, cod: { stage: 2 }, hen: { stage: 'Long' } };"
+            # the first letter wins over the length; the length over a nearer stage inside the group
+            "const e = { cat: { stage: 2 }, crocodile: { stage: 1 }, dog: { stage: 2 }, cow: { stage: 'long' } };"
+            "out(["
+            "  pairs('cat', a, 1), pairs('cat', a, null), pairs('cat', a, 7), pairs('cat', a, 3),"
+            "  pairs('cat', b, 1), pairs('cat', b2, 1), pairs('cat', c, 1), pairs('cat', c, 2), pairs('cat', c, 'long'), pairs('cat', d, 1),"
+            "  pairs('cat', e, 2), pairs('cat', e, 'long'),"
+            # a theme with fewer than three words leaves a lane with no gate
+            "  row('cat', { cat: { stage: 1 } }, 1), [row('cat', { cat: {}, dog: {} }, 1).words.filter((w) => w === null).length],"
+            "  row('cat', null, 1), row('cat', { dog: { stage: 1 }, pig: { stage: 1 }, cow: { stage: 1 } }, 1).words.includes('cat'),"
+            "]);")
+        (a1, a_null, a_bad, a3, b1, b2, c1, c2, clong, d1, e2, elong, one, two, nodata, absent) = res
+        self.assertEqual(a1, ['cub dog', 'cub pig'])     # cub (stage 2) before crab (stage 3)
+        self.assertEqual(a_null, a1)                     # a stage that is not one reads as stage 1
+        self.assertEqual(a_bad, a1)
+        # on stage 3 both c words are in the first group, either one first;
+        # crab (4 letters) is never the length word while a 3-letter one is left
+        self.assertEqual(a3, ['crab cub', 'crab dog', 'crab pig', 'cub dog', 'cub pig'])
+        self.assertEqual(b1, ['dog frog'])               # the same length, then one more
+        self.assertEqual(b2, ['frog hippo', 'frog horse'])   # one more, then any
+        self.assertEqual(c1, ['dog owl'])                # stage 2, then stage 3, never emu (stage 4)
+        self.assertEqual(c2, ['dog owl'])
+        self.assertEqual(clong, ['dog emu', 'dog owl', 'emu owl'])
+        # cup (no stage) and hen ('Long' is no stage) are in the first group,
+        # so cod (stage 2) is never taken, though it starts with c too
+        self.assertEqual(d1, ['cup hen'])
+        # stage 2: crocodile (stage 1) shares the c; cow (long) waits
+        self.assertEqual(e2, ['crocodile dog'])
+        self.assertEqual(elong, ['cow crocodile', 'cow dog', 'crocodile dog'])
+        self.assertEqual(one['words'].count(None), 2)
+        self.assertEqual(one['words'][one['right']], 'cat')
+        self.assertEqual(two, [1])
+        self.assertEqual(nodata['words'].count(None), 2)
+        self.assertTrue(absent)
+
+    # --- the word ---
+
+    def test_the_word_keeps_classics_shape(self):
+        res = self.run_node(
+            "const entry = { word: 'helicopter', image: 'h.webp', audio: 'h.mp3', break: 4 };"
+            "const w = R.runnerWord(entry, THEMES.transportation, 'long', newId, seeded(1));"
+            "const c = Rd.makeWord(entry, 'long', newId, seeded(1));"
+            "const v = R.runnerWord(entry, THEMES.transportation, 'long', newId, seeded(1));"
+            "out([Object.keys(c).filter((k) => !(k in w)), Object.keys(w).filter((k) => !(k in c)),"
+            " [w.word, w.image, w.audio, w.break, w.tray, w.placed, w.status, w.rightAtCheck, w.justPulled, w.filledOnce, w.boosts, w.misses],"
+            " [w.lane, w.row, w.hint, w.steered],"
+            " [new Set(w.tileIds).size, w.tileIds.filter((id) => v.tileIds.includes(id)).length, w.row.words.includes('helicopter')],"
+            " R.runnerWord({ word: 'kangaroo' }, THEMES.animals, 'long', newId, seeded(1)).break,"
+            # no given letter on stage 1, no extra letters on stage 4: nothing shows before the answer
+            " [1, 4].map((st) => { const x = R.runnerWord({ word: 'fox' }, THEMES.animals, st, newId, seeded(2)); return [x.tray, x.placed]; }),"
+            # his lane: passed in and kept, 1 when out of range
+            " [0, 1, 2, 3, -1, 1.5, null, '2', undefined].map((l) => R.runnerWord({ word: 'fox' }, THEMES.animals, 1, newId, seeded(2), l).lane)]);")
+        missing, added, fields, own, ids, brk, stages, lanes = res
+        self.assertEqual(missing, [])
+        self.assertEqual(sorted(added), ['hint', 'lane', 'misses', 'row', 'steered', 'tileIds'])
+        self.assertEqual(fields, ['helicopter', 'h.webp', 'h.mp3', 4, [], [None] * 10, 'playing', None, False, [False] * 10, 0, 0])
+        lane, row, hint, steered = own
+        self.assertEqual(lane, 1)
+        self.assertEqual(set(row), {'words', 'right', 'seq', 'startAt', 'heldMs', 'heldAt', 'waiting', 'passed'})
+        self.assertEqual([row['seq'], row['startAt'], row['heldMs'], row['heldAt'], row['waiting'], row['passed']], [1, None, 0, None, False, False])
+        self.assertEqual(row['words'][row['right']], 'helicopter')
+        self.assertEqual([hint, steered], [False, False])
+        self.assertEqual(ids, [10, 0, True])                # a fresh tile id per letter, every word
+        self.assertIsNone(brk)
+        self.assertEqual(stages, [[[], [None] * 3], [[], [None] * 3]])
+        self.assertEqual(lanes, [0, 1, 2, 1, 1, 1, 1, 1, 1])
+
+    # --- the clock ---
+
+    def test_row_at_and_pass_at_with_a_hold_a_resume_and_a_waiting_row(self):
+        res = self.run_node(
+            "const row = { words: ['cat', 'dog', 'pig'], right: 0, seq: 1, startAt: 1000, heldMs: 0, heldAt: null, waiting: false, passed: false };"
+            "const at = (r, ts) => ts.map((t) => Math.round(R.rowAt(r, t) * 1000) / 1000);"
+            "const held = R.holdRow(row, 2000);"
+            "const back = R.resumeRow(held, 4000);"
+            "const again = R.resumeRow(R.holdRow(back, 5000), 5500);"
+            # held in the lead (the lock at 1000, the row due at 1600): it keeps the 400 ms it had left
+            "const lead = { ...row, startAt: 1600 };"
+            "const leadBack = R.resumeRow(R.holdRow(lead, 1200), 4000);"
+            "const waiting = { ...row, startAt: null, waiting: true };"
+            "const fresh = { ...row, startAt: null };"
+            "const heli = { ...row, words: ['helicopter', 'bus', 'helmet'] };"
+            "out(["
+            "  at(row, [0, 1000, 3500, 6000, 6500]), R.passAt(row),"
+            "  at(held, [2000, 3000, 9000]), R.passAt(held), R.holdRow(held, 3000) === held, held.heldAt,"
+            "  at(back, [4000, 6500, 8000]), R.passAt(back), [back.heldMs, back.heldAt], R.resumeRow(back, 5000) === back,"
+            "  R.passAt(again), again.heldMs,"
+            "  at(leadBack, [4000, 4400, 4900]), R.passAt(leadBack),"
+            "  at(waiting, [0, 5000, 99999]), R.passAt(waiting), R.holdRow(waiting, 10) === waiting,"
+            "  at(fresh, [0, 99999]), R.passAt(fresh), R.holdRow(fresh, 10) === fresh,"
+            "  R.passAt(heli), at(heli, [7500]),"
+            "  [R.rowAt(null, 10), R.passAt(null), R.holdRow(null, 1), R.resumeRow(null, 1)],"
+            "]);")
+        (plain, plain_pass, held, held_pass, held_same, held_at, back, back_pass, back_fields, back_same,
+         again_pass, again_ms, lead, lead_pass, waiting, waiting_pass, waiting_same, fresh, fresh_pass, fresh_same,
+         heli_pass, heli, nothing) = res
+        # 0 at the right edge until it starts, 1 at him, rolling on past him
+        self.assertEqual(plain, [0, 0, 0.5, 1, 1.1])
+        self.assertEqual(plain_pass, 6000)
+        # a hidden page holds it where it is, and passAt waits for the resume
+        self.assertEqual(held, [0.2, 0.2, 0.2])
+        self.assertIsNone(held_pass)
+        self.assertTrue(held_same)
+        self.assertEqual(held_at, 2000)
+        self.assertEqual(back, [0.2, 0.7, 1])
+        self.assertEqual(back_pass, 8000)
+        self.assertEqual(back_fields, [2000, None])
+        self.assertTrue(back_same)
+        self.assertEqual([again_pass, again_ms], [8500, 2500])
+        self.assertEqual(lead, [0, 0, 0.1])
+        self.assertEqual(lead_pass, 9400)
+        # a waiting row stays at 0 until a tap starts it (steer); a row not
+        # started yet too; neither is held
+        self.assertEqual(waiting, [0, 0, 0])
+        self.assertIsNone(waiting_pass)
+        self.assertTrue(waiting_same)
+        self.assertEqual(fresh, [0, 0])
+        self.assertIsNone(fresh_pass)
+        self.assertTrue(fresh_same)
+        self.assertEqual(heli_pass, 7500)                   # 1000 + 6500
+        self.assertEqual(heli, [1])
+        self.assertEqual(nothing, [0, None, None, None])
+
+    # --- the transitions ---
+
+    def test_start_row(self):
+        res = self.run_node(
+            self.CAT +
+            "const w = catWord();"
+            "const s = R.startRow(w, 1600);"
+            "const tapped = R.startRow(R.steer(w, 0, 900), 1600);"
+            "const wait = R.startRow(w, 1600, { wait: true });"
+            "const answered = { ...w, status: 'correct' };"
+            "out(["
+            "  [s.row.startAt, s.row.waiting, s.steered, R.passAt(s.row), R.rowAt(s.row, 1000), s.row.seq, s.row.words === w.row.words],"
+            "  [tapped.lane, tapped.steered, tapped.row.startAt],"
+            "  [wait.row.waiting, wait.row.startAt, R.passAt(wait.row)],"
+            "  [R.startRow(s, 5000) === s, R.startRow(wait, 5000) === wait, R.startRow(answered, 5000) === answered,"
+            "   R.startRow(w, undefined) === w, (() => { const x = { ...w, row: null }; return R.startRow(x, 5) === x; })()],"
+            "]);")
+        started, tapped, wait, same = res
+        self.assertEqual(started, [1600, False, False, 6600, 0, 1, True])
+        # a tap before the row appeared moves him but does not count
+        self.assertEqual(tapped, [0, False, 1600])
+        self.assertEqual(wait, [True, None, None])
+        self.assertEqual(same, [True, True, True, True, True])
+
+    def test_steer(self):
+        res = self.run_node(
+            self.CAT +
+            "const s = started();"
+            "const up = R.steer(s, 0, 100);"
+            "const own = R.steer(s, 1, 100);"
+            "const wait = R.startRow(catWord(), 0, { wait: true });"
+            "const go = R.steer(wait, 2, 5000);"
+            "const fresh = R.steer(catWord(), 2, 50);"
+            "const right = R.pass(R.steer(s, s.row.right, 10)).current;"
+            "out(["
+            "  [-1, 3, 1.5, '1', null, undefined].map((l) => R.steer(s, l, 100) === s),"
+            "  [up.lane, up.steered, up.row === s.row], [own.lane, own.steered], R.steer(own, 1, 200) === own,"
+            "  [go.lane, go.steered, go.row.waiting, go.row.startAt, R.passAt(go.row), go.row.seq, go.row.words === wait.row.words],"
+            "  [fresh.lane, fresh.steered, fresh.row.startAt, fresh.row.waiting],"
+            "  [R.steer(right, 0, 10) === right, R.steer({ ...s, status: 'correct' }, 0, 10).lane, R.steer(R.revealRun(s), 0, 10).lane === s.row.right],"
+            "]);")
+        bad, up, own, own_same, go, fresh, answered = res
+        self.assertEqual(bad, [True] * 6)                   # a lane out of range: nothing
+        self.assertEqual(up, [0, True, True])               # a rolling row rolls on as it was
+        self.assertEqual(own, [1, True])                    # his own lane is a tap on the track too
+        self.assertTrue(own_same)
+        # a waiting row starts at the tap
+        self.assertEqual(go, [2, True, False, 5000, 10000, 1, True])
+        # a row not started yet is not started by a tap
+        self.assertEqual(fresh, [2, True, None, False])
+        # nothing once the word is answered (a right pass not settled yet,
+        # correct, revealed)
+        self.assertEqual(answered, [True, 1, True])
+
+    def test_pass_per_kind(self):
+        res = self.run_node(
+            self.CAT +
+            "const s = started();"
+            "const r = R.pass(R.steer(s, s.row.right, 10));"
+            "const still = R.pass(started(s.row.right));"
+            "const wrong = R.pass(R.steer(s, wrongLane(s), 10));"
+            "const idleIn = started(wrongLane(s));"
+            "const idle = R.pass(idleIn);"
+            "const heldRow = { ...R.steer(s, wrongLane(s), 10), row: R.holdRow(s.row, 100) };"
+            "const view = (x) => [x.kind, x.current.status, x.current.placed, x.current.tray, x.current.filledOnce, x.current.row.passed, x.current.misses];"
+            "out(["
+            "  view(r), r.current.tileIds, r.current.lane === s.row.right,"
+            "  view(still).slice(0, 2), still.current.steered,"
+            "  view(wrong), view(idle), JSON.stringify({ ...idle.current, row: idleIn.row }) === JSON.stringify(idleIn),"
+            "  R.pass(heldRow).kind,"
+            "  [r.current, wrong.current, idle.current].map((c) => { const n = R.pass(c); return [n.kind, n.current === c]; }),"
+            "  [catWord(), R.startRow(catWord(), 0, { wait: true }), { ...s, status: 'correct' }, { ...s, status: 'revealed' }, { ...s, row: null },"
+            "   Rd.makeWord({ word: 'cat' }, 1, newId)].map((c) => { const n = R.pass(c); return [n.kind, n.current === c]; }),"
+            "]);")
+        (right, ids, his_lane, still, still_steered, wrong, idle, idle_only_row, held, again, none) = res
+        letters = [{'letter': ch, 'tileId': ids[i], 'locked': True} for i, ch in enumerate('cat')]
+        # right: the slots filled with the word's letters, locked, the
+        # status left to main.js (settle)
+        self.assertEqual(right, ['right', 'playing', letters, [{'id': ids[i], 'letter': ch, 'used': True} for i, ch in enumerate('cat')],
+                                 [True] * 3, True, 0])
+        self.assertTrue(his_lane)
+        # the right gate with no tap is right too
+        self.assertEqual(still, ['right', 'playing'])
+        self.assertFalse(still_steered)
+        # wrong: steered into another gate; nothing else changes (main.js
+        # counts the miss and the bulb)
+        self.assertEqual(wrong, ['wrong', 'wrong', [None] * 3, [], [False] * 3, True, 0])
+        # idle: another gate and nobody steered: nothing counted, only the row passed
+        self.assertEqual(idle, ['idle', 'playing', [None] * 3, [], [False] * 3, True, 0])
+        self.assertTrue(idle_only_row)
+        # a held row still passes when main.js calls it (it calls it at passAt only)
+        self.assertEqual(held, 'wrong')
+        # a row passes once
+        self.assertEqual(again, [['none', True]] * 3)
+        # none: not started, waiting, answered, no row (a classic word)
+        self.assertEqual(none, [['none', True]] * 6)
+
+    def test_next_row(self):
+        res = self.run_node(
+            self.CAT +
+            "const s = started();"
+            "const wrong = R.hintGate({ ...R.pass(R.steer(s, wrongLane(s), 10)).current, misses: 2 });"
+            "const n = R.nextRow(wrong, 6900, seeded(4));"
+            "const idle = R.pass(started(wrongLane(s))).current;"
+            "const w = R.nextRow(idle, 6900, seeded(4), { wait: true });"
+            "const go = R.steer(w, 0, 9000);"
+            "const orders = new Set(); let stayed = 0;"
+            "for (let i = 1; i <= 60; i++) { const x = R.nextRow(wrong, 0, seeded(i)).row; orders.add(x.words.join(' ')); if (x.right === wrong.row.right) stayed++; }"
+            "const heldWrong = { ...wrong, row: R.holdRow(wrong.row, 6000) };"
+            "const right = R.pass(R.steer(s, s.row.right, 10)).current;"
+            "out(["
+            "  [n.row.words.slice().sort(), n.row.words[n.row.right], n.row.right !== wrong.row.right, n.row.seq,"
+            "   n.row.startAt, n.row.heldMs, n.row.heldAt, n.row.waiting, n.row.passed, R.passAt(n.row)],"
+            "  [n.status, n.steered, n.hint, n.misses, n.lane === wrong.lane, n.placed],"
+            "  [w.row.waiting, w.row.startAt, R.rowAt(w.row, 99999), R.passAt(w.row), w.row.seq, w.status, w.steered],"
+            "  [go.row.waiting, go.row.startAt, R.passAt(go.row)],"
+            "  [orders.size, stayed, s.row.words.slice().sort()],"
+            "  [R.nextRow(heldWrong, 7000, seeded(1)).row.heldAt, R.nextRow(R.nextRow(wrong, 1, seeded(1)), 2, seeded(2)).row.seq],"
+            "  [R.nextRow(right, 1, seeded(1)) === right, R.nextRow(R.revealRun(wrong), 1, seeded(1)).row.seq, R.nextRow({ ...s, row: null }, 1).row],"
+            "]);")
+        n, word, wait, go, spread, held, answered = res
+        sorted_words, right_word, moved, seq, start, held_ms, held_at, waiting, passed, pass_at = n
+        self.assertEqual(right_word, 'cat')
+        self.assertTrue(moved)                              # the word in another lane than before
+        self.assertEqual([seq, start, held_ms, held_at, waiting, passed, pass_at], [2, 6900, 0, None, False, False, 11900])
+        self.assertEqual(word, ['playing', False, True, 2, True, [None] * 3])
+        self.assertEqual(wait, [True, None, 0, None, 2, 'playing', False])
+        self.assertEqual(go, [False, 9000, 14000])          # a tap starts the waiting row
+        orders, stayed, words = spread
+        self.assertEqual(sorted_words, words)               # the same three words
+        self.assertEqual(orders, 4)                         # the word in either other lane, the others either way round
+        self.assertEqual(stayed, 0)
+        self.assertEqual(held, [None, 3])
+        self.assertEqual(answered, [True, 1, None])
+
+    def test_hint_gate(self):
+        res = self.run_node(
+            self.CAT +
+            "const s = started();"
+            "const wrong = R.pass(R.steer(s, wrongLane(s), 10)).current;"
+            "const h = R.hintGate(wrong);"
+            "const right = R.pass(R.steer(s, s.row.right, 10)).current;"
+            "out([[wrong.hint, h.hint, h.status, h.row === wrong.row], R.hintGate(h) === h, R.nextRow(h, 7000, seeded(1)).hint,"
+            " R.hintGate(right) === right, R.hintGate({ ...s, status: 'revealed' }).hint]);")
+        self.assertEqual(res, [[False, True, 'wrong', True], True, True, True, False])
+
+    def test_reveal_run(self):
+        res = self.run_node(
+            self.CAT +
+            "const s = started();"
+            "const wrong = { ...R.pass(R.steer(s, wrongLane(s), 10)).current, misses: 3 };"
+            "const r = R.revealRun(wrong);"
+            "const right = R.pass(R.steer(s, s.row.right, 10)).current;"
+            "out(["
+            "  [wrong.lane !== s.row.right, r.lane === s.row.right, r.status, r.placed.map((p) => [p.letter, p.tileId === r.tileIds[r.placed.indexOf(p)], p.locked]),"
+            "   r.tray.map((t) => t.used), r.filledOnce, r.misses, r.row === wrong.row],"
+            "  [R.steer(r, 0, 1) === r, R.pass(r).kind, R.nextRow(r, 1, seeded(1)) === r, R.hintGate(r) === r, R.revealRun(r) === r],"
+            "  [R.revealRun(right) === right, R.revealRun({ ...s, status: 'correct' }).status],"
+            # the last bulb gone before the word's third miss: the same reveal
+            "  R.revealRun(R.pass(R.steer(s, wrongLane(s), 10)).current).status,"
+            "]);")
+        revealed, after, answered, last_bulb = res
+        self.assertEqual(revealed, [True, True, 'revealed', [['c', True, True], ['a', True, True], ['t', True, True]],
+                                    [True] * 3, [True] * 3, 3, True])
+        # steer does nothing after, nor does anything else
+        self.assertEqual(after, [True, 'none', True, True, True])
+        self.assertEqual(answered, [True, 'correct'])
+        self.assertEqual(last_bulb, 'revealed')
+
+    def test_the_transitions_never_change_the_word_they_are_given(self):
+        res = self.run_node(
+            self.CAT +
+            "const words = [];"
+            "let cur = freeze(catWord()); words.push(cur);"
+            "cur = freeze(R.startRow(cur, 0)); words.push(cur);"
+            "cur = freeze(R.steer(cur, wrongLane(cur), 10)); words.push(cur);"
+            "cur = freeze(R.pass(cur).current); words.push(cur);"
+            "cur = freeze(R.hintGate(cur)); words.push(cur);"
+            "cur = freeze(R.nextRow(cur, 900, seeded(2), { wait: true })); words.push(cur);"
+            "words.push(freeze({ ...cur, row: freeze(R.holdRow(R.steer(cur, 0, 1000).row, 1500)) }));"
+            "const before = words.map((w) => JSON.stringify(w));"
+            "for (const w of words) {"
+            "  R.startRow(w, 5); R.startRow(w, 5, { wait: true }); [0, 1, 2].forEach((l) => R.pass(R.steer(w, l, 50)));"
+            "  R.pass(w); R.nextRow(w, 7, seeded(1)); R.nextRow(w, 7, seeded(1), { wait: true }); R.hintGate(w); R.revealRun(w);"
+            "  R.holdRow(w.row, 9); R.resumeRow(w.row, 9); R.rowAt(w.row, 9); R.passAt(w.row); R.rowMs(w.row);"
+            "}"
+            "out([words.every((w, i) => JSON.stringify(w) === before[i]), Object.isFrozen(words[1].row.words), words.length]);")
+        self.assertEqual(res, [True, True, 7])
+
+    def test_runner_js_is_pure_and_nothing_imports_it_yet(self):
+        code = self.code('runner.js')
+        for word in ('document', 'window', 'localStorage', 'setState', 'state.', 'Math.random()', 'gsap', 'console.',
+                     'performance', 'Date', 'setTimeout', 'requestAnimationFrame'):
+            self.assertNotIn(word, code, word)
+        self.assertNotRegex(code, r'\n(let|var) ')
+        self.assertEqual(re.findall(r'^import .*$', code, flags=re.M), [
+            "import { STAGES, isStage } from './stage.js';",
+            "import { shuffle } from './round.js';",
+            "import { isBreak } from './layout.js';",
+        ])
+        for name in ('RUN', 'gateWords', 'runnerWord', 'rowMs', 'rowAt', 'passAt', 'holdRow', 'resumeRow', 'startRow', 'steer',
+                     'pass', 'nextRow', 'hintGate', 'revealRun'):
+            self.assertRegex(code, rf'export (const|function) {name}\b', name)
+        # BACKLOG B-239 wires it (main.js PLAYS.runner, runnerview.js);
+        # until then nothing imports it and no page loads it
+        users = sorted(p.name for p in self.JS.glob('*.js') if p.name != 'runner.js' and 'runner.js' in p.read_text())
+        self.assertEqual(users, [])
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        self.assertNotIn('runner', html)
+
+    def test_docs(self):
+        progression = (self.ROOT / 'PROGRESSION.md').read_text()
+        games = ' '.join(progression[progression.index('## Games'):progression.index('## Repetition and stickers')].split())
+        for phrase in ('**The runner, gates mode** (M8b, B-238', 'a recognition game', 'three lanes', 'two other real words of its theme',
+                       'one sharing its first letter', 'the nearest in length', 'the round\'s stage or an earlier one',
+                       'the lane he is in when a row reaches him decides', 'a wrong check, as in classic',
+                       'the same three words come again', 'glows on every row', 'no tap on the track since it appeared',
+                       'waits at the edge', 'no lever, no check press and no boosts', '(`RUN`)', '`approachMs` 5000',
+                       '`perLetterMs` 250', '`leadMs` 600', '`gapMs` 900', '`slideMs` 180', '`runnerX` 0.22'):
+            self.assertIn(phrase, games, phrase)
+        claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
+        for phrase in ('- `runner.js` is the runner\'s pure part, gates mode (B-238', '`RUN`',
+                       '`gateWords(entry, data, stage, rand)`', '`runnerWord(entry, data, stage, newId, rand, lane = 1)`',
+                       '`rowAt(row, now)`', '`passAt(row)`', '`holdRow(row, now)`', '`resumeRow(row, now)`', '`startRow(current, at',
+                       '`steer(current, lane, now)`', '`pass(current)`', '`nextRow(current, now, rand, { wait })`', '`hintGate(current)`',
+                       '`revealRun(current)`', 'Nothing imports it yet', '50 seeds'):
+            self.assertIn(phrase, claude, phrase)
