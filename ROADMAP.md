@@ -52,7 +52,7 @@ is gone. Instead:
 - Claude (chat) commits the approved carousel mock to `design/reference/`
   and makes the sounds before this milestone's items are written.
 
-### M8b — Runner, gates mode
+### M8b — Runner, gates mode (in the backlog: B-238 to B-241)
 The recognition game of stage 2: the robot runs a lane; a picture shows;
 run through the gate with its word. Must play without sound (games are
 often played silently in public). Then screw moves to stage 3.
