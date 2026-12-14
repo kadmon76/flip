@@ -22,8 +22,8 @@
 // every transition returns a new word and never changes the one it is given
 // (the same word comes back when nothing changes). A Django test runs it
 // through node. Its play screen is BACKLOG B-239's: main.js (PLAYS.runner,
-// its row timers) and runnerview.js import it; its feel is B-240's
-// (runnerfx.js) and its first time B-241's (the demo on a waiting row).
+// its row timers), runnerview.js and its feel's runnerfx.js (BACKLOG
+// B-240) import it; its first time is B-241's (the demo on a waiting row).
 //
 // The row (`current.row`): { words, right, seq, startAt, heldMs, heldAt,
 // waiting, passed }. `words`: one per lane, the top lane first (null for a

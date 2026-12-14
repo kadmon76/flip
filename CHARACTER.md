@@ -84,7 +84,7 @@ wrong check, the reveal, the dome nudge), with no sink and no peek duck (a
 sink would drop him off the track, and the rows keep the pace, so there is
 no kid idle, no All slots filled and no press nudge); the second miss is
 his plain Wrong check, and when the next row comes with the right sign
-glowing he points at it (Gate hint).
+glowing he points at it (Gate hint). On the track (B-240, runnerfx.js) he rises from behind the console as a runner round starts (300ms, ease-out), leans 8° into each lane change and back with his eyes and head leading (Runner lane), zips 12px forward through a right gate and bumps a sign he hits, bouncing back 14px with a wobble (Runner bump); cream puffs trail from his base ring. Under reduced motion he fades in, changes lanes without sliding and neither leans, zips nor bounces.
 
 ## During a boss (BACKLOG B-232)
 The boss screen is the play scene, so he stands behind the console's left
@@ -115,6 +115,8 @@ lines):
 | Block returned (to the bench by tap, drag or the reset lever) | as Block placed | — | — | always | — |
 | Bolt placed (screw puzzle, B-236: the kid taps the next letter's bolt, which turns out and flies to its slot) | as Block placed: rest pose, a glance down, then ahead | — (the bolt's ratchet and clink are the puzzle's, made in code) | — | always | — |
 | Gate hint (runner, B-239: a row comes with the right sign glowing, from the word's second miss) | happy, eyebrows up, a small pop, pointing at the glowing gate (up, ahead or down from his lane), then rest | — | — (the hint pool's lines are about a letter) | each hinted row | — |
+| Runner bump (runner, B-240: a row's sign hit him, a wrong pass, the one before a reveal, or a pass nobody steered) | dot eyes, worried eyebrows, shock hands, head a little turned, a wobble on his base (his body and mittens rock 5° three times); then rest, or on a wrong pass his Wrong check look after it, on the reveal his Third miss look | — (the bump's clang and buzz, or a thud, are the runner's, made in code) | — | always | — |
+| Runner lane (runner, B-240: the kid steered him into another lane; not the reveal's slide) | his eyes and a small head turn toward the new lane, leading his slide and lean, then ahead again | — (the whoosh is the runner's, made in code) | — | each lane change, when no other moment plays | — |
 | Plate fell (screw puzzle, B-236: a tap takes out a plate's last bolt and the plate falls off the panel as the bolt leaves; it comes instead of Bolt placed when both happen) | as Block placed; about 1 in 5 times excited instead: wide eyes, eyebrows up, a gasp and a pop, eyebrows jumping, then rest | — (the plate's clang is the puzzle's, made in code) | — | always | — |
 | All slots filled | points at the dome, eyes wide; about 4 in 10 times extra excited (double pop, finger wagging, eyebrows jumping); from the third round, as Block placed | swipe | none (B-226: his `press` line may come later, Press nudge) | first 2 rounds since the page was loaded (not stored) | — (his `press` line: Press nudge) |
 | Press nudge (B-226: All slots filled, and the kid has neither pressed the dome nor moved a block for a random 4–7 s; a move or a press cancels it and the next fill starts the wait again; not the tutorial word) | his point at the dome, as All slots filled (he is still pointing) | — | `press`; only while he is quiet | at most once per word, in the first 2 rounds since the page was loaded (where All slots filled points at the dome) | rare (1/3) |

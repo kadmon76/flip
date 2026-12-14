@@ -18,9 +18,13 @@
 // never a per-frame setState). A lane is its own tap target, its full width
 // and height: a tap steers him there, a swipe up or down moves him one lane
 // (`taps.onLane`, `taps.onSwipe`; main.js, through its `tap`); the robot and
-// the gates take no taps. Plain motion only (BACKLOG B-239): the rows roll,
-// he slides, a right sign flips up and turns teal, a wrong one flashes red,
-// the hint sign glows amber; the feel is B-240's (runnerfx.js).
+// the gates take no taps. Its own motion is plain (BACKLOG B-239): the rows
+// roll, the dashes scroll (fast at the row's speed while it rolls, slower
+// once the word is answered: TRACK.calm, BACKLOG B-240), he slides, a right
+// sign flips up and turns teal, a wrong one flashes red, the hint sign
+// glows amber; the feel's one-shots (his rise, lean, bump and zip, the
+// puffs, the flash, the sparks, the letters flying to the slots) are
+// runnerfx.js's (B-240), which reads TRACK's timeline numbers.
 //
 // The look (DECISIONS 2026-12-14, starting values): drawn in code (CSS, lit
 // from the upper left, in the palette), a new scene object until a design
@@ -60,13 +64,22 @@ const $ = (id) => document.getElementById(id);
 //   enterMs       a row slides in from past the right edge as it appears
 //   holdMs        a wrong pass (or nobody steering): the row stands at him
 //                 while the sign he hit flashes, then flips up
-//   revealMs      a reveal: the row stands at him while he slides into the
-//                 right lane, whose sign then flips up
+//   revealMs      a reveal: the row stands at him while he bumps the wrong
+//                 sign, slides into the right lane and pauses (runnerfx.js
+//                 RUNFX.bump.ms + RUN.slideMs + RUNFX.reveal.pause, BACKLOG
+//                 B-240), then he passes it as a right one
+//   revealSlideAt a reveal: his slide into the right lane waits for his
+//                 bump (RUNFX.bump.ms; game.css --run-slide-at)
+//   rightFlipAt   a pass: the right sign flips up this long after he
+//                 reaches it (game.css --run-right; on a reveal after
+//                 revealMs, --run-reveal)
 //   flipMs        a sign flipping up
 //   exitMs        then the row rolls off past him, out of the track's left
 //                 edge, before the next one (RUN.gapMs) comes
 //   dash          the dashes' (and the guide rails' rivets') period (px);
 //                 they scroll at the rolling row's own speed
+//   calm          once the word is answered they scroll on at this share
+//                 of it (BACKLOG B-240; runnerfx.js's puffs slow as much)
 //   swipe         a swipe moves him one lane: at least this far up or down
 //                 (px), more up or down than across
 export const TRACK = {
@@ -86,10 +99,13 @@ export const TRACK = {
     rim: 2,
     enterMs: 320,
     holdMs: 360,
-    revealMs: 420,
+    revealMs: 660,
+    revealSlideAt: 180,
+    rightFlipAt: 80,
     flipMs: 200,
     exitMs: 500,
     dash: 32,
+    calm: 0.35,
     swipe: 28,
 };
 
@@ -163,8 +179,9 @@ export function passKind(current) {
 // rowAt: 0 at the right edge, 1 at him, rolling on past him), for a row
 // `ms` long (rowMs) that passed `kind` (passKind; null: not yet), its gates
 // `gw` px wide, on geometry `geo`: from TRACK.edge inside the right edge to
-// his front; there a passed row stands while its sign flashes or he slides
-// in (TRACK.holdMs, TRACK.revealMs; a right one does not stand), then rolls
+// his front; there a passed row stands while its sign flashes or he bumps
+// and slides in (TRACK.holdMs, TRACK.revealMs; a right one does not
+// stand), then rolls
 // off past the left edge in TRACK.exitMs, faster and faster. A row that
 // reached him and has not passed yet stands at his front.
 export function gateX(p, kind, ms, gw, geo) {
@@ -209,16 +226,27 @@ export function rowShown(row) {
 }
 
 // Whether the track runs at `now` (its dashes scroll): a row has left the
-// right edge and is not waiting or held, and the word is not answered.
+// right edge and is not waiting or held; once the word is answered it runs
+// on, calmer (BACKLOG B-240: dashSpeed).
 export function running(current, now) {
     const row = current && current.row;
     if (!row || row.waiting || Number.isFinite(row.heldAt) || !Number.isFinite(row.startAt)) return false;
-    if (current.status === 'correct' || current.status === 'revealed') return false;
     return now >= row.startAt;
 }
 
+// Whether `current` (a runner word) is answered: correct or revealed.
+const answered = (current) => current.status === 'correct' || current.status === 'revealed';
+
+// The dashes' speed (px per ms): the row's own (rowSpeed) while the word
+// is played, TRACK.calm of it once it is answered (BACKLOG B-240).
+export function dashSpeed(current, gw, geo) {
+    const speed = rowSpeed(current.row, gw, geo);
+    return answered(current) ? speed * TRACK.calm : speed;
+}
+
 // The row's own speed (px per ms) from the right edge to him, for its
-// gates `gw` px wide on geometry `geo`: the dashes scroll at it.
+// gates `gw` px wide on geometry `geo`: the dashes scroll at it while the
+// word is played (dashSpeed: TRACK.calm of it once answered, BACKLOG B-240).
 export function rowSpeed(row, gw, geo) {
     const start = Math.max(geo.front, geo.width - gw - TRACK.edge);
     return (start - geo.front) / rowMs(row);
@@ -281,7 +309,8 @@ function buildTrack(track, taps) {
     }
     track.appendChild(gates);
     track.style.setProperty('--run-hold', `${TRACK.holdMs}ms`);
-    track.style.setProperty('--run-reveal', `${RUN.slideMs}ms`);
+    track.style.setProperty('--run-right', `${TRACK.rightFlipAt}ms`);
+    track.style.setProperty('--run-reveal', `${TRACK.revealMs + TRACK.rightFlipAt}ms`);
     track.style.setProperty('--run-flip', `${TRACK.flipMs}ms`);
     track.style.setProperty('--run-dash', `${TRACK.dash}px`);
 
@@ -360,8 +389,10 @@ function fitRow(row) {
 
 // His two layers on the track, at `spot` (robotSpot) and scale `scale`:
 // both get the same place and the same --ppx, so they move as one; placed
-// at once the first time (no slide in from his place behind the console).
-function placeRobot(spot, scale) {
+// at once the first time (no slide in from his place behind the console;
+// runnerfx.js raises him). On a reveal (`revealed`) his slide into the
+// right lane waits for his bump (TRACK.revealSlideAt, BACKLOG B-240).
+function placeRobot(spot, scale, revealed) {
     const console = document.querySelector('#screen-play .console');
     const layers = [document.querySelector('#screen-play .robot'), document.querySelector('#screen-play .robot-hands')];
     if (!console || layers.some((el) => !el)) return;
@@ -374,6 +405,7 @@ function placeRobot(spot, scale) {
         if (first) el.style.transition = 'none';
         el.style.setProperty('--ppx', `${scale.toFixed(4)}px`);
         el.style.setProperty('--run-slide', `${RUN.slideMs}ms`);
+        el.style.setProperty('--run-slide-at', `${revealed ? TRACK.revealSlideAt : 0}ms`);
         el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     }
     if (first) {
@@ -392,6 +424,7 @@ function unplace() {
             if (!el) continue;
             el.style.removeProperty('--ppx');
             el.style.removeProperty('--run-slide');
+            el.style.removeProperty('--run-slide-at');
             el.style.removeProperty('transform');
             el.style.removeProperty('transition');
         }
@@ -404,9 +437,10 @@ function unplace() {
     built.track.classList.remove('is-rolling');
 }
 
-// The dashes and the rivets scroll at the row's own speed: their CSS
-// animations (game.css runner-dash, runner-rivets: TRACK.dash px per
-// second) sped up or slowed down to it, keeping their place.
+// The dashes and the rivets scroll at `speed` (dashSpeed: the row's own,
+// calmer once the word is answered): their CSS animations (game.css
+// runner-dash, runner-rivets: TRACK.dash px per second) sped up or slowed
+// down to it, keeping their place.
 function setDashSpeed(speed) {
     const rate = Math.max(0, speed * 1000 / TRACK.dash);
     if (!built.track.getAnimations) return;
@@ -464,8 +498,8 @@ export function renderRunner(state, taps) {
         if (reducedMotion()) row.inner.animate([{ opacity: 0 }, { opacity: 1 }], { duration: TRACK.enterMs });
         else row.inner.animate([{ transform: `translateX(${(row.gw + TRACK.edge + 8).toFixed(1)}px)` }, { transform: 'none' }], { duration: TRACK.enterMs, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
     }
-    setDashSpeed(rowSpeed(current.row, row.gw, built.geo));
-    placeRobot(robotSpot(built.geo, current.lane), built.geo.scale);
+    setDashSpeed(dashSpeed(current, row.gw, built.geo));
+    placeRobot(robotSpot(built.geo, current.lane), built.geo.scale, current.status === 'revealed');
     renderRunClock(state, performance.now());
 }
 

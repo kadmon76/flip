@@ -170,6 +170,12 @@ export const FX = {
         { part: 'flipL', to: { x: 10 }, duration: 0.13, yoyo: true, repeat: 7 },
         { part: 'flipR', to: { x: -10 }, duration: 0.13, yoyo: true, repeat: 7 },
     ],
+    // the runner's bump (BACKLOG B-240, runnerBump): he wobbles on his base
+    // ring, his body and his mittens together
+    wobble: [
+        { part: 'pupIn', to: { rotation: '+=5' }, duration: 0.07, yoyo: true, repeat: 5, ease: 'sine.inOut' },
+        { part: 'handsIn', to: { rotation: '+=5' }, duration: 0.07, yoyo: true, repeat: 5, ease: 'sine.inOut' },
+    ],
 };
 
 // Moment -> the steps he takes and the sound that goes with it (audio.js's
@@ -633,6 +639,40 @@ export const MOMENTS = {
         },
         sound: null,
     },
+    // The runner's feel (BACKLOG B-240; runnerMoments; runnerfx.js moves
+    // him on the track): runnerBump, a row's sign hit (a wrong pass, or
+    // nobody steered): dot eyes, worried, a wobble as he bounces back, then
+    // rest; on a wrong pass his Wrong check look comes after it (and on the
+    // reveal his third-miss look). runnerLane, a lane change: his eyes and a
+    // small head turn toward the new lane, up or down (picksFor, from his
+    // lane before), leading his lean, then ahead again. Poses only: no
+    // lines, no clip (the runner's sounds are runnerfx.js's).
+    runnerBump: {
+        steps: [
+            { at: 0, sink: 0, head: 4, look: [-10, 0], eyes: 'dots', brows: 'worried', hands: 'shock', fx: 'wobble' },
+            { at: 0.5, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+        ],
+        sound: null,
+    },
+    runnerLane: {
+        variants: {
+            up: {
+                chance: 0.5,
+                steps: [
+                    { at: 0, sink: 0, head: -5, look: [16, -20] },
+                    { at: 0.5, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            down: {
+                chance: 0.5,
+                steps: [
+                    { at: 0, sink: 0, head: 5, look: [16, 20] },
+                    { at: 0.5, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+        },
+        sound: null,
+    },
 };
 
 // The kid-idle peek (kidIdle's `peek` step): PEEK.wait seconds after it,
@@ -1057,6 +1097,11 @@ export function snapshot(state) {
         // null on any other word
         gateHint: onWord && current.row && current.hint && !current.row.passed ? current.row.seq : 0,
         gateDir: onWord && current.row ? dirOf(current.row.right, current.lane) : null,
+        // his lane on the track (one other: runnerLane), null on any other
+        // word; and the number of the row that bumped him (a wrong pass, or
+        // nobody steering: one new: runnerBump), else 0 (BACKLOG B-240)
+        lane: onWord && current.row ? current.lane : null,
+        bump: onWord && current.row ? bumpOf(current) : 0,
         // the slot holding a boost's letter (BACKLOG B-219), or -1, and the
         // boosts the word has taken (one more: boostGiven)
         boost: onWord ? current.placed.findIndex((p) => !!p && !!p.boost) : -1,
@@ -1091,6 +1136,15 @@ export function snapshot(state) {
 // Where lane `right` is from lane `lane` on the runner's track (0 the top):
 // 'up', 'ahead' (the same lane) or 'down'.
 const dirOf = (right, lane) => (right < lane ? 'up' : right > lane ? 'down' : 'ahead');
+
+// The row of runner word `current` that has just bumped him: its seq once
+// it passed him through a wrong gate (main.js lastPass 'wrong', also the
+// pass before a reveal) or with nobody steering ('idle'), else 0.
+function bumpOf(current) {
+    const { row, lastPass } = current;
+    if (!row.passed || !lastPass || lastPass.seq !== row.seq) return 0;
+    return lastPass.kind === 'wrong' || lastPass.kind === 'idle' ? row.seq : 0;
+}
 
 // The robot's moment on a boss beat (BACKLOG B-232; pure): a new boss, he
 // ducks (bossIn); the cards dealt (the 'start' beat), he pops up; a pair,
@@ -1205,13 +1259,19 @@ function screwMoments(prev, now) {
 // the kid-idle beat and the press nudge left out (the rows keep the pace:
 // no kid idle, no all-slots-filled and no press moment); his second-miss
 // peek is his plain wrong (on the track there is no console edge to duck
-// behind, and he never sinks); then, a row with the glowing right sign
-// come, his point at it (gateHint). No lines of their own.
+// behind, and he never sinks). A row that bumped him (BACKLOG B-240: a
+// wrong pass, the one before a reveal, or nobody steering) puts his bump
+// first (runnerBump, then the wrong or the reveal, or alone). Then, a row
+// with the glowing right sign come, his point at it (gateHint); else a
+// lane change (B-240: the kid steered him; not the reveal's, which is in
+// its bump), his glance toward it (runnerLane). No lines of their own.
 function runnerMoments(prev, now) {
     const shared = classicMoments({ ...prev, placed: now.placed, idleBeat: now.idleBeat, filledNudged: now.filledNudged }, now)
         .map((m) => (m === 'wrongPeek' ? 'wrong' : m));
-    if (shared.length) return shared;
+    const bumped = now.bump && now.bump !== prev.bump && now.key === prev.key ? ['runnerBump'] : [];
+    if (shared.length || bumped.length) return [...bumped, ...shared];
     if (now.gateHint && now.gateHint !== prev.gateHint) return ['gateHint'];
+    if (now.key === prev.key && now.lane !== prev.lane && now.lane !== null && prev.lane !== null) return ['runnerLane'];
     return [];
 }
 
@@ -1335,11 +1395,14 @@ export function rollOf(text) {
 // a third of the time), so renderRobot's look and audio.js's line
 // (picture-<look>) are the same one without either telling the other.
 // Other moments' variants are picked at random as they play.
-export function picksFor(moments, now) {
+export function picksFor(moments, now, prev = null) {
     const picks = moments.includes('picture') && now && now.key ? { picture: pickVariant('picture', rollOf(now.key)) } : {};
     // his point on the runner's track (BACKLOG B-239) goes where the
     // glowing gate is from his lane
     if (moments.includes('gateHint')) picks.gateHint = (now && now.gateDir) || 'ahead';
+    // his glance on a lane change (BACKLOG B-240) goes toward the new lane,
+    // from his lane before (`prev`, the snapshot before; 0 the top lane)
+    if (moments.includes('runnerLane')) picks.runnerLane = now && prev && now.lane < prev.lane ? 'up' : 'down';
     return picks;
 }
 
@@ -1418,7 +1481,7 @@ export function pressDue(state, armed) {
 
 // The snapshot before any state was seen: where renderRobot and audio.js's
 // renderSound start comparing from.
-export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, gateHint: 0, gateDir: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
+export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, gateHint: 0, gateDir: null, lane: null, bump: 0, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
 
 // --- Render ---
 
@@ -1805,7 +1868,7 @@ export function renderRobot(state, onPeek = null) {
     if (!moments.length) return;
     // a boost's moment waits for its letter to land (BACKLOG B-219); the
     // picture's look is the one audio.js's line goes with (B-224)
-    playMoments(moments, picksFor(moments, now), waitFor(moments, prev, now, reducedMotion()), onPeek);
+    playMoments(moments, picksFor(moments, now, prev), waitFor(moments, prev, now, reducedMotion()), onPeek);
 }
 
 // --- Following a dragged block (drag.js) ---

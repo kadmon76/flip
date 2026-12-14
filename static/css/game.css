@@ -4715,8 +4715,10 @@ body[data-game="runner"] .letter-boxes {
     animation: runner-rivets 1s linear infinite paused;
 }
 
-/* the track runs while a row rolls toward him (runnerview.js is-rolling;
-   1s per dash at rest, its playbackRate the row's speed) */
+/* the track runs while a row rolls toward him, and on, calmer (TRACK.calm,
+   runnerview.js dashSpeed), once the word is answered (runnerview.js
+   is-rolling; 1s per dash at rest, its playbackRate the row's speed or
+   dashSpeed) */
 .runner-track.is-rolling .runner-lane,
 .runner-track.is-rolling .runner-guide {
     animation-play-state: running;
@@ -4837,29 +4839,51 @@ body[data-game="runner"] .letter-boxes {
     white-space: nowrap;
 }
 
-/* his hint (from the word's second miss): the right sign glows amber on
-   every row */
+/* his hint (from the word's second miss): the right sign wears an amber
+   ring on every row, and its amber glow (the gate's ::after, round the
+   sign) pulses as the dome's ready glow does (BACKLOG B-240: 1.2s,
+   --run-hint from runnerfx.js RUNFX.hint; steady under reduced motion) */
 .runner-gate.is-hint .runner-sign {
     border-color: var(--amber-deep);
-    box-shadow: inset -1px -2px 0 var(--cream-lo), 0 0 0 2px var(--amber), 0 0 14px 4px var(--glow-amber);
+    box-shadow: inset -1px -2px 0 var(--cream-lo), 0 0 0 2px var(--amber);
 }
 
-/* the right gate passed: its sign flips up out of his way and turns teal */
+.runner-gate.is-hint::after {
+    content: '';
+    position: absolute;
+    left: 9px;
+    right: 9px;
+    top: 9px;
+    bottom: 5px;
+    border-radius: 6px;
+    box-shadow: 0 0 14px 4px var(--glow-amber);
+    pointer-events: none;
+    animation: runner-hint var(--run-hint, 1.2s) ease-in-out infinite alternate;
+}
+
+@keyframes runner-hint {
+    from { opacity: 0.45; }
+    to { opacity: 1; }
+}
+
+/* the right gate passed: its sign flips up out of his way and turns teal,
+   TRACK.rightFlipAt after he reached it (--run-right) */
 .runner-gate.is-right .runner-sign {
     border-color: var(--teal-glow);
     background: var(--teal);
     color: var(--cream-hi);
     box-shadow: 0 0 12px 3px var(--glow-teal);
-    animation: runner-flip var(--run-flip, 200ms) ease-in 80ms both;
+    animation: runner-flip var(--run-flip, 200ms) ease-in var(--run-right, 80ms) both;
 }
 
-/* the reveal: the right sign turns amber and flips up as he slides into
-   its lane */
+/* the reveal: the right sign turns amber at once, and flips up as he
+   passes it, after his bump, his slide into its lane and the pause
+   (--run-reveal: TRACK.revealMs + TRACK.rightFlipAt, BACKLOG B-240) */
 .runner-gate.is-revealed .runner-sign {
     border-color: var(--amber-deep);
     background: var(--amber);
     box-shadow: 0 0 12px 3px var(--glow-amber);
-    animation: runner-flip var(--run-flip, 200ms) ease-in var(--run-reveal, 180ms) both;
+    animation: runner-flip var(--run-flip, 200ms) ease-in var(--run-reveal, 740ms) both;
 }
 
 /* a wrong gate he was steered into: its sign flashes red, then flips up */
@@ -4888,10 +4912,18 @@ body[data-game="runner"] .letter-boxes {
     25%, 75% { opacity: 0.55; }
 }
 
+/* a sign's flip under reduced motion (BACKLOG B-240): it fades out at the
+   same time instead */
+@keyframes runner-fade {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
 /* the robot on the track (runnerview.js places his two layers together:
    the same translate and --ppx on each): his window is the whole canvas,
    unclipped, over the track (z-index 2, his hands 3: he never sinks on
-   it), sliding between lanes in RUN.slideMs (--run-slide), ease-out */
+   it), sliding between lanes in RUN.slideMs (--run-slide), ease-out; on a
+   reveal his slide waits for his bump (--run-slide-at, BACKLOG B-240) */
 body[data-game="runner"] #screen-play .robot {
     z-index: 2;
     top: 0;
@@ -4914,7 +4946,114 @@ body[data-game="runner"] #screen-play .robot-hands {
 
 body[data-game="runner"] #screen-play .robot,
 body[data-game="runner"] #screen-play .robot-hands {
-    transition: transform var(--run-slide, 180ms) ease-out;
+    transition: transform var(--run-slide, 180ms) ease-out var(--run-slide-at, 0ms);
+}
+
+/* --- The runner's feel (BACKLOG B-240; runnerfx.js) ---
+   His rise, lean, bumps and zips move his two inner layers (the puppet
+   and his hands' runner layer, .hands-run: neither is tweened by
+   character.js), turning about his middle (runnerview.js TRACK.centre on
+   the 505 canvas), so the slide's translate on the outer ones stays put. */
+body[data-game="runner"] #screen-play .puppet,
+body[data-game="runner"] #screen-play .hands-run {
+    transform-origin: calc(100% * 241 / 505) calc(100% * 233 / 505);
+}
+
+/* the puffs from the back of his base ring (runnerfx.js RUNFX.puffs: its
+   place and size in puppet px, --puff-*, times --ppx), under him in his
+   body's layer: small cream puffs, lit from the upper left */
+.run-puffs {
+    display: none;
+}
+
+body[data-game="runner"] #screen-play .run-puffs {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.run-puff {
+    position: absolute;
+    left: calc(var(--ppx) * var(--puff-x));
+    top: calc(var(--ppx) * var(--puff-y));
+    width: calc(var(--ppx) * var(--puff-size));
+    height: calc(var(--ppx) * var(--puff-size));
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 35%, var(--cream-hi) 0, var(--cream) 55%, var(--cream-lo) 100%);
+    opacity: 0;
+}
+
+/* a pass's flash and sparks over the sign as it flips up (in the gate:
+   they roll with the row and the track clips them): teal on a right
+   pass, amber on the reveal; the sparks cream and the tone in turn */
+.run-burst {
+    position: absolute;
+    left: 9px;
+    right: 9px;
+    top: 9px;
+    bottom: 5px;
+    pointer-events: none;
+}
+
+.run-flash {
+    position: absolute;
+    inset: -3px;
+    border-radius: 8px;
+    background: var(--glow-teal);
+    box-shadow: 0 0 16px 6px var(--teal-glow);
+    opacity: 0;
+}
+
+.run-burst.is-amber .run-flash {
+    background: var(--glow-amber);
+    box-shadow: 0 0 16px 6px var(--amber);
+}
+
+.run-spark {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    border-radius: 50%;
+    background: var(--cream-hi);
+    box-shadow: 0 0 6px 1px var(--cream-hi);
+    opacity: 0;
+}
+
+.run-spark.is-teal {
+    background: var(--teal-glow);
+    box-shadow: 0 0 6px 1px var(--teal-glow);
+}
+
+.run-spark.is-amber {
+    background: var(--amber);
+    box-shadow: 0 0 6px 1px var(--amber-deep);
+}
+
+/* a letter flying from the sign into its slot: a copy of its block, over
+   the track and the rail, no taps */
+.run-letter {
+    position: absolute;
+    z-index: 30;
+    margin: 0;
+    pointer-events: none;
+}
+
+/* While runnerfx.js has anything in flight (a `runner-temp` in the scene),
+   the play screen clips it, as the screw puzzle's (B-236), so nothing can
+   widen or lengthen the page. */
+#screen-play:has(.runner-temp) {
+    overflow: clip;
+}
+
+/* the mark runnerfx.js keeps in the track while he rises (nothing shows) */
+.run-mark {
+    position: absolute;
+    width: 0;
+    height: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4928,11 +5067,24 @@ body[data-game="runner"] #screen-play .robot-hands {
         animation: none;
     }
 
-    .runner-gate.is-right .runner-sign,
-    .runner-gate.is-revealed .runner-sign,
+    /* the hint's glow steady; the signs fade out where they would flip
+       (BACKLOG B-240), the wrong one without its flashes */
+    .runner-gate.is-hint::after {
+        animation: none;
+        opacity: 1;
+    }
+
+    .runner-gate.is-right .runner-sign {
+        animation: runner-fade var(--run-flip, 200ms) ease-in var(--run-right, 80ms) both;
+    }
+
+    .runner-gate.is-revealed .runner-sign {
+        animation: runner-fade var(--run-flip, 200ms) ease-in var(--run-reveal, 740ms) both;
+    }
+
     .runner-gate.is-wrong .runner-sign,
     .runner-gate.is-bumped .runner-sign {
-        animation: none;
+        animation: runner-fade var(--run-flip, 200ms) ease-in var(--run-hold, 360ms) both;
     }
 }
 

@@ -31,8 +31,9 @@
 // its bolts' taps are onBolt; its panel screwview.js's, its motion
 // screwfx.js's) and the runner's gates mode (BACKLOG B-239, runner.js: its
 // lanes' taps are onLane and onSwipe, its rows' timers armRun's; its track
-// runnerview.js's). A new game opens (BACKLOG B-237, newgame.js): its
-// new-game moment, the crate, on the next stage map or round end
+// runnerview.js's, its feel runnerfx.js's, B-240). A new game opens
+// (BACKLOG B-237, newgame.js): its new-game moment, the crate, on the next
+// stage map or round end
 // (armCrate, startCrate; crate.js), and its first-time demo on the first
 // word of the player's first round of it (state.demo; coach.js's mitten
 // taps through onDemoTap).
@@ -78,6 +79,7 @@ import { renderScrew } from './screwview.js';
 import { renderScrewFx, fxView, fxPlan } from './screwfx.js';
 import { runnerWord, startRow, steer, pass, nextRow, hintGate, revealRun, passAt, holdRow, resumeRow, RUN } from './runner.js';
 import { renderRunner, renderRunClock } from './runnerview.js';
+import { renderRunnerFx } from './runnerfx.js';
 import { load as loadLastGame, record as recordGame } from './lastgame.js';
 import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss } from './newgame.js';
 import { renderCrate, crateScreen, CRATE } from './crate.js';
@@ -1661,6 +1663,7 @@ subscribe(renderCard);
 subscribe((s) => renderScrew(s, SCREW_TAPS));   // the screw puzzle's panel and cup (BACKLOG B-236)
 subscribe(renderScrewFx);     // after the card and the panel: moves their bolts, plates and letters
 subscribe((s) => renderRunner(s, RUNNER_TAPS));   // the runner's track, its row of gates and the robot on it (BACKLOG B-239), after the card (its rail)
+subscribe(renderRunnerFx);    // after the track: its feel, his rise, lean, bumps and passes, the letters flying to the slots (B-240)
 subscribe((s) => renderBoost(s, BOOST_TAPS));   // after the card render: places the boost tray and the glowing slots on it
 subscribe(renderFeedback);    // after the card render: keys off its DOM (and the boost tray's)
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture
