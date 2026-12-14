@@ -27,9 +27,11 @@
 // round plays one game, picked as it starts (round.game); the play
 // screen's taps and each word's start reach it through PLAYS, and every
 // game writes a word's result through settle and ends the round through
-// onNext. Built: classic and the screw puzzle (BACKLOG B-236, screw.js:
+// onNext. Built: classic, the screw puzzle (BACKLOG B-236, screw.js:
 // its bolts' taps are onBolt; its panel screwview.js's, its motion
-// screwfx.js's). A new game opens (BACKLOG B-237, newgame.js): its
+// screwfx.js's) and the runner's gates mode (BACKLOG B-239, runner.js: its
+// lanes' taps are onLane and onSwipe, its rows' timers armRun's; its track
+// runnerview.js's). A new game opens (BACKLOG B-237, newgame.js): its
 // new-game moment, the crate, on the next stage map or round end
 // (armCrate, startCrate; crate.js), and its first-time demo on the first
 // word of the player's first round of it (state.demo; coach.js's mitten
@@ -70,10 +72,12 @@ import { rulesOf, dealDeck, judge, canDecline, declineOf, swapPick, swapCards, s
 import { renderBoss, renderBossClock } from './bossview.js';
 import { renderBossFx } from './bossfx.js';
 import { thiefFace } from './thief.js';
-import { unlocked as unlockedGames, playable, pickGame, resultOf, CLASSIC } from './games.js';
+import { unlocked as unlockedGames, playable, pickGame, resultOf, CLASSIC, GAMES } from './games.js';
 import { screwWord, tapBolt, hintBolt, revealAll, spelled, seeded } from './screw.js';
 import { renderScrew } from './screwview.js';
 import { renderScrewFx, fxView, fxPlan } from './screwfx.js';
+import { runnerWord, startRow, steer, pass, nextRow, hintGate, revealRun, passAt, holdRow, resumeRow, RUN } from './runner.js';
+import { renderRunner, renderRunClock } from './runnerview.js';
 import { load as loadLastGame, record as recordGame } from './lastgame.js';
 import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss } from './newgame.js';
 import { renderCrate, crateScreen, CRATE } from './crate.js';
@@ -350,12 +354,16 @@ async function startRound({ name, dataUrl }, chosen = null) {
     // stages open in any theme, state.progress; playable), never two
     // recognition rounds in a row and never the same game other than
     // classic twice (the last round's game, lastgame.js, kept per player
-    // and recorded now). The tutorial word's round is always classic. The
+    // and recorded now); a game whose new-game moment the player has had
+    // stays theirs whatever stage it opens at now (newgame.js moments,
+    // BACKLOG B-239). The tutorial word's round is always classic. The
     // game's first word starts through the slot (PLAYS); a game whose words
     // are the solved words ('solved') brings its own words with its item:
-    // the games built (classic, the screw puzzle) are 'round' games.
+    // the games built (classic, the runner, the screw puzzle) are 'round'
+    // games.
     const tutorial = needsTutorial();
-    const game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes), state.progress), loadLastGame());
+    const had = state.newgame ? state.newgame.moments : [];
+    const game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes, GAMES, had), state.progress), loadLastGame());
     recordGame(game);
     // The player's first round of a new game (BACKLOG B-237, newgame.js
     // needsDemo): its first word is the game's demo (coach.js).
@@ -374,7 +382,9 @@ async function startRound({ name, dataUrl }, chosen = null) {
         words,
         screen: 'play',
         round: { index: 0, size: ROUND_SIZE, stage, bulbs, results: [], cleared: [], justCleared: false, keyEarned: false, spareEarned: false, game },
-        current: playOf(game).word(words[0], stage),
+        // the runner's words (BACKLOG B-239) take their gates' words from
+        // the theme's data, and he starts a round in the middle lane
+        current: playOf(game).word(words[0], stage, { data, lane: 1 }),
         tutorial,
         demo,
         lives: bulbs,
@@ -395,15 +405,22 @@ async function startRound({ name, dataUrl }, chosen = null) {
 // --- The game slot (BACKLOG B-233, games.js) ---
 
 // What each game of games.js GAMES plays: how a word of it starts
-// (`word(entry, stage)`: its `current`) and the play screen's taps it
-// handles. Classic: its words are round.js makeWord's, its taps the
-// console's (the dome, the lever, the speaker) and the boosts' (the boost
-// button, its tray, its glowing slots and its scrim). The screw puzzle
-// (BACKLOG B-236): its words are screw.js screwWord's, each panel made
-// from a seed drawn per word (`seed` on the word, so a panel can be made
-// again), its taps a bolt's (onBolt), the speaker and the dome as "next"
-// only (a word is checked by its bolts); no lever and no boosts (games.js
-// boostsOff). Every game of GAMES has an entry; a later game adds its own.
+// (`word(entry, stage, { data, lane })`: its `current`; `data` the theme's
+// data file, `lane` the robot's lane on the word before, which only the
+// runner reads) and the play screen's taps it handles. Classic: its words
+// are round.js makeWord's, its taps the console's (the dome, the lever, the
+// speaker) and the boosts' (the boost button, its tray, its glowing slots
+// and its scrim). The screw puzzle (BACKLOG B-236): its words are screw.js
+// screwWord's, each panel made from a seed drawn per word (`seed` on the
+// word, so a panel can be made again), its taps a bolt's (onBolt), the
+// speaker and the dome as "next" only (a word is checked by its bolts); no
+// lever and no boosts (games.js boostsOff). The runner (BACKLOG B-239):
+// its words are runner.js runnerWord's, its first row's words and lanes
+// drawn from a seed drawn per word (`seed`), each later row's lanes at
+// random (runNext), his lane carried from the word before; its taps a lane's (onLane: a tap on a lane, onSwipe: a swipe or
+// an arrow key, a lane up or down), the speaker and the dome as "next"
+// only (a word is answered by the gate he runs through); no lever and no
+// boosts. Every game of GAMES has an entry; a later game adds its own.
 const PLAYS = {
     classic: {
         word: (entry, stage) => makeWord(entry, stage, newTileId),
@@ -420,6 +437,13 @@ const PLAYS = {
         bolt: onBolt,
         speak: onSpeak,
         dome: onScrewDome,
+    },
+    runner: {
+        word: runnerPlayWord,
+        lane: onLane,
+        swipe: onSwipe,
+        speak: onSpeak,
+        dome: onRunnerDome,
     },
 };
 
@@ -542,6 +566,149 @@ function settleSpelled(before, word) {
         demoSeen();
         armNudge();
     }, wait);
+}
+
+// --- The runner, gates mode (BACKLOG B-239, runner.js; PROGRESSION.md "Games") ---
+
+// A runner word: runner.js runnerWord with its row's words and lanes drawn
+// from a seed drawn now (`seed`, kept on the word), its gates' words from
+// the theme's data, his lane the one he was in on the word before (the
+// middle one as a round starts).
+function runnerPlayWord(entry, stage, { data, lane } = {}) {
+    const seed = Math.floor(Math.random() * 4294967296);
+    return { ...runnerWord(entry, data || state.data || {}, stage, newTileId, seeded(seed), lane), seed };
+}
+
+// The dome on the runner: "next" only, once the word is answered (its gate
+// answers it; controls.js domeAction has no 'check' for a runner word), as
+// the screw puzzle's.
+function onRunnerDome() {
+    if (domeAction(state.current) === 'next') onDome();
+}
+
+// A tap on lane `lane` (runnerview.js): he slides there and the row knows
+// the kid steered (runner.js steer); a row waiting at the right edge (after
+// a row nobody steered) starts rolling now. Nothing once the word is
+// answered.
+function onLane(lane) {
+    const { current } = state;
+    if (state.screen !== 'play' || !current.row) return;
+    const steered = steer(current, lane, performance.now());
+    if (steered !== current) setState({ current: steered });
+}
+
+// A swipe up (-1) or down (1) on the track, or the arrow keys: one lane
+// from his.
+function onSwipe(dir) {
+    const { current } = state;
+    if (state.screen !== 'play' || !current.row) return;
+    onLane(Math.max(0, Math.min(RUN.lanes - 1, current.lane + dir)));
+}
+
+// Memo (CLAUDE.md "Subscribers may keep a memo"): the runner row this
+// subscriber last heard, so only a new one arms its timer. Overwritten on
+// every setState; never read by another module.
+let rowHeard = null;
+
+// The row's timers (runner.js's clock): on every new row of a runner word
+// on the play screen (it started, waits, was steered into, held, resumed,
+// passed), its pass at passAt (runPass), or, once it has passed and the
+// word is not answered, the next row RUN.gapMs after that (runNext). A row
+// waiting for a tap, or held while the page is hidden (onRunAway), has no
+// passAt and arms nothing; its next state arms its own. Each timer drops
+// out when its row is no longer the word's (a new row, a new word, another
+// screen): the row lives in the timer's own closure, as bossLater's beat.
+function armRun(s) {
+    const row = s.screen === 'play' && s.current.row ? s.current.row : null;
+    if (row === rowHeard) return;
+    rowHeard = row;
+    if (!row) return;
+    const answered = s.current.status === 'correct' || s.current.status === 'revealed';
+    if (row.passed && answered) return;
+    const reach = passAt(row);
+    if (reach === null) return;
+    const at = row.passed ? reach + RUN.gapMs : reach;
+    const due = () => {
+        if (state.screen !== 'play' || state.current.row !== row) return;
+        const wait = at - performance.now();
+        if (wait > 0) {
+            setTimeout(due, Math.max(16, wait));
+            return;
+        }
+        if (row.passed) runNext();
+        else runPass();
+    };
+    setTimeout(due, Math.max(0, at - performance.now()));
+}
+
+// The row reaches him (runner.js pass). The right gate: the word is
+// settled as classic's correct check is (its result through settle:
+// clean when it had no miss of its own, gears.js isClean; no boosts on this
+// game; a recognition game's result, counts: false, so its gears but no
+// sticker and not solved), in the same setState as its letters in the
+// slots. Another gate he was steered into is classic's wrong check: one of
+// the round's bulbs off (bulbs.js afterCheck; none on the tutorial word,
+// nor a new game's demo word's first, newgame.js freeMiss), the word's own
+// misses one more, its result written as not correct (settle); its second
+// miss brings his hint, the right sign glowing on every row from then on
+// (runner.js hintGate, in the same setState), its third, or the round's
+// last bulb gone, reveals it (runner.js revealRun: he takes the right lane
+// himself; the round then ends after it, onNext). Nobody steering: nothing
+// is counted. `lastPass` keeps the row and the lane of the pass and its
+// kind, for the signs (runnerview.js).
+function runPass() {
+    const { current, lives } = state;
+    const { kind, current: passed } = pass(current);
+    if (kind === 'none') return;
+    const lastPass = { seq: passed.row.seq, lane: passed.lane, kind };
+    if (kind === 'right') {
+        const misses = passed.misses || 0;
+        const settled = settle({ word: passed.word, correct: true, clean: isClean(true, misses, false), boosted: false });
+        setState({ ...settled, current: { ...passed, lastPass, status: 'correct' } });
+        tutorialSeen();
+        demoSeen();
+        armNudge();
+        return;
+    }
+    if (kind === 'idle') {
+        setState({ current: { ...passed, lastPass } });
+        return;
+    }
+    const misses = (current.misses || 0) + 1;
+    const left = afterCheck(lives, false, state.tutorial || freeMiss(state.demo, current.misses));
+    const miss = missKind(misses, left);
+    const settled = settle({ word: current.word, correct: false });
+    const word = { ...passed, misses, lastPass };
+    if (miss === 'reveal') {
+        setState({ lives: left, ...settled, current: revealRun(word) });
+        tutorialSeen();
+        demoSeen();
+        armNudge();
+        return;
+    }
+    setState({ lives: left, ...settled, current: miss === 'hint' ? hintGate(word) : word });
+}
+
+// RUN.gapMs after a row passed him without answering the word: the next
+// row of the same words, the lanes shuffled again (runner.js nextRow). After
+// a wrong gate it rolls at once; after a row nobody steered it waits at the
+// right edge for a tap, unless the kid tapped a lane since (`steered`):
+// then it rolls at once too, so that tap is not lost.
+function runNext() {
+    const { current } = state;
+    const next = nextRow(current, performance.now(), Math.random, { wait: !current.steered });
+    if (next !== current) setState({ current: next });
+}
+
+// The page hidden (another app, the phone locked): the row stands still
+// until it shows again (runner.js holdRow, resumeRow), so no row passes him
+// away from it; its timers drop out and the resumed row arms its own.
+function onRunAway(hidden) {
+    const { current } = state;
+    if (state.screen !== 'play' || !current.row || current.status === 'correct' || current.status === 'revealed') return;
+    const now = performance.now();
+    const row = hidden ? holdRow(current.row, now) : resumeRow(current.row, now);
+    if (row !== current.row) setState({ current: { ...current, row } });
 }
 
 // --- Play screen: the console (DESIGN "Controls and states") ---
@@ -723,7 +890,7 @@ function onNext(extra = {}) {
         setState({
             words,
             round: { ...round, index: nextIndex, results },
-            current: playOf(round.game).word(words[nextIndex], state.round.stage),
+            current: playOf(round.game).word(words[nextIndex], state.round.stage, { data: state.data, lane: current.lane }),
             tutorial: false,
             demo: false,
             speaking: false,
@@ -887,7 +1054,12 @@ function pay(kind, next) {
 // when the word or the screen changes, so the call is always about the
 // word now showing.
 function onTuned() {
-    if (state.screen === 'play' && !state.tuned) setState({ tuned: true });
+    if (state.screen !== 'play' || state.tuned) return;
+    // a runner word's first row (BACKLOG B-239, runner.js startRow): it
+    // shows at the right edge now and rolls RUN.leadMs later
+    const { current } = state;
+    const started = current.row ? startRow(current, performance.now() + RUN.leadMs) : current;
+    setState(started === current ? { tuned: true } : { tuned: true, current: started });
 }
 
 // --- Round-end screen ---
@@ -1478,6 +1650,8 @@ const BOOST_TAPS = { onPick: (kind) => tap('boostPick', kind), onSlot: (index) =
 const BOSS_TAPS = { onCard: onBossCard };
 // The screw puzzle's bolt taps (screwview.js), for the round's game.
 const SCREW_TAPS = { onBolt: (id) => tap('bolt', id) };
+// The runner's lane taps and swipes (runnerview.js), for the round's game.
+const RUNNER_TAPS = { onLane: (lane) => tap('lane', lane), onSwipe: (dir) => tap('swipe', dir) };
 
 subscribe(renderScreens);
 subscribe((s) => renderStart(s, START));   // after renderScreens: focuses the name field once it shows
@@ -1486,6 +1660,7 @@ subscribe(renderThemeButtons);
 subscribe(renderCard);
 subscribe((s) => renderScrew(s, SCREW_TAPS));   // the screw puzzle's panel and cup (BACKLOG B-236)
 subscribe(renderScrewFx);     // after the card and the panel: moves their bolts, plates and letters
+subscribe((s) => renderRunner(s, RUNNER_TAPS));   // the runner's track, its row of gates and the robot on it (BACKLOG B-239), after the card (its rail)
 subscribe((s) => renderBoost(s, BOOST_TAPS));   // after the card render: places the boost tray and the glowing slots on it
 subscribe(renderFeedback);    // after the card render: keys off its DOM (and the boost tray's)
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture
@@ -1494,6 +1669,7 @@ subscribe(renderControls);
 subscribe((s) => renderCoach(s, onDemoTap));   // after the card and the controls: the ghost mitten finds the tiles, slots and dome (and a new game's demo, its bolts; B-237)
 subscribe((s) => renderRobot(s, peekLine));   // his idle peeks whisper (audio.js, B-224)
 subscribe(armPress);          // his press nudge, a while after every slot is filled (B-226)
+subscribe(armRun);            // the runner's rows: each one's pass and the next one (B-239)
 subscribe(renderRoundEnd);
 subscribe(renderLocks);       // after the theme cards and the round-end render, before celebrate.js (it pops the round's key)
 subscribe(renderGears);       // before celebrate.js, which flies cogs to the console's counter
@@ -1516,6 +1692,9 @@ gsap.ticker.add(() => renderTalk(voiceWave()));
 // B-232: a pure function of time, boss.js thiefAt; never a setState), the
 // lamps behind him and his ticking (audio.js bossTick).
 gsap.ticker.add(() => renderBossClock(state, performance.now(), bossTick));
+// Every frame on a runner word, its row's place from its clock (BACKLOG
+// B-239: runner.js rowAt, a pure function of time; never a setState).
+gsap.ticker.add(() => renderRunClock(state, performance.now()));
 
 // The play screen's console taps go to the round's game (tap, BACKLOG
 // B-233).
@@ -1544,6 +1723,14 @@ $('newgame').addEventListener('click', onCrateSkip);
 // seen before a block or a control handles it).
 document.addEventListener('pointerdown', onInput, true);
 document.addEventListener('keydown', onInput, true);
+// On a desktop the arrow keys steer the runner a lane up or down (BACKLOG
+// B-239), for the round's game.
+document.addEventListener('keydown', (e) => {
+    if (state.screen !== 'play' || state.round.game !== 'runner') return;
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    tap('swipe', e.key === 'ArrowUp' ? -1 : 1);
+});
 
 renderScreens(state);
 // The players on this device, for the start screen's cards (players.js),
@@ -1574,6 +1761,7 @@ loadThemes();
 window.addEventListener('resize', () => {
     renderCard(state);
     renderScrew(state, SCREW_TAPS);
+    renderRunner(state, RUNNER_TAPS);
     resetCoach();
     renderCoach(state, onDemoTap);
     renderBoost(state, BOOST_TAPS);
@@ -1581,10 +1769,11 @@ window.addEventListener('resize', () => {
 
 // The picture's life (picture.js, BACKLOG B-221) and its win (B-222,
 // B-228) stop while the page is hidden; the life starts again when it
-// shows.
+// shows. The thief (B-232) and the runner's row (B-239) stand still.
 document.addEventListener('visibilitychange', () => {
     renderPicture(state, winSound);
     onBossAway(document.hidden);
+    onRunAway(document.hidden);
 });
 
 // Dev hook for tools/shot.mjs --eval only: lets a screenshot script drive

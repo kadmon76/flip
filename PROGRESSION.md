@@ -127,20 +127,25 @@ cards train telling a right spelling from an almost-right one.
 A round plays one game for all of its words (B-233, M8; human
 2026-11-26/27), on the same words, bulbs, gears, missed words, stage
 progress and bosses. The games and the stage each opens with (`games.js`
-`GAMES`; classic and the screw puzzle are built (B-236), each game joins
-the table when it is built, and build order is not unlock order):
+`GAMES`; classic and the screw puzzle are built (B-236), and the runner is
+built (B-239), gates mode; each game joins the table when it is built,
+and build order is not unlock order):
 
 | Opens with stage | Game | Kind | Counts toward clearing | Words |
 | --- | --- | --- | --- | --- |
 | 1 | classic (today's) | spelling | yes | the round's |
 | 2 | runner, gates mode | recognition | no | the round's |
-| 3 (2 until the runner is built) | screw puzzle | spelling | yes | the round's |
+| 3 | screw puzzle | spelling | yes | the round's |
 | 4 | sorting bins | recognition | no | solved words, across themes |
 | 5 | runner, letters mode | spelling | yes | the round's, solved words first |
 | long | merge sorting | recognition | no | solved words, across themes |
 
 - **Unlocking.** A game is unlocked once its stage is open (cleared, or
-  the current stage) in any theme, so it unlocks once, not per theme.
+  the current stage) in any theme, so it unlocks once, not per theme. A
+  game a player was given stays theirs: the screw puzzle opened at stage 2
+  until the runner was built (B-239), and a player whose crate for it has
+  played (`newgame.js`) keeps it, and its icon on the shelf, though it now
+  opens at stage 3.
 - **The pick.** As a round starts: a recognition game with chance
   `RECOGNITION_SHARE` (0.25), one of the unlocked ones at random, but
   never right after a recognition round (recognition rounds must not slow
@@ -161,8 +166,8 @@ the table when it is built, and build order is not unlock order):
   bulbs, stars and misses are as in any round. Bosses stay as they are,
   whichever games a stage's rounds played.
 - **The screw puzzle** (M8a, B-235; `screw.js`; on the play screen,
-  built (B-236): it opens at stage 2 until the runner is built, then at
-  stage 3). A spelling game: the word's letters are bolts on a panel of
+  built (B-236): it opens at stage 3, since the runner is built (B-239);
+  stage 2 before). A spelling game: the word's letters are bolts on a panel of
   overlapping metal plates, in the bench's place (the TV, the rail, the
   speaker and the dome stay). A tap on an uncovered plain bolt (no
   letter) unscrews it into a cup on the console, at the lever's place: free, never a miss.
@@ -188,7 +193,7 @@ the table when it is built, and build order is not unlock order):
   6) and plain bolts per word length are starting values to tune in play
   (`PANEL`).
 - **The runner, gates mode** (M8b, B-238; `runner.js`, its rules; on the
-  play screen with B-239, until then no round plays it). It is a
+  play screen, built (B-239): `runnerview.js`; it opens at stage 2). It is a
   recognition game: a picture shows on the TV and the kid steers the
   robot through the gate that carries its word. The bench becomes a test
   track of three lanes, and he runs on it (the TV, the rail, the speaker

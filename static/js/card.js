@@ -25,7 +25,11 @@ export function renderCard(state) {
     renderImage(current);
     renderHearts(lives, round.bulbs);
     renderCounter(round);
-    renderBoxes(current.placed.length, current.break);
+    // A runner word (BACKLOG B-239, `current.row`) shows no slots until it
+    // is answered (its gate passed, or revealed): their count would give
+    // the word's length away. Then they open with its letters in them.
+    const slots = current.row && !current.placed.every(Boolean) ? [] : current.placed;
+    renderBoxes(slots.length, slots.length ? current.break : null);
     // The given letter's block (easy, BACKLOG B-204; round.js makeWord)
     // starts in its slot and has no spot on the bench.
     const bench = current.tray.filter((t) => !t.given);
@@ -49,11 +53,13 @@ export function renderCard(state) {
     // letter in a slot is locked, as nothing there moves a letter once it
     // is in, but only the given letter and his letter (`hint`) wear the
     // brass look: the kid's bolts and a reveal's look like placed blocks.
+    // So do a runner word's letters, which its gate put there (BACKLOG
+    // B-239).
     const boxes = $('letter-boxes').children;
     const locked = new Set();
     const given = new Set(current.tray.filter((t) => t.given).map((t) => t.id));
-    current.placed.forEach((slot, i) => {
-        const brass = isLocked(slot) && (!current.panel || !!slot.hint || given.has(slot.tileId));
+    slots.forEach((slot, i) => {
+        const brass = isLocked(slot) && (!(current.panel || current.row) || !!slot.hint || given.has(slot.tileId));
         boxes[i].classList.toggle('filled', !!slot);
         boxes[i].classList.toggle('locked', brass);
         if (isLocked(slot)) locked.add(slot.tileId);
@@ -69,9 +75,10 @@ export function renderCard(state) {
         if (!t.used && !t.gone) mount(tiles.get(t.id), spotEls[i], spots[i].rot);
     });
 
-    // Nothing drags on the screw puzzle: its letters come from its bolts.
+    // Nothing drags on the screw puzzle: its letters come from its bolts;
+    // nor on the runner (BACKLOG B-239): its letters come from its gate.
     const play = current.status === 'playing' || current.status === 'wrong';
-    setDragEnabled(play && !current.panel, new Set([...locked, ...gone]));
+    setDragEnabled(play && !current.panel && !current.row, new Set([...locked, ...gone]));
 }
 
 // No alt text: it would be English on screen if the picture failed to

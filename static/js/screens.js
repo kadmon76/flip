@@ -7,8 +7,10 @@
 // play screen it also mirrors the round's game (state.round.game, BACKLOG
 // B-233) onto <body data-game>, the same kind of CSS-only hook: game.css
 // keyed on body[data-game="screw"] shows the screw puzzle's panel and cup
-// in place of the bench and the lever (BACKLOG B-236). Off the play
-// screen there is none.
+// in place of the bench and the lever (BACKLOG B-236), and on
+// body[data-game="runner"] the runner's track in the bench's place, the
+// lever hidden and the robot's two layers lifted onto the track together
+// (BACKLOG B-239). Off the play screen there is none.
 
 const SCREENS = {
     'start': 'screen-start',

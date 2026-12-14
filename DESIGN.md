@@ -41,6 +41,8 @@ Exception (the screw puzzle, BACKLOG B-236): its panel of overlapping brass plat
 
 Exception (a new game, BACKLOG B-237): the crate that brings a new game (a box and lid of the bench's wood with brass brackets and rivets, its dust, glow and sparks), the shelf of game icons under the stage map's picture (a brass ledge) and each game's icon (classic: a blank cream letter block over a slot in a brass rail; the screw puzzle: a brass plate with a charcoal hex bolt and a blank cream letter bolt) are new scene objects drawn in code (inline SVG and CSS, crate.js and gameicons.js, lit from the upper left, in the palette) until a design pass replaces them; the robot in the crate is drawn from his puppet parts.
 
+Exception (the runner, BACKLOG B-239): its test track in the bench's place (three lanes of the bench's wood, darker, with cream dashes that scroll at the rows' speed, two brass guide rails with rivets between them), its gates (two hazard-striped posts in `--amber-deep` and `--charcoal`, a brass bar and a cream enamel sign with a brass border and rivets carrying a word in `--ink`, Andika 700, 24px, down to 18px for a long word; the right sign flips up teal, a wrong one flashes `--error` red and flips up, the hinted one glows amber) and the runner's icon on the shelf (a gate: brass frame, hazard-striped posts, a cream sign with three ink dashes, no letters) are new scene objects drawn in code (CSS and inline SVG, runnerview.js and gameicons.js, lit from the upper left, in the palette) until a design pass replaces them. The lever is hidden in its rounds and the robot is lifted out of the console onto the track (both his layers, at his size for a lane, about 72px tall), in his lane, at `RUN.runnerX` across; he never covers the rail or a console control.
+
 ## Assets (`static/images/ui/`)
 | File | What | Shown at (CSS px, 360 wide) |
 |---|---|---|
@@ -158,7 +160,10 @@ The players cannot read English yet. The only words allowed on screen
 are the target word (on the blocks, and revealed in the slots) and the
 "flip" logo, and a player's own name, typed by the kid (any language;
 under their card on the start screen and beside their picture on the
-theme screen; human, 2026-10-24). Numbers are allowed. Every other label, message and button
+theme screen; human, 2026-10-24). Numbers are allowed. In a runner
+round (B-239) the gates' other words show too: real words of the theme,
+never misspelt, as the boss's word cards are (B-232), since telling the
+word among them is the game. Every other label, message and button
 is an icon, a light, a sound, motion or the robot. No result-line text.
 
 ## Controls and states
@@ -168,7 +173,7 @@ is an icon, a light, a sound, motion or the robot. No result-line text.
   taken out. Press: `pressed` for 120ms, then the result. After a correct
   answer or a reveal it is `next`: the lit dome blinks on and off (1.2s a blink: lit 480ms, an ember at 0.2 for 408ms, 156ms changes) and, while lit, its glass shines and an amber halo spills past its rim onto the console and the bench, under the blocks (B-212); pressing it goes to
   the next word (the dome is both check and next). After a wrong check it
-  stays `off` until a block moves (drag, tap or the reset lever), or until the robot's second-miss letter completes the word (a stage with extra letters, B-207, B-215), when it is `ready` at once. On the screw puzzle (B-236) the dome never checks: it stays `off` until the word is answered (its bolts check each letter as it is tapped, and the word settles once its last letter lands), then it is `next`.
+  stays `off` until a block moves (drag, tap or the reset lever), or until the robot's second-miss letter completes the word (a stage with extra letters, B-207, B-215), when it is `ready` at once. On the screw puzzle (B-236) the dome never checks: it stays `off` until the word is answered (its bolts check each letter as it is tapped, and the word settles once its last letter lands), then it is `next`. So does the runner (B-239): `off` until the gate he runs through answers the word, or the reveal, then `next`.
 - **Reset lever** (`#reset-btn`): tap → `lever-down` for 250ms, rail shakes
   ±4px for 200ms, the blocks it sends back hop to their starting spots (300ms,
   30ms stagger) and the letters it keeps stay in their slots; lever springs back. Tap area 48x48. Which letters it keeps, the same on every stage (PROGRESSION.md "Lever rule", B-215b): after a wrong check a pull keeps the letters that check found right that are still in their own slot, and they lock with the locked look; every other letter goes back, also one moved or placed since the check, even a right one (the lever never judges a letter the check didn't, so it is never a free check). A pull again right after a pull (no block dragged, tapped or placed by the robot since) starts the word over: every letter goes back, the ones a pull locked too, and the check is forgotten. Before the word's first wrong check a pull sends every letter back. The given first letter (stage 1, B-204, B-215), the robot's second-miss letter (B-206) and a boost's letter (B-219) stay through every pull.
@@ -282,6 +287,7 @@ The thief bot at the end of every stage (PROGRESSION.md "Bosses"; the approved m
 - One screenshot per affected screen and per state in the acceptance
   criteria. Desktop shots, when an item names them: `--viewport 1024x740`,
   content centred at max width 480px.
+- A screenshot taken during motion is timed so that everything its name or the item lists shows in that one frame (e.g. a bulb off after its 300 ms flicker, a sign before it flips), and DECISIONS gives the time after the transition it was taken.
 
 ## Screen checklist (reviewer, every screenshot)
 - Play screen matches `design/reference/play-screen-v5.png` in layout,
