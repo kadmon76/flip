@@ -802,6 +802,7 @@ Planned by Claude on 2026-12-13 (ROADMAP.md). M9, the music machine, comes first
   - Tests through `node`: the motion's numbers in one table (`RUNFX`); runnerfx.js plays each one-shot once per transition, not on a re-render (a stand-in DOM); the sounds' schedule per kind of pass; the runner moments.
   - Docs: DESIGN.md gets a "Runner" section (the track's look and motion, the passes, reduced motion, the sounds); CHARACTER.md the runner moments; CLAUDE.md the feedback.js bullet gains runnerfx.js as one more place one-shot motion starts, and runnerfx.js gets a bullet.
   - Screenshots at 360x740 (frames during the motion): `runner-lean.png` (mid-slide), `runner-pass.png` (the sign flipping up, the letters flying to the rail), `runner-bump.png` (the red sign, his dot eyes), `runner-muted.png` (a right pass with the mute on), `runner-reduced.png` (reduced motion). Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/137
 
 ### B-241 The runner's first time
 - why: the kids can't read instructions, so the first runner round must show what to do without words, as the screw puzzle's does (B-237).
