@@ -16,7 +16,7 @@
 // The pure part: `clean`, `newGames` (the games unlocked whose moment the
 // player has not had: they just unlocked), `shelfOf` (the icons on the
 // stage map's shelf), `needsDemo` and `freeMiss` (the demo word's first
-// wrong tap costs no bulb, bulbs.js afterCheck, as the tutorial word's).
+// wrong tap or pass costs no bulb, bulbs.js afterCheck, as the tutorial word's).
 
 import { keyOf } from './players.js';
 import { GAMES, CLASSIC, unlocked } from './games.js';
@@ -24,9 +24,11 @@ import { GAMES, CLASSIC, unlocked } from './games.js';
 // Kept per player (players.js keyOf).
 export const KEY = 'flip.newgame.v1';
 
-// The games with a first-time demo on their first word (coach.js: the
-// screw puzzle's screwCoach); a later game adds its id with its own.
-export const DEMOS = ['screw'];
+// The games with a first-time demo on their first word (coach.js
+// demoCoach: the runner's runnerCoach, BACKLOG B-241, and the screw
+// puzzle's screwCoach, B-237), in GAMES order; a later game adds its id
+// with its own.
+export const DEMOS = ['runner', 'screw'];
 
 const EMPTY = { moments: [], demos: [] };
 
@@ -70,7 +72,8 @@ export function needsDemo(record, game) {
 
 // Whether a wrong tap is free (bulbs.js afterCheck's third argument, as on
 // the tutorial word): on the demo word (`demo`, state.demo), its first
-// wrong tap, the word's `misses` before it 0.
+// wrong tap (the screw puzzle's wrong bolt; the runner's wrong pass,
+// BACKLOG B-241), the word's `misses` before it 0.
 export function freeMiss(demo, misses) {
     return !!demo && !(misses > 0);
 }

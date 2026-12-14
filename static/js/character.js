@@ -31,7 +31,7 @@
 import { starsFor } from './score.js';
 import { domeAction } from './controls.js';
 import { motionFor } from './motion.js';
-import { coachStep } from './coach.js';
+import { coachStep, runnerCoach } from './coach.js';
 import { WIN_MS } from './picture.js';
 import { HINT_AT } from './bulbs.js';
 import { ENTRANCE } from './boss.js';
@@ -673,6 +673,43 @@ export const MOMENTS = {
         },
         sound: null,
     },
+    // The runner's first-time demo (BACKLOG B-241; runnerMoments; coach.js
+    // runnerCoach): the demo word's first row waits at the track's right
+    // edge while the ghost mitten taps the right gate's lane, and he points
+    // at that gate: his tutorial point (tutorialDrag's: happy eyes,
+    // eyebrows up, a pop, his finger wagging, then rest at 2.4 s, while
+    // the mitten goes on), aimed as gateHint's, up, ahead or down from his
+    // lane (picksFor, by the snapshot's `gateDir`). After the picture's
+    // look. No line, no clip.
+    runnerDemo: {
+        variants: {
+            up: {
+                chance: 1 / 3,
+                steps: [
+                    { at: 0, sink: 0, head: -6, look: [24, -22], eyes: 'happy', brows: 'up', hands: 'pointUp', pop: 1 },
+                    { at: 0.3, fx: 'wag' },
+                    { at: 2.4, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            ahead: {
+                chance: 1 / 3,
+                steps: [
+                    { at: 0, sink: 0, head: 4, look: [28, -4], eyes: 'happy', brows: 'up', hands: 'pointUp', pop: 1 },
+                    { at: 0.3, fx: 'wag' },
+                    { at: 2.4, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            down: {
+                chance: 1 / 3,
+                steps: [
+                    { at: 0, sink: 0, head: 6, look: [26, 22], eyes: 'happy', brows: 'up', hands: 'point', pop: 1 },
+                    { at: 0.3, fx: 'wag' },
+                    { at: 2.4, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+        },
+        sound: null,
+    },
 };
 
 // The kid-idle peek (kidIdle's `peek` step): PEEK.wait seconds after it,
@@ -1069,6 +1106,7 @@ export function snapshot(state) {
     const { screen, current, round, lives } = state;
     const onWord = screen === 'play' && !!current.word;
     const results = round.results || [];
+    const demo = onWord ? runnerCoach(state) : null;
     return {
         screen,
         round: state.roundsStarted,
@@ -1102,6 +1140,11 @@ export function snapshot(state) {
         // nobody steering: one new: runnerBump), else 0 (BACKLOG B-240)
         lane: onWord && current.row ? current.lane : null,
         bump: onWord && current.row ? bumpOf(current) : 0,
+        // the runner's first-time demo (BACKLOG B-241, coach.js
+        // runnerCoach): the lane of the right gate the ghost mitten taps
+        // while the demo word's first row waits for the kid's first tap
+        // (a new one: runnerDemo), else null
+        demoTap: demo ? demo.lane : null,
         // the slot holding a boost's letter (BACKLOG B-219), or -1, and the
         // boosts the word has taken (one more: boostGiven)
         boost: onWord ? current.placed.findIndex((p) => !!p && !!p.boost) : -1,
@@ -1261,7 +1304,10 @@ function screwMoments(prev, now) {
 // peek is his plain wrong (on the track there is no console edge to duck
 // behind, and he never sinks). A row that bumped him (BACKLOG B-240: a
 // wrong pass, the one before a reveal, or nobody steering) puts his bump
-// first (runnerBump, then the wrong or the reveal, or alone). Then, a row
+// first (runnerBump, then the wrong or the reveal, or alone). The demo
+// word's first row come to wait for the kid's first tap (BACKLOG B-241,
+// the snapshot's `demoTap`): his point at the right gate (runnerDemo),
+// after the picture's look, which comes with it. Then, a row
 // with the glowing right sign come, his point at it (gateHint); else a
 // lane change (B-240: the kid steered him; not the reveal's, which is in
 // its bump), his glance toward it (runnerLane). No lines of their own.
@@ -1269,7 +1315,9 @@ function runnerMoments(prev, now) {
     const shared = classicMoments({ ...prev, placed: now.placed, idleBeat: now.idleBeat, filledNudged: now.filledNudged }, now)
         .map((m) => (m === 'wrongPeek' ? 'wrong' : m));
     const bumped = now.bump && now.bump !== prev.bump && now.key === prev.key ? ['runnerBump'] : [];
-    if (shared.length || bumped.length) return [...bumped, ...shared];
+    const demo = now.demoTap !== null && prev.demoTap === null ? ['runnerDemo'] : [];
+    if (shared.length || bumped.length) return [...bumped, ...shared, ...demo];
+    if (demo.length) return demo;
     if (now.gateHint && now.gateHint !== prev.gateHint) return ['gateHint'];
     if (now.key === prev.key && now.lane !== prev.lane && now.lane !== null && prev.lane !== null) return ['runnerLane'];
     return [];
@@ -1403,6 +1451,9 @@ export function picksFor(moments, now, prev = null) {
     // his glance on a lane change (BACKLOG B-240) goes toward the new lane,
     // from his lane before (`prev`, the snapshot before; 0 the top lane)
     if (moments.includes('runnerLane')) picks.runnerLane = now && prev && now.lane < prev.lane ? 'up' : 'down';
+    // his point at the right gate in the runner's demo (BACKLOG B-241), as
+    // gateHint's
+    if (moments.includes('runnerDemo')) picks.runnerDemo = (now && now.gateDir) || 'ahead';
     return picks;
 }
 
@@ -1481,7 +1532,7 @@ export function pressDue(state, armed) {
 
 // The snapshot before any state was seen: where renderRobot and audio.js's
 // renderSound start comparing from.
-export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, gateHint: 0, gateDir: null, lane: null, bump: 0, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
+export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, gateHint: 0, gateDir: null, lane: null, bump: 0, demoTap: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
 
 // --- Render ---
 

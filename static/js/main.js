@@ -35,8 +35,10 @@
 // (BACKLOG B-237, newgame.js): its new-game moment, the crate, on the next
 // stage map or round end
 // (armCrate, startCrate; crate.js), and its first-time demo on the first
-// word of the player's first round of it (state.demo; coach.js's mitten
-// taps through onDemoTap).
+// word of the player's first round of it (state.demo; coach.js's mitten:
+// on the screw puzzle it taps through onDemoTap, B-237; on the runner the
+// word's first row waits for the kid's first tap while it shows the lane,
+// onTuned, B-241).
 
 import { state, setState, subscribe } from './state.js';
 import { renderScreens } from './screens.js';
@@ -64,7 +66,7 @@ import { pickRound, makeWord, swapForStruggle } from './round.js';
 import { wordsFor as missedWords, record as recordMissed } from './missed.js';
 import { forTheme as progressFor, currentStage, record as recordProgress, load as loadProgress, stations, recordBoss, bossLossesOf } from './progress.js';
 import { load as loadPlayers, add as addPlayer, select as selectPlayer, markTutored } from './players.js';
-import { renderCoach, resetCoach, screwCoach } from './coach.js';
+import { renderCoach, resetCoach, demoCoach } from './coach.js';
 import { load as loadKeys, open as openTheme, record as recordKeys, isOpen, held as keysHeld } from './keys.js';
 import { load as loadSpares, record as recordBulbs, startBulbs, afterCheck, missKind, roundOver, BULBS } from './bulbs.js';
 import { renderLocks, padlock } from './locks.js';
@@ -367,8 +369,9 @@ async function startRound({ name, dataUrl }, chosen = null) {
     const had = state.newgame ? state.newgame.moments : [];
     const game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes, GAMES, had), state.progress), loadLastGame());
     recordGame(game);
-    // The player's first round of a new game (BACKLOG B-237, newgame.js
-    // needsDemo): its first word is the game's demo (coach.js).
+    // The player's first round of a new game with a demo (BACKLOG B-237,
+    // B-241; newgame.js needsDemo: the screw puzzle, the runner): its first
+    // word is the game's demo (coach.js demoCoach).
     const demo = !tutorial && needsDemo(state.newgame, game);
     const words = pickRound(data, ROUND_SIZE, stage, missedWords(name), progress.solved)
         .map((word) => ({ word, image: data[word].image, audio: data[word].audio, break: data[word].break }));
@@ -590,8 +593,8 @@ function onRunnerDome() {
 
 // A tap on lane `lane` (runnerview.js): he slides there and the row knows
 // the kid steered (runner.js steer); a row waiting at the right edge (after
-// a row nobody steered) starts rolling now. Nothing once the word is
-// answered.
+// a row nobody steered, or a new game's demo word's first row, BACKLOG
+// B-241) starts rolling now. Nothing once the word is answered.
 function onLane(lane) {
     const { current } = state;
     if (state.screen !== 'play' || !current.row) return;
@@ -650,8 +653,9 @@ function armRun(s) {
 // sticker and not solved), in the same setState as its letters in the
 // slots. Another gate he was steered into is classic's wrong check: one of
 // the round's bulbs off (bulbs.js afterCheck; none on the tutorial word,
-// nor a new game's demo word's first, newgame.js freeMiss), the word's own
-// misses one more, its result written as not correct (settle); its second
+// nor on the runner's demo word's first wrong pass, BACKLOG B-241,
+// newgame.js freeMiss), the word's own misses one more, its result written
+// as not correct (settle); its second
 // miss brings his hint, the right sign glowing on every row from then on
 // (runner.js hintGate, in the same setState), its third, or the round's
 // last bulb gone, reveals it (runner.js revealRun: he takes the right lane
@@ -1058,9 +1062,12 @@ function pay(kind, next) {
 function onTuned() {
     if (state.screen !== 'play' || state.tuned) return;
     // a runner word's first row (BACKLOG B-239, runner.js startRow): it
-    // shows at the right edge now and rolls RUN.leadMs later
+    // shows at the right edge now and rolls RUN.leadMs later; on a new
+    // game's demo word (BACKLOG B-241, state.demo) it waits there until the
+    // kid taps a lane (onLane, runner.js steer), while coach.js's mitten
+    // taps the right gate's lane (runnerCoach) and he points at it
     const { current } = state;
-    const started = current.row ? startRow(current, performance.now() + RUN.leadMs) : current;
+    const started = current.row ? startRow(current, performance.now() + RUN.leadMs, { wait: !!state.demo }) : current;
     setState(started === current ? { tuned: true } : { tuned: true, current: started });
 }
 
@@ -1603,12 +1610,20 @@ function onCrateSkip() {
     if (state.crate) setState({ crate: null });
 }
 
-// The demo's mitten taps a bolt (coach.js renderCoach): the round's game
-// gets it as the kid's tap (tap), while that bolt is still the demo's step
-// (screwCoach).
-function onDemoTap(bolt) {
-    const step = screwCoach(state);
-    if (step && step.bolt === bolt) tap('bolt', bolt);
+// What the demo mitten's tap does in each game with a demo (newgame.js
+// DEMOS), by the round's game: on the screw puzzle it taps the step's
+// bolt as the kid's tap would (BACKLOG B-237); the runner has none (B-241:
+// its mitten only shows the kid the lane to tap, and the kid's own tap
+// moves him and starts the row; coach.js never calls onTap there).
+const DEMO_TAPS = { screw: (step) => tap('bolt', step.bolt) };
+
+// The demo's mitten taps its step (coach.js renderCoach): the round's game
+// gets it as the kid's tap (DEMO_TAPS), while it is still the demo's step
+// (coach.js demoCoach).
+function onDemoTap(step) {
+    const now = demoCoach(state);
+    const play = DEMO_TAPS[state.round.game];
+    if (play && now && step && now.kind === step.kind && now.bolt === step.bolt) play(now);
 }
 
 // --- Header: the mute toggle (BACKLOG B-108, B-108b) ---
@@ -1669,7 +1684,7 @@ subscribe(renderFeedback);    // after the card render: keys off its DOM (and th
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture
 subscribe((s) => renderPicture(s, winSound));   // after the TV: the picture's life once it has locked (BACKLOG B-221), its win (B-222; a word's own, B-228) and the win's sounds
 subscribe(renderControls);
-subscribe((s) => renderCoach(s, onDemoTap));   // after the card and the controls: the ghost mitten finds the tiles, slots and dome (and a new game's demo, its bolts; B-237)
+subscribe((s) => renderCoach(s, onDemoTap));   // after the card, the controls and the track: the ghost mitten finds the tiles, slots and dome (and a new game's demo: its bolts, B-237; the right gate's sign, B-241)
 subscribe((s) => renderRobot(s, peekLine));   // his idle peeks whisper (audio.js, B-224)
 subscribe(armPress);          // his press nudge, a while after every slot is filled (B-226)
 subscribe(armRun);            // the runner's rows: each one's pass and the next one (B-239)

@@ -7,22 +7,31 @@
 // tutorialDrag, tutorialPress, tutorialDone). After the word the tutorial
 // never comes back for that player (players.js markTutored).
 //
-// A new game's first-time demo (BACKLOG B-237; newgame.js needsDemo): on a
-// player's first round of a new game, its first word (`state.demo`,
-// main.js), the same ghost mitten shows the game by playing it. The screw
-// puzzle's (screwCoach): it taps a plain bolt, which spins out to the cup,
-// then the bolt of the next slot's letter, which flies to its slot, and
-// then lets the kid go on. Its taps are real taps of the round's game
-// (renderCoach's `onTap`, main.js onDemoTap); a tap of the kid's first
-// ends a step or the demo.
+// A new game's first-time demo (BACKLOG B-237, B-241; newgame.js
+// needsDemo): on a player's first round of a game with a demo
+// (newgame.js DEMOS), its first word (`state.demo`, main.js), the same
+// ghost mitten shows the game. Its step is the round's game's (demoCoach,
+// by `state.round.game`). The screw puzzle's (screwCoach, B-237): it taps
+// a plain bolt, which spins out to the cup, then the bolt of the next
+// slot's letter, which flies to its slot, and then lets the kid go on;
+// its taps are real taps of the round's game (renderCoach's `onTap`,
+// main.js onDemoTap), and a tap of the kid's first ends a step or the
+// demo. The runner's (runnerCoach, B-241): the word's first row waits at
+// the track's right edge (main.js onTuned, runner.js startRow's `wait`)
+// and the mitten taps the right gate's lane, over and over, until the kid
+// taps a lane; then the row runs. Its taps only show the kid where to tap
+// (they are no taps of the game), so the kid's own tap is the one that
+// moves him and starts the row; the robot points at the right gate
+// meanwhile (character.js runnerDemo).
 //
-// coachStep, dragTarget and screwCoach are pure (no DOM), so character.js
-// reads the same step for the robot and a Django test runs them through
-// node. renderCoach is a subscriber; it never mutates state. Its DOM
-// cache is the mitten (one fixed image on <body>) and its render cache
-// the step and target it last showed (and where the demo's mitten last
-// pressed), so a re-render in the same step does not restart the motion;
-// neither is read to decide game logic.
+// coachStep, dragTarget, screwCoach, runnerCoach and demoCoach are pure
+// (no DOM), so character.js reads the same step for the robot and a
+// Django test runs them through node. renderCoach is a subscriber; it
+// never mutates state. Its DOM cache is the mitten (one fixed image on
+// <body>) and its render cache the step and target it last showed (and
+// where the screw demo's mitten last pressed), so a re-render in the same
+// step does not restart the motion; neither is read to decide game
+// logic.
 
 import { hintPlan, free } from './screw.js';
 
@@ -37,6 +46,15 @@ import { hintPlan, free } from './screw.js';
 // (`release`, `lift` px up and left) and its rest there while the bolt
 // spins out, before the next bolt; its fade when the demo is over (`out`);
 // its turn.
+// The runner's demo (BACKLOG B-241, starting values, DECISIONS
+// 2026-12-14): once its row has slid in, the mitten comes as the screw
+// demo's does (`demo.lead`, `demo.from`, `demo.move`) to its fingertip
+// `inset` px inside the left edge of the right gate's sign, at its middle
+// (pointing at the word, the hand over the lane before it, the word left
+// readable), turned `turn`; then it taps there on a loop of `loop` ms, as
+// the tutorial's taps at the dome (pressed to `demo.scale`, lifted
+// `demo.lift` px). Reduced motion: still there, fading in and out on the
+// tutorial's `loop.drag`.
 export const COACH = {
     src: '/static/images/ui/robot/hand-point.png',
     width: 72,
@@ -44,6 +62,7 @@ export const COACH = {
     turn: { drag: -40, press: 30 },
     loop: { drag: 2200, press: 1400 },
     demo: { lead: 450, from: [34, 46], move: 520, press: 170, release: 160, rest: 520, out: 260, lift: 10, scale: 0.88, turn: 30 },
+    run: { inset: 6, turn: 12, loop: 1400 },
 };
 
 // The tutorial's step for `state`: 'drag' (the word is on the TV, the kid
@@ -99,6 +118,34 @@ export function screwCoach(state) {
     return { kind: 'letter', bolt: plan.bolt };
 }
 
+// The runner's demo step for `state` (BACKLOG B-241): `{ kind: 'tap',
+// lane }`, the lane of the right gate the mitten taps, while the demo
+// word's first row waits at the track's right edge for the kid's first
+// tap; else null (no demo, not on the play screen, not a runner word, the
+// picture not tuned in yet, the row rolling (the kid tapped a lane, so
+// the demo is over), a later row, or the word answered).
+export function runnerCoach(state) {
+    const current = state && state.current;
+    if (!state || !state.demo || state.screen !== 'play' || !current || !current.row || !state.tuned) return null;
+    if (current.status !== 'playing') return null;
+    const { row } = current;
+    if (row.seq !== 1 || !row.waiting || row.passed) return null;
+    return { kind: 'tap', lane: row.right };
+}
+
+// Each game's demo step (newgame.js DEMOS has their ids): the runner's
+// and the screw puzzle's.
+export const DEMO_STEPS = { runner: runnerCoach, screw: screwCoach };
+
+// The demo's step for `state`, by the round's game (`state.round.game`,
+// DEMO_STEPS; BACKLOG B-241): null for a game with no demo, or with no
+// step now.
+export function demoCoach(state) {
+    const game = state && state.round ? state.round.game : null;
+    if (typeof game !== 'string' || !Object.prototype.hasOwnProperty.call(DEMO_STEPS, game)) return null;
+    return DEMO_STEPS[game](state);
+}
+
 // DOM cache: the mitten image. Render cache: the step and target it
 // shows, and the point the demo's mitten last pressed (null when it is
 // not showing).
@@ -146,11 +193,11 @@ function stop() {
     hand.style.opacity = '0';
 }
 
-// The demo's mitten (BACKLOG B-237) on bolt `step.bolt`: it fades in near
-// it (or, after a tap, lifts, rests while that bolt spins out and moves
-// over), presses it and then calls `onTap(bolt)`, once, if the step is
-// still the one shown; then it lifts. Reduced motion: it shows at the bolt,
-// still, for the same time, then taps.
+// The screw demo's mitten (BACKLOG B-237) on bolt `step.bolt`: it fades in
+// near it (or, after a tap, lifts, rests while that bolt spins out and
+// moves over), presses it and then calls `onTap(step)`, once, if the step
+// is still the one shown; then it lifts. Reduced motion: it shows at the
+// bolt, still, for the same time, then taps.
 function demoStep(step, key, onTap) {
     const head = document.querySelector(`#screw-panel .screw-bolt[data-bolt="${step.bolt}"] .bolt-head`);
     if (!head) {
@@ -198,8 +245,61 @@ function demoStep(step, key, onTap) {
     const run = el.animate(frames, { duration, fill: 'forwards' });
     run.finished.then(() => {
         if (shown !== key) return;
-        onTap(step.bolt);
+        onTap(step);
     }, () => {});
+}
+
+// The runner demo's mitten (BACKLOG B-241) on lane `step.lane`: once the
+// row has slid in to the track's right edge (runnerview.js's entry on
+// `.runner-row-in`), it fades in near the right gate's sign, moves onto
+// it and taps it, over and over (COACH.run), until the step is gone (the
+// kid tapped a lane: demoOut). Its taps call nothing: they only show the
+// kid where to tap. Reduced motion: still on the sign, fading in and out.
+function laneTap(step, key) {
+    pressedAt = null;
+    const gate = document.querySelector(`#runner-gates .runner-gate[data-lane="${step.lane}"]`);
+    const el = mitten();
+    el.getAnimations().forEach((a) => a.cancel());
+    el.style.opacity = '0';
+    if (!gate) return;
+    const inner = gate.closest('.runner-row-in');
+    const slid = inner ? inner.getAnimations().map((a) => a.finished.catch(() => {})) : [];
+    Promise.all(slid).then(() => {
+        if (shown !== key) return;
+        const sign = gate.querySelector('.runner-sign') || gate;
+        const r = sign.getBoundingClientRect();
+        const at = { x: r.left + COACH.run.inset, y: r.top + r.height / 2 };
+        const d = COACH.demo;
+        const t = COACH.run.turn;
+        el.style.transformOrigin = `${COACH.tip[0] * 100}% ${COACH.tip[1] * 100}%`;
+        if (reducedMotion()) {
+            el.style.transform = frame(at, t);
+            el.style.opacity = '1';
+            el.animate([{ opacity: 0.4 }, { opacity: 1 }, { opacity: 0.4 }], { duration: COACH.loop.drag, iterations: Infinity });
+            return;
+        }
+        const up = `translate(-${d.lift}px, -${d.lift}px)`;
+        const down = `scale(${d.scale})`;
+        const off = { x: at.x + d.from[0], y: at.y + d.from[1] };
+        const duration = d.lead + d.move;
+        const come = el.animate([
+            { transform: frame(off, t, up), opacity: 0, offset: 0 },
+            { transform: frame(off, t, up), opacity: 0.95, offset: d.lead / duration, easing: 'ease-in-out' },
+            { transform: frame(at, t, up), opacity: 0.95, offset: 1 },
+        ], { duration, fill: 'forwards' });
+        come.finished.then(() => {
+            if (shown !== key) return;
+            el.style.transform = frame(at, t, up);
+            el.style.opacity = '0.95';
+            come.cancel();
+            el.animate([
+                { transform: frame(at, t, up), offset: 0 },
+                { transform: frame(at, t, down), offset: 0.35 },
+                { transform: frame(at, t, up), offset: 0.7 },
+                { transform: frame(at, t, up), offset: 1 },
+            ], { duration: COACH.run.loop, iterations: Infinity, easing: 'ease-in-out' });
+        }, () => {});
+    });
 }
 
 // The demo is over (its letter landed, the kid took over, the word or the
@@ -216,16 +316,19 @@ function demoOut() {
     if (opacity > 0 && !reducedMotion()) hand.animate([{ opacity }, { opacity: 0 }], { duration: COACH.demo.out });
 }
 
-// `onTap(bolt)`: the demo's tap of a bolt (main.js onDemoTap), BACKLOG
-// B-237.
+// `onTap(step)`: the demo's tap of its step (main.js onDemoTap; BACKLOG
+// B-237: the screw puzzle's bolt); the runner's mitten calls none
+// (B-241). The demo's step is the round's game's (demoCoach).
 export function renderCoach(state, onTap = () => {}) {
-    const demo = screwCoach(state);
+    const demo = demoCoach(state);
     if (demo || (shown && shown.startsWith('demo:'))) {
-        const key = demo ? `demo:${state.current.word}:${state.current.seed}:${demo.kind}:${demo.bolt}` : null;
+        const at = demo ? (demo.kind === 'tap' ? demo.lane : demo.bolt) : null;
+        const key = demo ? `demo:${state.current.word}:${state.current.seed}:${demo.kind}:${at}` : null;
         if (key === shown) return;
         shown = key;
-        if (demo) demoStep(demo, key, onTap);
-        else demoOut();
+        if (!demo) demoOut();
+        else if (demo.kind === 'tap') laneTap(demo, key);
+        else demoStep(demo, key, onTap);
         return;
     }
     const step = coachStep(state);

@@ -33,6 +33,10 @@ Tutorial (human, 2026-10-24): on a player's first word a ghost mitten shows what
 
 A new game's first round (BACKLOG B-237): on its first word the same ghost mitten plays the game once, with no words, then fades and lets the kid go on: on the screw puzzle it taps a plain bolt (it spins out to the cup), then the next letter's bolt (it flies to its slot); its taps are real taps. That word's first wrong tap costs no bulb. Once per player. Under reduced motion the mitten shows still at each bolt, then taps.
 
+On the runner (BACKLOG B-241) the demo word's first row slides in and waits at the track's right edge, and the mitten fades in with its fingertip on the right gate's sign and taps it on a loop, as it taps the dome, until the kid taps a lane; then the row runs. Its taps only show (they are no taps of the game): the kid's own tap moves the robot and starts the row. That word's first wrong pass costs no bulb. Once per player. Under reduced motion the mitten stays still on the sign, fading in and out.
+
+A demo's mitten taps for real only where its tap does not answer the word for the kid (the screw puzzle's plain bolt and one letter); where one tap would answer it (the runner's lane), its taps only show and the kid's own tap makes the move (B-241).
+
 Exception (the boss, BACKLOG B-232): the thief bot, the stolen part, the vent with its alarm lamp, the thief's lit track, the card table and its cards, the console's middle window and the zaps (the boss screen, below) are new scene objects drawn in code (CSS and inline SVG, thief.js, lit from the upper left, in the palette) until a clay version and a design pass replace them.
 
 Exception (theme keys, human 2026-10-24): the brass key and the padlock (the key holder on the theme screen, the key a round earned on the round end, the padlock over a locked theme's card) are new scene objects drawn in code (inline SVG, lit from the upper left like the gear counter's cog) until the Claude Design pass replaces them.
@@ -185,7 +189,7 @@ is an icon, a light, a sound, motion or the robot. No result-line text.
 
 ## Feedback (no words)
 - Wrong check: blocks in wrong slots wiggle ±6px (300ms); one of the round's bulbs
-  flickers three times and goes dark (`--bulb-off`; none on the tutorial word, B-231, nor on a new game's demo word's first wrong tap, B-237); the TV picture gets a
+  flickers three times and goes dark (`--bulb-off`; none on the tutorial word, B-231, nor on a new game's demo word's first wrong tap or pass, B-237, B-241); the TV picture gets a
   150ms static flicker; robot: Wrong check moment (CHARACTER.md).
 - Second miss (the word's own second wrong check, every stage; B-206, B-231): the wrong blocks wiggle as above; then the block in the first wrong slot hops back to its bench spot (the lever's hop), then that slot's right letter flies in from where it lay (the reveal's fly-in) and locks, clunking in as it lands (the locked look, "Controls and states"); robot `confused` peek, then `happy` with a 10px pop when the peek ends. No sound beyond the miss's error clip.
 - Third wrong (the word's own third, or the round's last bulb, after which the round ends; B-231): correct blocks fly into the slots in order (120ms stagger), from wherever they lie (another slot or, on a stage with extra letters, their bench spot, starting at the bench's size); an extra letter in a slot hops back to its bench spot (B-207);
@@ -286,7 +290,7 @@ The track fills the bench's box: three lanes of the bench's wood, darker, split 
 - **Start:** he rises from behind the console onto the track as the round starts (300 ms, ease-out), clipped at the track's edge so he never crosses the console.
 - **Lane change:** he slides (180 ms, ease-out) and leans 8° toward the lane and back, his eyes and head turning first.
 - **Right pass:** the sign turns teal and flips up (rotateX, 200 ms, 80 ms after he reaches it) with a teal flash and a ring of 8 cream and teal sparks; he zips through (12 px forward and back); the word's letters fly from the sign into the slots one after another (the reveal's fly-in, 300 ms each, 120 ms apart), each slot opening as its letter sets off; then the slots pulse.
-- **Wrong pass:** he bumps the sign and bounces back 14 px (180 ms); the sign shakes ±4 px, flashes `--error` red, then flips up and the row rolls on; a bulb goes off.
+- **Wrong pass:** he bumps the sign and bounces back 14 px (180 ms); the sign shakes ±4 px, flashes `--error` red, then flips up and the row rolls on; a bulb goes off (none on a new game's demo word's first wrong pass, B-241).
 - **Nobody steered:** a soft bump; the sign flips up, no red.
 - **Hint:** the right sign's amber glow pulses on the dome's 1.2 s.
 - **Reveal:** after the bump he slides himself into the right lane, waits 300 ms, then passes as on a right pass, in amber.

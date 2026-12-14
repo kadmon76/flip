@@ -21,12 +21,15 @@ export const state = {
     // main.js startRound for a player who has not seen it and has solved
     // no word, cleared with the next word.
     tutorial: false,
-    // The word showing is a new game's first-time demo (BACKLOG B-237):
-    // the first word of the player's first round of a game with a demo
-    // (newgame.js needsDemo; the screw puzzle's: coach.js screwCoach, the
-    // ghost mitten taps a plain bolt, then the next letter's bolt), its
-    // first wrong tap free (newgame.js freeMiss). Set by main.js
-    // startRound, cleared with the next word and when the round is left.
+    // The word showing is a new game's first-time demo (BACKLOG B-237,
+    // B-241): the first word of the player's first round of a game with a
+    // demo (newgame.js needsDemo; its step coach.js demoCoach: the screw
+    // puzzle's, screwCoach, the ghost mitten taps a plain bolt, then the
+    // next letter's bolt; the runner's, runnerCoach, the word's first row
+    // waits at the track's right edge while the mitten taps the right
+    // gate's lane, until the kid taps one), its first wrong tap or pass
+    // free (newgame.js freeMiss). Set by main.js startRound, cleared with
+    // the next word and when the round is left.
     demo: false,
     themes: [],                 // [{ name, dataUrl, image, words: [{ word, image }], stages }] from themes.json and the data files; image is the first word's; stages: stage.js stagesOf(data), the stages the data has words in (BACKLOG B-217)
     // The theme being played: set when its card is tapped (its stage
@@ -180,7 +183,7 @@ export const state = {
     // The round's bulbs still lit (BACKLOG B-231, bulbs.js): set to
     // round.bulbs when a round starts (3 and the player's spare bulbs), one
     // off per wrong check on any word (none on the tutorial word, nor on a
-    // new game's demo word's first wrong tap, BACKLOG B-237), never
+    // new game's demo word's first wrong tap or pass, BACKLOG B-237, B-241), never
     // refilled on a new word; the round ends after the word its last went
     // off on (revealed). The TV's bulbs are a render of it (card.js).
     lives: 3,
