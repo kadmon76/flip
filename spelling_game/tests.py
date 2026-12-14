@@ -1478,7 +1478,7 @@ class CharacterTests(TestCase):
             'tutorialWave', 'tutorialDrag', 'tutorialPress', 'tutorialDone', 'greet',
             'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'keyEarned', 'themeOpen', 'speakerLocked', 'hintGiven',
             'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
-            'boltPlaced', 'plateFell', 'gateHint', 'runnerBump', 'runnerLane'])
+            'boltPlaced', 'plateFell', 'gateHint', 'runnerBump', 'runnerLane', 'runnerDemo'])
         # the idle peek: up to his eyes, looks left, right and ahead, sinks again
         # (B-224: a whisper of pool `peek`, only while he is quiet)
         self.assertEqual(self.run_node("out(c.PEEK);"), {'wait': 1.6, 'every': 4.8, 'steps': [
@@ -1601,6 +1601,8 @@ class CharacterTests(TestCase):
             # its bump and its lane change (B-240): its sounds are made in
             # code by its motion (audio.js runnerSound)
             'gateHint': [], 'runnerBump': [], 'runnerLane': [],
+            # the runner demo's point at the right gate (B-241): no clip
+            'runnerDemo': [],
         })
         self.assertEqual(self.run_node("out([c.soundsFor(['roundStart', 'picture']), c.soundsFor([])]);"), [[], []])
         self.assertEqual(self.run_node(
@@ -1900,7 +1902,10 @@ class PuppetTests(TestCase):
             'gateHint': ['pointUp', 'pointUp', 'point'],
             # the runner's feel (B-240): his shock as a sign bumps him; on a
             # lane change only his eyes and head turn (his hands as they are)
-            'runnerBump': ['shock'], 'runnerLane': [None, None]})
+            'runnerBump': ['shock'], 'runnerLane': [None, None],
+            # the runner's demo (B-241): his tutorial point at the right
+            # gate, up, ahead (his pointing-up mitten) or down, as gateHint's
+            'runnerDemo': ['pointUp', 'pointUp', 'point']})
 
     def test_the_hands_hide_before_they_sink_and_show_after_they_rise(self):
         # BACKLOG B-210 review: going below hideHands (40) the hands vanish
@@ -6584,8 +6589,8 @@ class TvTuneTests(TestCase):
         tuned = self.function('onTuned', 'main.js')
         self.assertIn("if (state.screen !== 'play' || state.tuned) return;", tuned)
         # a runner word's first row starts as its picture locks (B-239), in
-        # the same setState
-        self.assertIn('const started = current.row ? startRow(current, performance.now() + RUN.leadMs) : current;', tuned)
+        # the same setState; on a new game's demo word it waits for a tap (B-241)
+        self.assertIn('const started = current.row ? startRow(current, performance.now() + RUN.leadMs, { wait: !!state.demo }) : current;', tuned)
         self.assertIn('setState(started === current ? { tuned: true } : { tuned: true, current: started });', tuned)
         # false on every new word and on leaving the round (leaveRound:
         # the theme screen, or the stage screen, B-217)
@@ -10206,7 +10211,9 @@ class MomentLinesTests(TestCase):
             # the runner's point at the glowing gate (B-239): no clip, no line;
             # nor its bump and lane change (B-240: its sounds are made in
             # code, audio.js runnerSound)
-            'gateHint': None, 'runnerBump': None, 'runnerLane': None})
+            'gateHint': None, 'runnerBump': None, 'runnerLane': None,
+            # the runner demo's point (B-241): no clip, no line
+            'runnerDemo': None})
 
     def test_the_pools_are_the_contents_and_the_unwired_ones_are_listed_later(self):
         # every pool the table names is one of content/voice/robot-lines.json's;
@@ -10721,7 +10728,7 @@ class QuietRobotTests(TestCase):
         # its lane change (B-240: poses only)
         self.assertEqual(sorted(set(moments) - set(rows)), ['blockPlaced', 'blockReturned', 'boltPlaced', 'bossFix', 'bossIn', 'bossLost',
                                                             'bossOops', 'bossPair', 'bossReady', 'bossWon', 'filled', 'filledEarly',
-                                                            'gateHint', 'plateFell', 'runnerBump', 'runnerLane'])
+                                                            'gateHint', 'plateFell', 'runnerBump', 'runnerDemo', 'runnerLane'])
 
     def test_says_line_at_fixed_draws(self):
         res = self.run_character(
@@ -16800,12 +16807,14 @@ class NewGameTests(TestCase):
             # through bulbs.js afterCheck, as the tutorial word's
             " [B.afterCheck(3, false, N.freeMiss(true, 0)), B.afterCheck(3, false, N.freeMiss(true, 1)), B.afterCheck(3, false, N.freeMiss(false, 0))]]);")
         key, demos, shelf_none, arriving, landed, no_record, needs, free, bulbs = res
-        self.assertEqual([key, demos], ['flip.newgame.v1', ['screw']])
+        # the runner's demo (B-241) and the screw puzzle's (B-237)
+        self.assertEqual([key, demos], ['flip.newgame.v1', ['runner', 'screw']])
         self.assertEqual(shelf_none, [{'id': 'classic', 'arriving': False}])
         self.assertEqual(arriving, [{'id': 'classic', 'arriving': False}, {'id': 'screw', 'arriving': True}])
         self.assertEqual(landed, [{'id': 'classic', 'arriving': False}, {'id': 'screw', 'arriving': False}])
         self.assertEqual(no_record, [{'id': 'classic', 'arriving': False}])
-        self.assertEqual(needs, [True, False, False, False, False])
+        # the runner has a demo too since B-241
+        self.assertEqual(needs, [True, False, False, True, False])
         self.assertEqual(free, [True, True, False, False])
         self.assertEqual(bulbs, [3, 2, 2])
 
@@ -17065,9 +17074,13 @@ class NewGameTests(TestCase):
         # the demo's mitten taps through the round's game
         self.assertIn('subscribe((s) => renderCoach(s, onDemoTap));', main)
         self.assertIn('renderCoach(state, onDemoTap);', main[main.index("window.addEventListener('resize'"):])
+        # by the round's game (B-241): the screw puzzle's taps its bolt; the
+        # runner's mitten only shows (no tap of its own)
         tap = self.function('onDemoTap')
-        self.assertIn('const step = screwCoach(state);', tap)
-        self.assertIn("if (step && step.bolt === bolt) tap('bolt', bolt);", tap)
+        self.assertIn('const now = demoCoach(state);', tap)
+        self.assertIn('const play = DEMO_TAPS[state.round.game];', tap)
+        self.assertIn('if (play && now && step && now.kind === step.kind && now.bolt === step.bolt) play(now);', tap)
+        self.assertIn("const DEMO_TAPS = { screw: (step) => tap('bolt', step.bolt) };", main)
         # the record read at start-up and when a player starts
         self.assertIn('setState({ newgame: loadNewgame() });', main)
         self.assertIn('newgame: loadNewgame(),', self.function('startAs'))
@@ -18611,3 +18624,503 @@ class RunnerFeelTests(TestCase):
         self.assertIn('.runner-gate.is-hint::after {\n        animation: none;\n        opacity: 1;', reduced)
         html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
         self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", html).group(1)), 47)
+
+
+class RunnerDemoTests(TestCase):
+    """The runner's first time (BACKLOG B-241, M8b; PROGRESSION.md "Games"):
+    its first-time demo, through node: coach.js's step (runnerCoach) and the
+    pick of the demo by the round's game (demoCoach, renderCoach with a
+    stand-in DOM, main.js onDemoTap); main.js's demo word on a fake clock
+    (its first row waits at the right edge until the kid taps a lane; the
+    mitten's taps do nothing to the game; its first wrong pass costs no
+    bulb; its answer ends the demo); once per player (newgame.js, main.js
+    startRound); the robot's point at the right gate (character.js
+    runnerDemo); and its new-game moment: the runner's crate plays once,
+    after a boss's part."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def function(self, name, file='main.js'):
+        js = self.code(file)
+        start = re.search(rf'\n(export )?(async )?function {name}\(', js).start()
+        return js[start:js.index('\n}\n', start) + 2]
+
+    def run_node(self, body):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            "const store = new Map(); globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null),"
+            " setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };"
+            + body
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    # --- coach.js: the demo's step ---
+
+    def test_the_demo_step_taps_the_right_lane_while_the_first_row_waits(self):
+        res = self.run_node(
+            f"const R = await import('{(self.JS / 'runner.js').as_uri()}');"
+            f"const S = await import('{(self.JS / 'screw.js').as_uri()}');"
+            f"const K = await import('{(self.JS / 'coach.js').as_uri()}');"
+            "const fs = await import('node:fs');"
+            f"const dir = '{(self.ROOT / 'static' / 'data').as_posix()}';"
+            "let seq = 0; const newId = () => `t${++seq}`;"
+            "const st = (current, o = {}) => ({ screen: 'play', demo: true, tuned: true, pressed: null, round: { game: 'runner' }, current, ...o });"
+            # every word of the data, on every stage, over 6 seeds: the
+            # demo word's first row, set waiting at the lock
+            "const runs = []; for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.json'))) {"
+            " const data = JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'));"
+            " for (const word of Object.keys(data)) for (const stage of [1, 2, 3, 4, 5, 'long']) for (let seed = 1; seed <= 6; seed++) {"
+            "  const w = R.startRow(R.runnerWord({ word, ...data[word] }, data, stage, newId, S.seeded(seed), seed % 3), null, { wait: true });"
+            "  const step = K.runnerCoach(st(w)); runs.push([step && step.kind, step && step.lane === w.row.right, K.demoCoach(st(w)) === null ? null : K.demoCoach(st(w)).lane === step.lane]); } }"
+            "const data = JSON.parse(fs.readFileSync(dir + '/animals.json', 'utf8'));"
+            "const w = R.startRow(R.runnerWord({ word: 'cat', ...data.cat }, data, 1, newId, S.seeded(4)), null, { wait: true });"
+            "const rolling = R.steer(w, 0, 500);"
+            "const passed = R.pass({ ...rolling, row: { ...rolling.row, startAt: 0 } }).current;"
+            "const later = R.nextRow({ ...w, status: 'wrong' }, 900, S.seeded(2), { wait: true });"
+            "const unstarted = R.runnerWord({ word: 'cat', ...data.cat }, data, 1, newId, S.seeded(4));"
+            "const screwW = S.screwWord({ word: 'frog' }, 2, newId, S.seeded(3));"
+            "out([runs.length, runs.filter((r) => r[0] !== 'tap' || !r[1] || !r[2]).length, K.runnerCoach(st(w)),"
+            # null: no demo, not tuned, another screen, the row rolling (the
+            # kid tapped), passed, a later row waiting (after a pass nobody
+            # steered), the row not started yet, the word answered, not a
+            # runner word, no state
+            " [K.runnerCoach(st(w, { demo: false })), K.runnerCoach(st(w, { tuned: false })), K.runnerCoach(st(w, { screen: 'stages' })),"
+            "  K.runnerCoach(st(rolling)), K.runnerCoach(st(passed)), K.runnerCoach(st(later)), K.runnerCoach(st(unstarted)),"
+            "  K.runnerCoach(st({ ...w, status: 'correct' })), K.runnerCoach(st({ ...w, status: 'revealed' })), K.runnerCoach(st(screwW)), K.runnerCoach(null)],"
+            # the step by the round's game: the runner's, the screw
+            # puzzle's, none for classic, an unknown game or no round
+            " [K.demoCoach(st(w)), K.demoCoach(st(screwW, { round: { game: 'screw' } })) !== null, K.demoCoach(st(w, { round: { game: 'screw' } })),"
+            "  K.demoCoach(st(screwW)), K.demoCoach(st(w, { round: { game: 'classic' } })), K.demoCoach(st(w, { round: { game: 'toString' } })),"
+            "  K.demoCoach(st(w, { round: null })), K.demoCoach(null)],"
+            " Object.keys(K.DEMO_STEPS), K.DEMO_STEPS.runner === K.runnerCoach, K.DEMO_STEPS.screw === K.screwCoach, K.COACH.run,"
+            # the tutorial's step is not the demo's
+            " K.coachStep(st(w))]);")
+        n, bad, step, nulls, by_game, games, runner_fn, screw_fn, numbers, tutor = res
+        self.assertGreater(n, 1000)
+        self.assertEqual(bad, 0)                                  # always 'tap', on the right gate's lane
+        self.assertEqual(step['kind'], 'tap')
+        self.assertIn(step['lane'], [0, 1, 2])
+        self.assertEqual(nulls, [None] * 11)
+        self.assertEqual(by_game, [step, True, None, None, None, None, None, None])
+        self.assertEqual(games, ['runner', 'screw'])
+        self.assertEqual([runner_fn, screw_fn], [True, True])
+        self.assertEqual(numbers, {'inset': 6, 'turn': 12, 'loop': 1400})
+        self.assertIsNone(tutor)
+
+    # --- coach.js: the mitten, with a stand-in DOM ---
+
+    DOM = """
+        const made = [];
+        const match1 = (el, part) => {
+            const id = /#([\\w-]+)/.exec(part); if (id && el.id !== id[1]) return false;
+            for (const c of part.match(/\\.[\\w-]+/g) || []) if (!el.className.split(' ').includes(c.slice(1))) return false;
+            for (const [, k, v] of part.matchAll(/\\[([\\w-]+)="([^"]*)"\\]/g)) if (el.attrs[k] !== v) return false;
+            return true;
+        };
+        const match = (el, sel) => {
+            const parts = sel.trim().split(/\\s+/);
+            if (!match1(el, parts.pop())) return false;
+            let p = el.parentElement;
+            while (parts.length && p) { if (match1(p, parts[parts.length - 1])) parts.pop(); p = p.parentElement; }
+            return !parts.length;
+        };
+        class El {
+            constructor(name, cls = '', attrs = {}) {
+                this.name = name; this.className = cls; this.attrs = { ...attrs }; this.children = []; this.parentElement = null; this.anims = [];
+                this.id = ''; this.rect = { left: 0, top: 0, width: 10, height: 10 }; this.style = {};
+            }
+            appendChild(c) { c.parentElement = this; this.children.push(c); return c; }
+            setAttribute(k, v) { this.attrs[k] = String(v); }
+            getBoundingClientRect() { const r = this.rect; return { ...r, right: r.left + r.width, bottom: r.top + r.height }; }
+            animate(frames, opts = {}) {
+                const a = { el: this, frames, opts, cancelled: false };
+                a.finished = new Promise((res) => { a.done = () => { a.over = true; res(); }; });
+                a.cancel = () => { a.cancelled = true; };
+                this.anims.push(a); made.push(a); return a;
+            }
+            getAnimations() { return this.anims.filter((a) => !a.cancelled && !a.over); }
+            closest(sel) { let e = this; while (e) { if (match1(e, sel)) return e; e = e.parentElement; } return null; }
+            all() { return [this, ...this.children.flatMap((c) => c.all())]; }
+            querySelectorAll(sel) { return this.all().slice(1).filter((el) => match(el, sel)); }
+            querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+        }
+        const make = (name, cls, parent, o = {}) => { const el = new El(name, cls, o.attrs); if (o.id) el.id = o.id; if (o.rect) el.rect = o.rect; if (parent) parent.appendChild(el); return el; };
+        const root = make('root', '');
+        const body = make('body', '', root);
+        const track = make('track', 'runner-track', body, { id: 'runner-track' });
+        const gatesEl = make('gates', 'runner-gates', track, { id: 'runner-gates' });
+        const rowEl = make('row', 'runner-row', gatesEl);
+        const inner = make('inner', 'runner-row-in', rowEl);
+        const gates = [0, 1, 2].map((i) => make('gate' + i, 'runner-gate', inner, { attrs: { 'data-lane': String(i) }, rect: { left: 212, top: 420 + 82 * i, width: 140, height: 78 } }));
+        const signs = gates.map((g, i) => make('sign' + i, 'runner-sign', g, { rect: { left: 221, top: 429 + 82 * i, width: 122, height: 60 } }));
+        const panel = make('panel', 'screw-panel', body, { id: 'screw-panel' });
+        globalThis.document = {
+            body,
+            querySelector: (sel) => root.querySelector(sel),
+            querySelectorAll: (sel) => root.querySelectorAll(sel),
+            getElementById: (id) => root.all().find((el) => el.id === id) || null,
+            createElement: (tag) => new El(tag),
+        };
+        globalThis.getComputedStyle = (el) => ({ transform: el.style.transform || 'none', opacity: el.style.opacity || '0' });
+        let reduced = false;
+        globalThis.matchMedia = () => ({ matches: reduced });
+        const K = await import('COACH');
+        const hand = () => root.querySelector('.coach-hand');
+        const live = () => (hand() ? hand().getAnimations() : []);
+        const flush = async () => { for (let i = 0; i < 6; i++) await null; };
+        const taps = []; const onTap = (step) => taps.push(step);
+        const row = (o = {}) => ({ words: ['bat', 'cat', 'bug'], right: 2, seq: 1, startAt: null, heldMs: 0, heldAt: null, waiting: true, passed: false, ...o });
+        const cur = (o = {}) => ({ word: 'bug', seed: 7, status: 'playing', placed: [null, null, null], tray: [], lane: 1, row: row(), ...o });
+        const st = (o = {}) => ({ screen: 'play', demo: true, tuned: true, pressed: null, round: { game: 'runner' }, current: cur(), ...o });
+        const W = 72, H = 72 * 118 / 203;
+        const frame = (x, y, turn, extra = '') => `translate(${x - W * 0.95}px, ${y - H * 0.42}px) rotate(${turn}deg) ${extra}`;
+    """
+
+    def dom(self, body):
+        return self.run_node(self.DOM.replace('COACH', (self.JS / 'coach.js').as_uri()) + body)
+
+    def test_the_mitten_taps_the_right_gates_sign_on_a_loop_and_calls_nothing(self):
+        res = self.dom(
+            # the row slides in (runnerview.js's entry on .runner-row-in)
+            "const slide = inner.animate([{ transform: 'translateX(152px)' }, { transform: 'none' }], { duration: 320 }); made.length = 0;"
+            "K.renderCoach(st(), onTap); await flush(); const before = [made.length, hand() && hand().style.opacity];"
+            # it has slid in: the mitten comes to the bug sign (lane 2)
+            "slide.done(); await flush(); const come = made.splice(0).map((a) => [a.el.className, a.opts.duration, a.opts.iterations || 1, a.frames.map((f) => f.opacity === undefined ? null : f.opacity), a.frames[a.frames.length - 1].transform]);"
+            "hand().anims[0].done(); await flush(); const loop = made.splice(0).map((a) => [a.opts.duration, String(a.opts.iterations), a.frames.map((f) => f.transform)]);"
+            "const styleAfter = [hand().style.opacity, hand().style.transform];"
+            # a re-render in the same step: nothing new
+            "K.renderCoach(st(), onTap); K.renderCoach(st({ speaking: true }), onTap); await flush(); const again = made.length;"
+            # the kid taps a lane: the row rolls, the mitten fades from where it is
+            "K.renderCoach(st({ current: cur({ lane: 0, steered: true, row: row({ waiting: false, startAt: 5 }) }) }), onTap); await flush();"
+            "const out1 = [live().length, made.splice(0).map((a) => [a.opts.duration, a.frames.map((f) => f.opacity)]), hand().style.opacity];"
+            "out([before, come, loop, styleAfter, again, out1, taps, frame(221 + 6, 429 + 82 * 2 + 30, 12, 'translate(-10px, -10px)'),"
+            " frame(221 + 6, 429 + 164 + 30, 12, 'scale(0.88)')]);")
+        before, come, loop, style_after, again, out1, taps, up, down = res
+        # nothing shows until the row has slid in to the right edge
+        self.assertEqual(before, [0, '0'])
+        # it fades in near the sign and moves onto it (the screw demo's lead
+        # and move, 450 + 520 ms), its fingertip 6 px inside the sign's left
+        # edge at its middle, turned 12 degrees, lifted
+        self.assertEqual(come, [['coach-hand', 970, 1, [0, 0.95, 0.95], up]])
+        # then it taps there, over and over (the tutorial's dome loop, 1400 ms)
+        self.assertEqual(loop, [[1400, 'Infinity', [up, down, up, up]]])
+        self.assertEqual(style_after, ['0.95', up])
+        self.assertEqual(again, 0)
+        # the kid's tap: its loop stops and it fades from where it was
+        self.assertEqual(out1, [1, [[260, [0.95, 0]]], '0'])
+        # its taps are only shown: nothing is tapped for the kid
+        self.assertEqual(taps, [])
+
+    def test_reduced_motion_still_on_the_sign_fading_in_and_out(self):
+        res = self.dom(
+            "reduced = true; K.renderCoach(st({ current: cur({ row: row({ right: 0 }) }) }), onTap); await flush();"
+            "out([made.map((a) => [a.opts.duration, String(a.opts.iterations), a.frames.map((f) => f.opacity), a.frames.some((f) => 'transform' in f)]),"
+            " hand().style.transform, frame(221 + 6, 429 + 30, 12), taps]);")
+        anims, transform, still, taps = res
+        self.assertEqual(anims, [[2200, 'Infinity', [0.4, 1, 0.4], False]])
+        self.assertEqual(transform.strip(), still.strip())
+        self.assertEqual(taps, [])
+
+    def test_render_coach_picks_the_demo_by_the_rounds_game(self):
+        res = self.dom(
+            f"const S = await import('{(self.JS / 'screw.js').as_uri()}');"
+            "let seq = 0; const newId = () => `t${++seq}`;"
+            "const sw = { ...S.screwWord({ word: 'frog' }, 2, newId, S.seeded(3)), seed: 3 };"
+            "const sst = st({ round: { game: 'screw' }, current: sw }); const step = K.screwCoach(sst);"
+            "const bolt = make('bolt', 'screw-bolt', panel, { attrs: { 'data-bolt': String(step.bolt) } }); make('head', 'bolt-head', bolt, { rect: { left: 100, top: 500, width: 40, height: 40 } });"
+            # the screw puzzle's: the mitten presses its bolt, then taps it (onTap with the step)
+            "K.renderCoach(sst, onTap); await flush(); const pressed = made.length; made[made.length - 1].done(); await flush();"
+            "const screwTaps = taps.splice(0);"
+            "K.resetCoach();"
+            # a runner word in a round whose game is not the runner's: no demo
+            "made.length = 0; K.renderCoach(st({ round: { game: 'classic' } }), onTap); await flush(); const classic = made.length;"
+            "K.renderCoach(st({ round: { game: 'screw' } }), onTap); await flush(); const mixed = made.length;"
+            "out([pressed, screwTaps, step, classic, mixed]);")
+        pressed, screw_taps, step, classic, mixed = res
+        self.assertEqual(pressed, 1)
+        self.assertEqual(screw_taps, [step])
+        self.assertEqual([classic, mixed], [0, 0])
+
+    # --- main.js: the demo word ---
+
+    def slot(self, body):
+        """main.js's runner functions on a fake clock, as RunnerPlayTests'
+        slot, with newgame.js freeMiss, coach.js demoCoach and onDemoTap
+        real; `demoed` counts demoSeen on a demo word; `tapped` the taps
+        handed to the round's game."""
+        fns = ''.join(self.function(n) for n in ('settle', 'runnerPlayWord', 'onRunnerDome', 'onLane', 'onSwipe', 'armRun', 'runPass',
+                                                 'runNext', 'onRunAway', 'onTuned', 'onDemoTap'))
+        demo_taps = re.search(r'\nconst DEMO_TAPS = .*?;\n', self.code('main.js')).group(0)
+        return self.run_node(
+            f"const R = await import('{(self.JS / 'runner.js').as_uri()}');"
+            f"const B = await import('{(self.JS / 'bulbs.js').as_uri()}');"
+            f"const G = await import('{(self.JS / 'games.js').as_uri()}');"
+            f"const W = await import('{(self.JS / 'gears.js').as_uri()}');"
+            f"const S = await import('{(self.JS / 'screw.js').as_uri()}');"
+            f"const N = await import('{(self.JS / 'newgame.js').as_uri()}');"
+            f"const K = await import('{(self.JS / 'coach.js').as_uri()}');"
+            "const { runnerWord, startRow, steer, pass, nextRow, hintGate, revealRun, passAt, holdRow, resumeRow, RUN } = R;"
+            "const { afterCheck, missKind } = B; const { resultOf } = G; const { isClean, wordGears } = W; const { seeded } = S;"
+            "const { freeMiss } = N; const { demoCoach } = K;"
+            "let clock = 1000; const performance = { now: () => clock };"
+            "const timers = []; const setTimeout = (fn, ms) => { timers.push({ at: clock + Math.max(0, ms), fn }); };"
+            "const tick = (ms) => { const end = clock + ms; for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0];"
+            " if (!t || t.at > end) break; timers.shift(); clock = Math.max(clock, t.at); t.fn(); } clock = end; };"
+            "const subs = []; const state = { screen: 'play', theme: 'animals', data: null, tutorial: false, demo: false, tuned: false, lives: 3,"
+            " round: { index: 0, size: 5, stage: 1, results: [], game: 'runner' }, current: { word: null, placed: [] } };"
+            "const setState = (p) => { Object.assign(state, p); subs.forEach((f) => f(state)); };"
+            "let tileSeq = 0; const newTileId = () => `t${++tileSeq}`;"
+            "const stickers = []; const addSticker = (theme, w) => { stickers.push(w); return true; };"
+            "let gearCount = 0; const addGears = (n) => (gearCount += n);"
+            "let demoed = 0; const tutorialSeen = () => {}; const demoSeen = () => { if (state.demo) demoed++; };"
+            "let nudged = 0; const armNudge = () => { nudged++; };"
+            "const tapped = []; const tap = (name, ...args) => tapped.push([name, ...args]);"
+            "const domeAction = (c) => (c.status === 'correct' || c.status === 'revealed' ? 'next' : null); let domed = 0; const onDome = () => { domed++; };"
+            "let rowHeard = null;"
+            + demo_taps + fns +
+            "subs.push(armRun);"
+            "const DATA = { cat: { stage: 1, image: 'c.png', audio: 'c.mp3' }, cow: { stage: 1 }, dog: { stage: 1 }, pig: { stage: 1 }, hen: { stage: 1 } };"
+            "state.data = DATA;"
+            "const go = (demo, lane = 1, lives = 3) => { timers.length = 0; setState({ demo, lives, tuned: false, round: { ...state.round, results: [] },"
+            " current: runnerPlayWord({ word: 'cat', image: 'c.png', audio: 'c.mp3' }, 1, { data: DATA, lane }) }); onTuned(); };"
+            "const lanes = () => { const r = state.current.row; return { right: r.right, wrong: [0, 1, 2].filter((i) => i !== r.right) }; };"
+            "const row = () => state.current.row;"
+            "const pick = (c) => ({ status: c.status, lane: c.lane, misses: c.misses, hint: c.hint, steered: c.steered,"
+            " placed: c.placed.map((p) => (p ? p.letter + (p.locked ? '!' : '') : '-')).join(''), seq: c.row.seq, passed: c.row.passed,"
+            " waiting: c.row.waiting, startAt: c.row.startAt });"
+            + body)
+
+    def test_the_demo_words_first_row_waits_for_the_kids_first_tap(self):
+        res = self.slot(
+            "go(true); const lock = clock; const atLock = [pick(state.current), timers.length, demoCoach(state)];"
+            # it waits, however long; the mitten's taps (onDemoTap) and a
+            # hidden page change nothing
+            "const was = state.current; tick(30000); const step = demoCoach(state); onDemoTap(step); onRunAway(true); onRunAway(false);"
+            "const waited = [pick(state.current), state.current === was, timers.length, state.lives, tapped.length];"
+            # the kid taps a lane: he goes there and the row rolls now
+            "const tapAt = clock; onLane(lanes().wrong[0]); const rolled = [pick(state.current), timers.map((t) => t.at - tapAt), demoCoach(state), R.rowMs(row())];"
+            "out([atLock, waited, rolled, tapAt]);")
+        at_lock, waited, rolled, tap_at = res
+        cur, armed, step = at_lock
+        # at the picture's lock the first row shows at the right edge and
+        # waits there (no start, no pass armed); the mitten's step is the
+        # right gate's lane
+        self.assertEqual([cur['waiting'], cur['startAt'], cur['steered'], cur['passed']], [True, None, False, False])
+        self.assertEqual(armed, 0)
+        self.assertEqual(step['kind'], 'tap')
+        cur, same, timers, lives, tapped = waited
+        self.assertEqual([cur['waiting'], cur['startAt'], same, timers, lives, tapped], [True, None, True, 0, 3, 0])
+        # the kid's tap starts it: it rolls from the tap, its pass armed
+        cur, armed, step, ms = rolled
+        self.assertEqual([cur['waiting'], cur['startAt'], cur['steered']], [False, tap_at, True])
+        self.assertEqual(armed, [ms])
+        self.assertIsNone(step)
+
+    def test_a_swipe_or_a_tap_on_his_own_lane_starts_it_too_and_not_the_demo_rolls_at_once(self):
+        res = self.slot(
+            "go(true); onSwipe(-1); const swiped = pick(state.current);"
+            "go(true); onLane(state.current.lane); const own = pick(state.current);"
+            "go(false); const plain = [pick(state.current), timers.length, demoCoach(state)];"
+            "out([swiped, own, plain, clock]);")
+        swiped, own, plain, clock = res
+        self.assertEqual([swiped['waiting'], swiped['lane'], swiped['steered']], [False, 0, True])
+        self.assertEqual([own['waiting'], own['lane'], own['steered']], [False, 1, True])
+        # not a demo word: the first row rolls RUN.leadMs after the lock (B-239)
+        cur, armed, step = plain
+        self.assertEqual([cur['waiting'], cur['startAt'], armed, step], [False, clock + 600, 1, None])
+
+    def test_the_demo_words_first_wrong_pass_costs_no_bulb_and_its_answer_ends_the_demo(self):
+        res = self.slot(
+            "const log = [];"
+            "go(true); for (let k = 0; k < 3; k++) { if (k) tick(RUN.gapMs); onLane(lanes().wrong[0]); tick(passAt(row()) - clock);"
+            " log.push([state.lives, state.current.misses, state.current.status, state.current.hint, demoed]); }"
+            "const revealed = demoed;"
+            # the right gate on the demo word: correct, clean, the demo over
+            "demoed = 0; go(true); onLane(lanes().right); tick(passAt(row()) - clock);"
+            "const right = [state.current.status, state.lives, state.round.results[0], demoed];"
+            # not the demo word: its first wrong pass costs a bulb, as ever
+            "demoed = 0; go(false); tick(100); onLane(lanes().wrong[0]); tick(passAt(row()) - clock); const plain = [state.lives, state.current.misses, demoed];"
+            "out([log, revealed, right, plain]);")
+        log, revealed, right, plain = res
+        # free, then a bulb each; his hint on the second, the reveal on the third
+        # (bulbs, misses, status, hint, demos ended)
+        self.assertEqual(log, [[3, 1, 'wrong', False, 0], [2, 2, 'wrong', True, 0], [1, 3, 'revealed', True, 1]])
+        self.assertEqual(revealed, 1)
+        status, lives, result, demoed = right
+        self.assertEqual([status, lives, demoed], ['correct', 3, 1])
+        self.assertEqual([result['correct'], result['clean'], result['counts']], [True, True, False])
+        self.assertEqual(plain, [2, 1, 0])
+
+    # --- once per player ---
+
+    def test_once_per_player(self):
+        start = self.function('startRound')
+        res = self.run_node(
+            f"const N = await import('{(self.JS / 'newgame.js').as_uri()}');"
+            f"const G = await import('{(self.JS / 'games.js').as_uri()}');"
+            f"const P = await import('{(self.JS / 'players.js').as_uri()}');"
+            "const THEMES = [{ name: 'animals', stages: [1, 2, 3, 4, 5, 'long'] }];"
+            "P.add('fox');"
+            "const state = { screen: 'stages', theme: 'animals', startingRound: false, roundsStarted: 0, round: null,"
+            " progress: { animals: { solved: ['cat'], cleared: [1], bosses: [1] } }, themes: THEMES, newgame: N.load() };"
+            "const setState = (p) => Object.assign(state, p);"
+            "globalThis.fetch = () => Promise.resolve({ json: () => ({ cat: { stage: 2 } }) });"
+            "const progressFor = () => ({ solved: [], cleared: [] }); const currentStage = () => 2; const missedWords = () => [];"
+            "const pickRound = () => ['cat']; const newTileId = () => 't1';"
+            "const stopWord = () => {}; const armIdle = () => {}; const ROUND_SIZE = 5; let tutor = false; const needsTutorial = () => tutor;"
+            "const loadSpares = () => 0; const startBulbs = (n) => 3 + n; const loadWins = () => Promise.resolve(null);"
+            "let game = 'runner'; const unlockedGames = G.unlocked; const GAMES = G.GAMES; const playable = G.playable; const pickGame = () => game;"
+            "const loadLastGame = () => null; const recordGame = () => {}; const CLASSIC = 'classic'; const { needsDemo } = N;"
+            "const playOf = (g) => ({ word: (e, stage) => ({ word: e.word, stage, game: g }) });"
+            + start +
+            "const go = async () => { Object.assign(state, { screen: 'stages', startingRound: false, demo: null });"
+            " await startRound({ name: 'animals', dataUrl: '/a.json' }, 2); return [state.round.game, state.demo]; };"
+            "const first = await go(); const again = await go();"
+            # its word answered: the demo is had (main.js demoSeen -> newgame.js markDemo)
+            "state.newgame = N.markDemo('runner'); const after = await go(); const stored = N.load();"
+            # the screw puzzle's demo is its own; another player has had none
+            "game = 'screw'; const screw = await go();"
+            "const p2 = P.add('cat'); state.newgame = N.load(); game = 'runner'; const other = await go();"
+            "tutor = true; const tutorial = await go();"
+            "out([first, again, after, stored, screw, other, tutorial, p2.current]);")
+        first, again, after, stored, screw, other, tutorial, second = res
+        self.assertEqual(second, 'p2')
+        self.assertEqual(first, ['runner', True])
+        self.assertEqual(again, ['runner', True])                 # not had until its word is answered
+        self.assertEqual(after, ['runner', False])
+        self.assertEqual(stored, {'moments': [], 'demos': ['runner']})
+        self.assertEqual(screw, ['screw', True])
+        self.assertEqual(other, ['runner', True])
+        self.assertEqual(tutorial, ['classic', False])            # the tutorial's round is classic, no demo
+
+    # --- character.js: his point at the right gate ---
+
+    def test_the_robot_points_at_the_right_gate_meanwhile(self):
+        res = self.run_node(
+            f"const c = await import('{(self.JS / 'character.js').as_uri()}');"
+            "const row = (o = {}) => ({ words: ['cat', 'cow', 'dog'], right: 0, seq: 1, startAt: null, heldMs: 0, heldAt: null, waiting: true, passed: false, ...o });"
+            "const cur = (o = {}) => ({ word: 'cat', status: 'playing', placed: [null, null, null], misses: 0, lane: 1, row: row(), hint: false, steered: false, ...o });"
+            "const st = (o = {}) => ({ screen: 'play', roundsStarted: 3, idleBeat: null, lastInput: 0, lives: 3, tuned: true, nudges: 0, demo: true,"
+            " round: { index: 0, size: 5, results: [], game: 'runner' }, current: cur(), ...o });"
+            "const tuning = st({ tuned: false, current: cur({ row: row({ waiting: false }) }) });"
+            "const m = (a, b) => c.momentsFor(c.snapshot(a), c.snapshot(b));"
+            # the lock: the picture's look, then his point at the right gate
+            "const lock = m(tuning, st()); const picks = c.picksFor(lock, c.snapshot(st()));"
+            # the same waiting row again: nothing; the kid taps a lane: his glance
+            "const same = m(st(), st({ speaking: true }));"
+            "const tapUp = m(st(), st({ current: cur({ lane: 0, steered: true, row: row({ waiting: false, startAt: 5 }) }) }));"
+            "const tapOwn = m(st(), st({ current: cur({ steered: true, row: row({ waiting: false, startAt: 5 }) }) }));"
+            # not a demo word: the picture's look alone
+            "const plain = m({ ...tuning, demo: false }, st({ demo: false, current: cur({ row: row({ waiting: false, startAt: 1600 }) }) }));"
+            "const dirs = [0, 1, 2].map((r) => c.picksFor(['runnerDemo'], c.snapshot(st({ current: cur({ row: row({ right: r }) }) }))));"
+            "const steps = Object.fromEntries(c.variantsOf('runnerDemo').map((v) => [v.name, v.steps]));"
+            "const script = c.scriptFor(lock, picks);"
+            "out([lock, picks.runnerDemo, same, tapUp, tapOwn, plain, dirs, steps, c.linesOf('runnerDemo'), c.MOMENTS.runnerDemo.sound,"
+            " [c.snapshot(st()).demoTap, c.snapshot(st({ demo: false })).demoTap, c.snapshot(tuning).demoTap, c.NONE.demoTap],"
+            " script.filter((s) => s.hands).map((s) => [s.hands, s.at >= 0]), c.MOMENTS.tutorialDrag.steps, c.startsOf(lock, picks)]);")
+        (lock, pick, same, tap_up, tap_own, plain, dirs, steps, lines, sound, demo_tap, script, tutorial, starts) = res
+        self.assertEqual(lock, ['picture', 'runnerDemo'])
+        self.assertEqual(pick, 'up')                              # the right gate (lane 0) is up from his lane (1)
+        self.assertEqual(same, [])
+        self.assertEqual(tap_up, ['runnerLane'])
+        self.assertEqual(tap_own, [])
+        self.assertEqual(plain, ['picture'])
+        self.assertEqual(dirs, [{'runnerDemo': 'up'}, {'runnerDemo': 'ahead'}, {'runnerDemo': 'down'}])
+        # his tutorial point (tutorialDrag's: happy, eyebrows up, a pop, rest
+        # at 2.4 s), aimed as gateHint's, his finger wagging
+        drag = tutorial[0]
+        for name, hand in (('up', 'pointUp'), ('ahead', 'pointUp'), ('down', 'point')):
+            first, wag, rest = steps[name]
+            self.assertEqual([first['eyes'], first['brows'], first['hands'], first['pop']], [drag['eyes'], drag['brows'], hand, drag['pop']])
+            self.assertEqual(wag, {'at': 0.3, 'fx': 'wag'})
+            self.assertEqual([rest['at'], rest['hands']], [tutorial[1]['at'], 'rest'])
+        self.assertEqual([lines, sound], [[], None])
+        self.assertEqual(demo_tap, [0, None, None, None])
+        # after the picture's look
+        self.assertGreater(starts[1], 0)
+        self.assertEqual([h for h, _ in script][-2:], ['pointUp', 'rest'])
+
+    # --- the new-game moment: the runner's crate, after a boss's part ---
+
+    def test_the_runners_crate_plays_once_after_the_bosss_part(self):
+        fns = ''.join(self.function(n) for n in ('armCrate', 'startCrate', 'onCrateSkip', 'leaveBoss'))
+        res = self.run_node(
+            f"const N = await import('{(self.JS / 'newgame.js').as_uri()}');"
+            f"const P = await import('{(self.JS / 'players.js').as_uri()}');"
+            f"const Q = await import('{(self.JS / 'progress.js').as_uri()}');"
+            f"const C = await import('{(self.JS / 'crate.js').as_uri()}');"
+            f"const I = await import('{(self.JS / 'gameicons.js').as_uri()}');"
+            "const { newGames, markMoment } = N; const { crateScreen, CRATE } = C;"
+            "const THEMES = [{ name: 'animals', stages: [1, 2, 3, 4, 5, 'long'] }];"
+            "P.add('fox');"
+            # stage 1 cleared, its boss waiting: no runner yet
+            "const before = { animals: { solved: ['cat'], cleared: [1], bosses: [] } };"
+            "const state = { screen: 'stages', crate: null, crateRuns: 0, startingRound: false, boss: null, progress: before, themes: THEMES, newgame: N.load() };"
+            "const setState = (p) => Object.assign(state, p);"
+            "const timers = []; const setTimeout = (fn, ms) => timers.push([fn, ms]);"
+            "const queued = []; const queueMicrotask = (fn) => queued.push(fn);"
+            "const run = () => queued.splice(0).forEach((fn) => fn());"
+            + fns +
+            "const log = []; armCrate(state); run(); log.push(state.crate);"
+            # the boss: lost first (nothing opens), then won on the boss screen:
+            # the part drops into the console's window, the end card shows it
+            "const lost = { animals: Q.afterBoss(before.animals, 1, false).progress }; setState({ screen: 'boss', boss: { phase: 'lost', card: true }, progress: lost });"
+            "armCrate(state); run(); setState({ screen: 'stages', boss: null }); armCrate(state); run(); log.push(state.crate);"
+            "const won = { animals: Q.afterBoss(lost.animals, 1, true).progress };"
+            "setState({ screen: 'boss', boss: { phase: 'burst', card: false }, progress: won }); armCrate(state); run(); log.push([state.crate, queued.length]);"
+            "setState({ boss: { phase: 'won', card: true } }); armCrate(state); run(); log.push(state.crate);"
+            # back to the stage map: the runner's crate, once
+            "leaveBoss(); armCrate(state); armCrate(state); run(); log.push([state.crate, state.newgame, N.load(), timers.map((t) => t[1])]);"
+            "timers.splice(0).forEach(([fn]) => fn()); log.push(state.crate);"
+            "armCrate(state); run(); log.push([state.crate, queued.length]);"
+            # a round end and the stage map later: never again
+            "setState({ screen: 'round-end' }); armCrate(state); run(); setState({ screen: 'stages' }); armCrate(state); run(); log.push(state.crate);"
+            "out([log, N.newGames(won, THEMES, { moments: [], demos: [] }), typeof I.ICONS.runner === 'string' && I.ICONS.runner.includes('gi-sign')]);")
+        log, unlocked, icon = res
+        none, after_loss, on_boss, end_card, crate, ended, again, later = log
+        self.assertIsNone(none)                                   # stage 2 not open yet
+        self.assertIsNone(after_loss)
+        # the boss won: the part first, on the boss screen, no crate there
+        self.assertEqual(on_boss, [None, 0])
+        self.assertIsNone(end_card)
+        self.assertEqual(unlocked, ['runner'])
+        # the stage map after it: the runner's crate (its gate icon), once
+        playing, record, stored, waits = crate
+        self.assertEqual(playing, {'game': 'runner', 'run': 1})
+        self.assertEqual(record, {'moments': ['runner'], 'demos': []})
+        self.assertEqual(stored, record)
+        self.assertEqual(waits, [2200])
+        self.assertIsNone(ended)
+        self.assertEqual(again, [None, 0])
+        self.assertIsNone(later)
+        self.assertTrue(icon)
+
+    # --- the wiring ---
+
+    def test_the_wiring(self):
+        main = self.code('main.js')
+        self.assertIn("import { renderCoach, resetCoach, demoCoach } from './coach.js';", main)
+        self.assertNotIn('screwCoach', main)
+        self.assertIn('subscribe((s) => renderCoach(s, onDemoTap));', main)
+        # the coach after the track, so the gates are there to point at
+        self.assertLess(main.index('subscribe((s) => renderRunner(s, RUNNER_TAPS));'), main.index('subscribe((s) => renderCoach(s, onDemoTap));'))
+        self.assertIn('startRow(current, performance.now() + RUN.leadMs, { wait: !!state.demo })', self.function('onTuned'))
+        # the runner's wrong pass goes through the demo's free first miss
+        self.assertIn('const left = afterCheck(lives, false, state.tutorial || freeMiss(state.demo, current.misses));', self.function('runPass'))
+        self.assertEqual(self.function('runPass').count('demoSeen();'), 2)
+        coach = self.code('coach.js')
+        self.assertIn('const demo = demoCoach(state);', self.function('renderCoach', 'coach.js'))
+        self.assertNotIn('onTap', self.function('laneTap', 'coach.js'))
+        self.assertNotIn('setState', coach)
+        self.assertEqual(re.findall(r'(?m)^(?:let|var) (\w+)', coach), ['hand', 'shown', 'pressedAt'])
+        self.assertEqual(re.findall(r'^import .*$', coach, flags=re.M), ["import { hintPlan, free } from './screw.js';"])
+        self.assertIn("import { coachStep, runnerCoach } from './coach.js';", self.code('character.js'))
+        self.assertIn("export const DEMOS = ['runner', 'screw'];", self.code('newgame.js'))
