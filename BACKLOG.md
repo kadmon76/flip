@@ -812,6 +812,7 @@ Planned by Claude on 2026-12-13 (ROADMAP.md). M9, the music machine, comes first
   - Pure parts and tests through `node`: the demo's step (`runnerCoach(state)`: 'tap' while the demo word's first row waits, else null; the lane it points at); coach.js `renderCoach` and main.js `onDemoTap` pick the demo's step and its tap by `state.round.game` (B-237 wired them to the screw puzzle's `screwCoach` and `tap('bolt', ...)` only); once per player; the free first miss.
   - Docs: DESIGN.md "Tutorial" gets the runner's demo line; CHARACTER.md the demo's point.
   - Screenshots at 360x740: `runner-crate.png` (the crate opening with the gate icon), `runner-shelf.png` (the shelf with classic, screw and runner), `runner-demo.png` (the row waiting, the mitten on the right lane). Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/138
 
 ## Later / not now
 - Boss: show the kid once that a second tap calls a fake (the robot's ghost mitten taps a word card twice the first time a boss deals fakes); B-234 ships without it.
