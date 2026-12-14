@@ -600,6 +600,39 @@ export const MOMENTS = {
         },
         sound: null,
     },
+    // The runner (BACKLOG B-239; runnerMoments): his hint on the word's
+    // second miss is the right sign glowing amber on every row from then on
+    // (runnerview.js), so his hint moment is his point at it, when the
+    // first row with it comes (and again on a row that waited after
+    // nobody steered): happy, a small pop, his mitten and his eyes on the
+    // glowing gate, up, ahead or down from his lane (picksFor, by the
+    // snapshot's `gateDir`). No line: his `hint` lines give a letter.
+    gateHint: {
+        variants: {
+            up: {
+                chance: 1 / 3,
+                steps: [
+                    { at: 0, sink: 0, head: -6, look: [24, -22], eyes: 'happy', brows: 'up', hands: 'pointUp', pop: 'small' },
+                    { at: 1.6, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            ahead: {
+                chance: 1 / 3,
+                steps: [
+                    { at: 0, sink: 0, head: 4, look: [28, -4], eyes: 'happy', brows: 'up', hands: 'pointUp', pop: 'small' },
+                    { at: 1.6, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            down: {
+                chance: 1 / 3,
+                steps: [
+                    { at: 0, sink: 0, head: 6, look: [26, 22], eyes: 'happy', brows: 'up', hands: 'point', pop: 'small' },
+                    { at: 1.6, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+        },
+        sound: null,
+    },
 };
 
 // The kid-idle peek (kidIdle's `peek` step): PEEK.wait seconds after it,
@@ -1017,6 +1050,13 @@ export function snapshot(state) {
         // the screw puzzle's plates fallen so far on this word (BACKLOG
         // B-236; one more: plateFell), 0 on any other word
         fallen: onWord && current.panel && Array.isArray(current.panel.fallen) ? current.panel.fallen.length : 0,
+        // the runner (BACKLOG B-239): the number (`seq`) of the row on the
+        // track whose right sign glows (his hint, from the word's second
+        // miss) until it passes him, else 0 (a new one: gateHint); and
+        // where its right gate is from his lane ('up', 'ahead', 'down'),
+        // null on any other word
+        gateHint: onWord && current.row && current.hint && !current.row.passed ? current.row.seq : 0,
+        gateDir: onWord && current.row ? dirOf(current.row.right, current.lane) : null,
         // the slot holding a boost's letter (BACKLOG B-219), or -1, and the
         // boosts the word has taken (one more: boostGiven)
         boost: onWord ? current.placed.findIndex((p) => !!p && !!p.boost) : -1,
@@ -1048,6 +1088,10 @@ export function snapshot(state) {
     };
 }
 
+// Where lane `right` is from lane `lane` on the runner's track (0 the top):
+// 'up', 'ahead' (the same lane) or 'down'.
+const dirOf = (right, lane) => (right < lane ? 'up' : right > lane ? 'down' : 'ahead');
+
 // The robot's moment on a boss beat (BACKLOG B-232; pure): a new boss, he
 // ducks (bossIn); the cards dealt (the 'start' beat), he pops up; a pair,
 // he cheers; a fake called out by a second tap (BACKLOG B-234, the
@@ -1066,8 +1110,8 @@ function bossMoments(prev, now) {
 
 // The moments between two snapshots, in the order they happen; [] when
 // nothing he reacts to changed. On the play screen they are the round's
-// game's (BACKLOG B-233: GAME_MOMENTS by the snapshot's `game`; only
-// classic's for now).
+// game's (BACKLOG B-233: GAME_MOMENTS by the snapshot's `game`:
+// classic's, the screw puzzle's, B-236, and the runner's, B-239).
 export function momentsFor(prev, now) {
     // the boss (BACKLOG B-232): his moments on its beats only
     if (now.screen === 'boss') return now.bossRun === null ? [] : bossMoments(prev, now);
@@ -1154,11 +1198,28 @@ function screwMoments(prev, now) {
     return [];
 }
 
+// The runner's moments on the play screen (BACKLOG B-239): he runs on the
+// track (runnerview.js), so classic's where they mean the same (round
+// start, new picture, wrong, the reveal, correct, 3 in a row, the dome
+// nudge; the round end is the same for every game), read with the slots,
+// the kid-idle beat and the press nudge left out (the rows keep the pace:
+// no kid idle, no all-slots-filled and no press moment); his second-miss
+// peek is his plain wrong (on the track there is no console edge to duck
+// behind, and he never sinks); then, a row with the glowing right sign
+// come, his point at it (gateHint). No lines of their own.
+function runnerMoments(prev, now) {
+    const shared = classicMoments({ ...prev, placed: now.placed, idleBeat: now.idleBeat, filledNudged: now.filledNudged }, now)
+        .map((m) => (m === 'wrongPeek' ? 'wrong' : m));
+    if (shared.length) return shared;
+    if (now.gateHint && now.gateHint !== prev.gateHint) return ['gateHint'];
+    return [];
+}
+
 // The robot's moments on the play screen per game of games.js GAMES
 // (BACKLOG B-233), by the snapshot's `game`; a snapshot with none (no
 // round named its game) reads as classic's. Every game has an entry; a
 // later game adds its own.
-const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments };
+const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments, runner: runnerMoments };
 
 // Whether a block went into a slot between two snapshots' `placed`
 // (tile ids per slot, '-' for an empty one): some slot now holds a block
@@ -1275,7 +1336,11 @@ export function rollOf(text) {
 // (picture-<look>) are the same one without either telling the other.
 // Other moments' variants are picked at random as they play.
 export function picksFor(moments, now) {
-    return moments.includes('picture') && now && now.key ? { picture: pickVariant('picture', rollOf(now.key)) } : {};
+    const picks = moments.includes('picture') && now && now.key ? { picture: pickVariant('picture', rollOf(now.key)) } : {};
+    // his point on the runner's track (BACKLOG B-239) goes where the
+    // glowing gate is from his lane
+    if (moments.includes('gateHint')) picks.gateHint = (now && now.gateDir) || 'ahead';
+    return picks;
 }
 
 // Whether moment `m` comes with the TV's win (MOMENTS' `win`, B-227).
@@ -1306,6 +1371,8 @@ export function leadOf(moments) {
 // are what a kid who does not go on gets, BACKLOG B-212).
 export function idleWait(state, now) {
     if (state.screen !== 'play' || !state.current.word || state.idleBeat !== null) return null;
+    // the runner's rows keep the pace (BACKLOG B-239): no idle beat on it
+    if (state.current.row) return null;
     if (domeAction(state.current) === 'next') return null;
     return Math.max(0, state.lastInput + IDLE_MS - now);
 }
@@ -1351,7 +1418,7 @@ export function pressDue(state, armed) {
 
 // The snapshot before any state was seen: where renderRobot and audio.js's
 // renderSound start comparing from.
-export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
+export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, gateHint: 0, gateDir: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
 
 // --- Render ---
 

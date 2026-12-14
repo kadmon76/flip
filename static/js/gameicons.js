@@ -6,8 +6,10 @@
 // (DESIGN "Words on screen"): a block or a bolt head is blank, lit on its
 // top left edge. Classic: a cream letter block over a dark slot in a brass
 // rail, an amber arrow between them. The screw puzzle: a brass plate held
-// by a charcoal hex bolt and a cream letter bolt. A later game adds its own
-// (the runner's: a gate).
+// by a charcoal hex bolt and a cream letter bolt. The runner (BACKLOG
+// B-239): a small gate, a brass frame on two posts striped amber and
+// charcoal (hazard stripes), its cream sign three ink dashes (a word, no
+// letter). A later game adds its own.
 //
 // No state, no module globals: each call makes a new element.
 
@@ -32,6 +34,14 @@ export const ICONS = {
         + '<circle class="gi-head" cx="22" cy="16" r="4.4"/>'
         + '<path class="gi-bevel" d="M19.4 15.2a2.8 2.8 0 0 1 2-2.2"/>'
         + '</g></svg>',
+    runner: '<svg viewBox="0 0 32 32" aria-hidden="true">'
+        + '<rect class="gi-post" x="3.5" y="6" width="5" height="24" rx="1.2"/>'
+        + '<rect class="gi-post" x="23.5" y="6" width="5" height="24" rx="1.2"/>'
+        + '<path class="gi-stripe" d="M3.5 10.5l5 -3v2.6l-5 3zM3.5 16.5l5 -3v2.6l-5 3zM3.5 22.5l5 -3v2.6l-5 3zM23.5 10.5l5 -3v2.6l-5 3zM23.5 16.5l5 -3v2.6l-5 3zM23.5 22.5l5 -3v2.6l-5 3z"/>'
+        + '<rect class="gi-frame" x="2" y="3" width="28" height="5" rx="1.6"/>'
+        + '<rect class="gi-sign" x="6" y="10" width="20" height="11" rx="2.4"/>'
+        + '<path class="gi-dash" d="M10 15.5h2.6M14.7 15.5h2.6M19.4 15.5h2.6"/>'
+        + '</svg>',
 };
 
 // The icon of game `id` (a span holding its drawing; classic's for an id

@@ -103,8 +103,9 @@ export const state = {
     // round plays, a games.js GAMES id picked by main.js startRound
     // (games.js pickGame; the tutorial word's round is classic) and fixed
     // for the round; main.js PLAYS and character.js GAME_MOMENTS play it
-    // ('classic', or 'screw', the screw puzzle, BACKLOG B-236); null while
-    // no round is in play.
+    // ('classic', 'runner', the runner's gates mode, BACKLOG B-239, or
+    // 'screw', the screw puzzle, BACKLOG B-236); null while no round is in
+    // play.
     round: { index: 0, size: 5, stage: null, bulbs: 3, results: [], cleared: [], justCleared: false, keyEarned: false, spareEarned: false, game: null },
     // A round is being set up: true from a tap that starts one (a station
     // on the stage map, play again) until main.js startRound has the theme's data file
@@ -165,6 +166,16 @@ export const state = {
         // tapBolt), missBolt (the same, kept through his letter and the
         // reveal, for screwfx.js's jiggle; main.js onBolt) and seed (the
         // seed its panel was made from, main.js screwPlayWord).
+        // A runner word (BACKLOG B-238, B-239, runner.js runnerWord; absent
+        // on the others) also has: lane (his lane on the track, 0 the top,
+        // carried from word to word), row (the row of gates on the track:
+        // its words, the right lane, its number, its clock), hint (the
+        // right sign glows, from its second miss), steered (a tap on the
+        // track since the row appeared), tileIds (its letters' blocks' ids
+        // when its slots fill), lastPass (the last row that passed him, {
+        // seq, lane, kind: 'right' | 'wrong' | 'idle' }, for runnerview.js's
+        // signs; main.js runPass) and seed (main.js runnerPlayWord). Its
+        // slots stay empty until it is answered.
     },
     // The round's bulbs still lit (BACKLOG B-231, bulbs.js): set to
     // round.bulbs when a round starts (3 and the player's spare bulbs), one

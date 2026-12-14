@@ -17,11 +17,12 @@ export const PRESS_MS = { dome: 120, lever: 250 };
 // (BACKLOG B-236, a word with `panel`) is checked by its bolts, never by
 // the dome: it has no 'check', so the dome stays unlit until the word is
 // done (also while its last letter lands, before main.js settles it) and
-// goes straight from off to next.
+// goes straight from off to next. So does a runner word (BACKLOG B-239, a
+// word with `row`), answered by the gate he runs through.
 export function domeAction(current) {
     if (!current || !current.word) return null;
     if (current.status === 'correct' || current.status === 'revealed') return 'next';
-    if (current.panel) return null;
+    if (current.panel || current.row) return null;
     const filled = current.placed.length > 0 && current.placed.every(Boolean);
     if (current.status === 'playing' && filled) return 'check';
     return null;

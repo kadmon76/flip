@@ -33,7 +33,9 @@
 //     gear counter
 // On the screw puzzle (BACKLOG B-236, a word with `panel`) only the bulb,
 // the static and the joint's glow are this module's: its bolts, plates,
-// letters and the robot's letter move in screwfx.js.
+// letters and the robot's letter move in screwfx.js. On the runner
+// (BACKLOG B-239, a word with `row`) only the bulb and the static: its
+// rows, gates and signs move in runnerview.js.
 // The correct-check beat is celebrate.js's (the slot pulse, the cogs) and
 // picture.js's (the TV's win, its flash and sparks, BACKLOG B-222).
 // Every tween clears what it set when it ends, so the CSS render of state
@@ -85,8 +87,10 @@ export function renderFeedback(state) {
     const missed = now.lives < prev.lives || now.misses > prev.misses;
     if (now.lives < prev.lives) flickerBulb(now.lives);
     if (missed) staticTv();
-    // the screw puzzle's blocks and bolts move in screwfx.js (B-236)
-    if (current.panel) return;
+    // the screw puzzle's blocks and bolts move in screwfx.js (B-236); the
+    // runner's gates and letters in runnerview.js (B-239; their feel,
+    // runnerfx.js, is B-240's)
+    if (current.panel || current.row) return;
     if (now.status === 'wrong' && (prev.status !== 'wrong' || missed)) {
         wiggleWrong(current);
     }

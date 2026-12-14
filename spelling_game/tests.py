@@ -1478,7 +1478,7 @@ class CharacterTests(TestCase):
             'tutorialWave', 'tutorialDrag', 'tutorialPress', 'tutorialDone', 'greet',
             'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'keyEarned', 'themeOpen', 'speakerLocked', 'hintGiven',
             'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
-            'boltPlaced', 'plateFell'])
+            'boltPlaced', 'plateFell', 'gateHint'])
         # the idle peek: up to his eyes, looks left, right and ahead, sinks again
         # (B-224: a whisper of pool `peek`, only while he is quiet)
         self.assertEqual(self.run_node("out(c.PEEK);"), {'wait': 1.6, 'every': 4.8, 'steps': [
@@ -1597,6 +1597,8 @@ class CharacterTests(TestCase):
             # the screw puzzle's (B-236): its sounds are made in code by its
             # motion (audio.js screwSound), none of his clips
             'boltPlaced': [], 'plateFell': [],
+            # the runner's point at the glowing gate (B-239): no clip
+            'gateHint': [],
         })
         self.assertEqual(self.run_node("out([c.soundsFor(['roundStart', 'picture']), c.soundsFor([])]);"), [[], []])
         self.assertEqual(self.run_node(
@@ -1890,7 +1892,10 @@ class PuppetTests(TestCase):
             'bossWon': ['pump2'], 'bossLost': ['cover'],
             # the screw puzzle (B-236): rest as a letter bolt lands, and as
             # a plate falls (his glance), or a gasp (his excited look)
-            'boltPlaced': ['rest'], 'plateFell': ['rest', 'gasp']})
+            'boltPlaced': ['rest'], 'plateFell': ['rest', 'gasp'],
+            # the runner (B-239): his point at the glowing gate, up, ahead
+            # (his pointing-up mitten) or down
+            'gateHint': ['pointUp', 'pointUp', 'point']})
 
     def test_the_hands_hide_before_they_sink_and_show_after_they_rise(self):
         # BACKLOG B-210 review: going below hideHands (40) the hands vanish
@@ -3379,9 +3384,9 @@ class StageTests(TestCase):
                       ' spareEarned: false, game },', start)
         # each word starts through the round's game (BACKLOG B-233,
         # main.js PLAYS: classic's is makeWord with the round's stage)
-        self.assertIn('current: playOf(game).word(words[0], stage),', start)
+        self.assertIn('current: playOf(game).word(words[0], stage, { data, lane: 1 }),', start)
         self.assertIn('pickRound(data, ROUND_SIZE, stage, missedWords(name), progress.solved)', start)
-        self.assertIn('current: playOf(round.game).word(words[nextIndex], state.round.stage),', self.main_function('onNext'))
+        self.assertIn('current: playOf(round.game).word(words[nextIndex], state.round.stage, { data: state.data, lane: current.lane }),', self.main_function('onNext'))
         self.assertIn('word: (entry, stage) => makeWord(entry, stage, newTileId),', self.code('main.js'))
         # nothing else writes a round's stage; leaving a round clears it
         main = self.code('main.js')
@@ -3782,11 +3787,11 @@ class StageStartTests(TestCase):
         start = self.function('startRound')
         self.assertIn('pickRound(data, ROUND_SIZE, stage, missedWords(name), progress.solved)', start)
         # through the round's game (BACKLOG B-233, main.js PLAYS)
-        self.assertIn('current: playOf(game).word(words[0], stage),', start)
+        self.assertIn('current: playOf(game).word(words[0], stage, { data, lane: 1 }),', start)
         self.assertIn('round: { index: 0, size: ROUND_SIZE, stage, bulbs, results: [], cleared: [], justCleared: false, keyEarned: false,'
                       ' spareEarned: false, game },', start)
         nxt = self.function('onNext')
-        self.assertIn('current: playOf(round.game).word(words[nextIndex], state.round.stage),', nxt)
+        self.assertIn('current: playOf(round.game).word(words[nextIndex], state.round.stage, { data: state.data, lane: current.lane }),', nxt)
         self.assertIn('word: (entry, stage) => makeWord(entry, stage, newTileId),', self.code('main.js'))
 
     def test_the_reveal_keeps_a_locked_letter_locked(self):
@@ -3800,13 +3805,13 @@ class StageStartTests(TestCase):
         self.assertIn('bench.forEach((t, i) => {', card)
         # the screw puzzle's (B-236, a word with `panel`): every letter in a
         # slot is locked, but only the given letter and his wear the look
-        self.assertIn("const brass = isLocked(slot) && (!current.panel || !!slot.hint || given.has(slot.tileId));", card)
+        self.assertIn("const brass = isLocked(slot) && (!(current.panel || current.row) || !!slot.hint || given.has(slot.tileId));", card)
         self.assertIn("boxes[i].classList.toggle('locked', brass);", card)
         self.assertIn("if (isLocked(slot)) locked.add(slot.tileId);", card)
         # a block the clean-up boost took away (B-219) can't be dragged
         # either; nothing drags on the screw puzzle
         self.assertIn("const play = current.status === 'playing' || current.status === 'wrong';", card)
-        self.assertIn("setDragEnabled(play && !current.panel, new Set([...locked, ...gone]));", card)
+        self.assertIn("setDragEnabled(play && !current.panel && !current.row, new Set([...locked, ...gone]));", card)
 
     def test_the_locked_look(self):
         css = re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
@@ -5493,7 +5498,7 @@ class LockedLookTests(TestCase):
         # one look for every locked letter: card.js sets the class from the
         # slot's flag (drag.js isLocked), and nothing else sets it (on the
         # screw puzzle, B-236, only for the given letter and his)
-        self.assertIn("const brass = isLocked(slot) && (!current.panel || !!slot.hint || given.has(slot.tileId));", self.code('card.js'))
+        self.assertIn("const brass = isLocked(slot) && (!(current.panel || current.row) || !!slot.hint || given.has(slot.tileId));", self.code('card.js'))
         self.assertIn("boxes[i].classList.toggle('locked', brass);", self.code('card.js'))
         self.assertIn('return !!(slot && slot.locked);', self.function('isLocked', 'drag.js'))
         for f in sorted(self.JS.glob('*.js')):
@@ -5935,7 +5940,7 @@ class LongWordTests(TestCase):
     def test_main_reads_the_break_from_the_data(self):
         start = self.function('startRound', 'main.js')
         self.assertIn('.map((word) => ({ word, image: data[word].image, audio: data[word].audio, break: data[word].break }));', start)
-        self.assertIn('current: playOf(game).word(words[0], stage),', start)
+        self.assertIn('current: playOf(game).word(words[0], stage, { data, lane: 1 }),', start)
         self.assertIn('word: (entry, stage) => makeWord(entry, stage, newTileId),', self.code('main.js'))
         self.assertIn('        break: null,', (self.JS / 'state.js').read_text())
         self.assertIn('break: brk,', self.function('makeWord', 'round.js'))
@@ -6570,7 +6575,12 @@ class TvTuneTests(TestCase):
         self.assertIn("import { renderTv } from './tv.js';", main)
         self.assertIn('subscribe((s) => renderTv(s, onTuned));', main)
         self.assertLess(main.index('subscribe(renderCard);'), main.index('subscribe((s) => renderTv(s, onTuned));'))
-        self.assertIn("if (state.screen === 'play' && !state.tuned) setState({ tuned: true });", self.function('onTuned', 'main.js'))
+        tuned = self.function('onTuned', 'main.js')
+        self.assertIn("if (state.screen !== 'play' || state.tuned) return;", tuned)
+        # a runner word's first row starts as its picture locks (B-239), in
+        # the same setState
+        self.assertIn('const started = current.row ? startRow(current, performance.now() + RUN.leadMs) : current;', tuned)
+        self.assertIn('setState(started === current ? { tuned: true } : { tuned: true, current: started });', tuned)
         # false on every new word and on leaving the round (leaveRound:
         # the theme screen, or the stage screen, B-217)
         for name, n in (('startRound', 1), ('onNext', 1), ('leaveRound', 1)):
@@ -7676,7 +7686,7 @@ class StruggleSwapTests(TestCase):
         self.assertLess(other, call)
         branch = nxt[call:]
         self.assertLess(branch.index('setState({'), branch.index('            words,\n'))
-        self.assertIn('current: playOf(round.game).word(words[nextIndex], state.round.stage),', branch)
+        self.assertIn('current: playOf(round.game).word(words[nextIndex], state.round.stage, { data: state.data, lane: current.lane }),', branch)
         for name in ('startRound', 'onCheck', 'onPlayAgain', 'onPlayBack', 'leaveRound'):
             self.assertNotIn('swapForStruggle', self.function(name), name)
         # the kid isn't told: no other module knows of it (no moment, sound,
@@ -8221,7 +8231,7 @@ class StageMapTests(TestCase):
             "const loadSpares = () => 0; const startBulbs = (n) => 3 + n;"
             "const loadWins = () => Promise.resolve(null);"
             # the round's game (BACKLOG B-233): games.js, the last game stood in
-            f"const {{ unlocked: unlockedGames, playable, pickGame, CLASSIC }} = await import('{(self.JS / 'games.js').as_uri()}');"
+            f"const {{ unlocked: unlockedGames, playable, pickGame, CLASSIC, GAMES }} = await import('{(self.JS / 'games.js').as_uri()}');"
             "const loadLastGame = () => null; const recordGame = () => {}; const needsDemo = () => false;"
             "const playOf = () => ({ word: (e, st) => makeWord(e, st, newTileId) });"
             + start +
@@ -10186,7 +10196,9 @@ class MomentLinesTests(TestCase):
             'bossIn': None, 'bossReady': None, 'bossPair': None, 'bossFix': None, 'bossOops': None, 'bossWon': None, 'bossLost': None,
             # the screw puzzle's (B-236): no clip and no line; its sounds are
             # made in code (audio.js screwSound)
-            'boltPlaced': None, 'plateFell': None})
+            'boltPlaced': None, 'plateFell': None,
+            # the runner's point at the glowing gate (B-239): no clip, no line
+            'gateHint': None})
 
     def test_the_pools_are_the_contents_and_the_unwired_ones_are_listed_later(self):
         # every pool the table names is one of content/voice/robot-lines.json's;
@@ -10696,10 +10708,11 @@ class QuietRobotTests(TestCase):
         self.assertLessEqual(set(rows), set(moments) | {'peek'})
         # the moments with no voice of his: the swipe's, the tutorial wave,
         # the boss's (B-232: his voice there is only the words he reads,
-        # audio.js bossSay) and the screw puzzle's (B-236: no lines)
+        # audio.js bossSay), the screw puzzle's (B-236: no lines) and the
+        # runner's point at the glowing gate (B-239: no line)
         self.assertEqual(sorted(set(moments) - set(rows)), ['blockPlaced', 'blockReturned', 'boltPlaced', 'bossFix', 'bossIn', 'bossLost',
                                                             'bossOops', 'bossPair', 'bossReady', 'bossWon', 'filled', 'filledEarly',
-                                                            'plateFell'])
+                                                            'gateHint', 'plateFell'])
 
     def test_says_line_at_fixed_draws(self):
         res = self.run_character(
@@ -14935,7 +14948,9 @@ class BossTests(TestCase):
                      'body[data-screen="boss"] #console-gears {', '.boss-card.is-up .bc-in {', '.bl.is-bad {', '.boss-lamp.is-red {',
                      '.boss-vent.is-near .v-lamp {', '.station-badge {', '#screen-round-end .actions:has(#boss-btn:not([hidden])) {'):
             self.assertIn(rule, css, rule)
-        reduced = css[css.rindex('@media (prefers-reduced-motion: reduce)'):]
+        # the boss's reduced-motion block: the last one before the screw
+        # puzzle's section (B-236; the runner's, B-239, has its own after it)
+        reduced = css[css.rindex('@media (prefers-reduced-motion: reduce)', 0, css.index('.screw-panel,')):]
         for sel in ('.thief.is-walk .t-all', '.boss-alarm.is-on', '.bc-in'):
             self.assertIn(sel, reduced, sel)
         # one glyph per letter where single letters are coloured (review,
@@ -15231,17 +15246,20 @@ class GamesTests(TestCase):
 
     # --- games.js: the table ---
 
-    def test_the_table_has_classic_and_the_screw_puzzle_and_the_shares_are_the_starting_values(self):
-        # the screw puzzle (BACKLOG B-236): a spelling game of the round's
-        # words, open from stage 2 (until the runner's gates mode is built)
+    def test_the_table_has_classic_the_runner_and_the_screw_puzzle_and_the_shares_are_the_starting_values(self):
+        # the runner's gates mode (BACKLOG B-239): a recognition game of the
+        # round's words, open from stage 2; the screw puzzle (B-236): a
+        # spelling game of the round's words, open from stage 3 since the
+        # runner is built (M8's table); neither takes boosts
         res = self.run_node("out([G.GAMES, G.CLASSIC, G.RECOGNITION_SHARE, G.OTHER_SHARE,"
-                            " G.gameOf('classic'), G.gameOf('screw'), G.gameOf('nope'), G.isRecognition('classic'), G.isRecognition(null),"
-                            " G.isRecognition('screw'), G.isRecognition('gates', TABLE), G.isRecognition('screws', TABLE),"
-                            " G.NO_BOOSTS, ['classic', 'screw', null, 'nope'].map(G.boostsOff)]);")
+                            " G.gameOf('classic'), G.gameOf('runner'), G.gameOf('screw'), G.gameOf('nope'), G.isRecognition('classic'),"
+                            " G.isRecognition(null), G.isRecognition('screw'), G.isRecognition('runner'), G.isRecognition('gates', TABLE),"
+                            " G.isRecognition('screws', TABLE), G.NO_BOOSTS, ['classic', 'screw', 'runner', null, 'nope'].map(G.boostsOff)]);")
         classic = {'id': 'classic', 'unlockStage': 1, 'spelling': True, 'words': 'round'}
-        screw = {'id': 'screw', 'unlockStage': 2, 'spelling': True, 'words': 'round'}
-        self.assertEqual(res, [[classic, screw], 'classic', 0.25, 0.5, classic, screw, None, False, False, False, True, False,
-                               ['screw'], [False, True, False, False]])
+        runner = {'id': 'runner', 'unlockStage': 2, 'spelling': False, 'words': 'round'}
+        screw = {'id': 'screw', 'unlockStage': 3, 'spelling': True, 'words': 'round'}
+        self.assertEqual(res, [[classic, runner, screw], 'classic', 0.25, 0.5, classic, runner, screw, None, False, False, False, True,
+                               True, False, ['screw', 'runner'], [False, True, True, False, False]])
 
     # --- games.js: the pick ---
 
@@ -15318,10 +15336,20 @@ class GamesTests(TestCase):
             " u({ animals: {}, food: prog([1, 2]) }), u({ animals: prog([1, 2]), food: {} }),"
             # every stage up to 5 open (5 the current one): every game
             " u({ food: prog([1, 2, 3, 4]) }),"
-            # the real table (B-236): the screw puzzle once stage 2 is open
-            # in any theme (stage 1 cleared and its boss beaten)
+            # the real table (B-239): the runner once stage 2 is open in any
+            # theme (stage 1 cleared and its boss beaten), the screw puzzle
+            # once stage 3 is
             " G.unlocked({ animals: prog([]) }, THEMES), G.unlocked({ animals: prog([1], []) }, THEMES),"
-            " G.unlocked({ food: prog([1]) }, THEMES), G.unlocked({ animals: prog([1, 2, 3, 4, 5, 'long']) }, THEMES)]);")
+            " G.unlocked({ food: prog([1]) }, THEMES), G.unlocked({ food: prog([1, 2]) }, THEMES),"
+            " G.unlocked({ animals: prog([1, 2, 3, 4, 5, 'long']) }, THEMES),"
+            # a game the player was given stays theirs (B-239: the games whose
+            # new-game moment they have had): the screw puzzle a player got on
+            # stage 2 before the runner was built, at stage 2 and below
+            " G.unlocked({ food: prog([1]) }, THEMES, G.GAMES, ['screw']), G.unlocked({}, THEMES, G.GAMES, ['screw']),"
+            " G.unlocked({ food: prog([1]) }, THEMES, G.GAMES, ['screw', 'runner']),"
+            # only ids of the table, in its order; anything else is no game
+            " G.unlocked({}, THEMES, G.GAMES, ['nope', 'classic']), G.unlocked({}, THEMES, G.GAMES, null), G.unlocked({}, THEMES, G.GAMES, 'screw'),"
+            " G.unlocked({}, THEMES, TABLE, ['letters', 'gates'])]);")
         self.assertEqual(res, [
             ['classic'], ['classic'], ['classic'], ['classic'],
             ['classic'],
@@ -15329,7 +15357,9 @@ class GamesTests(TestCase):
             ['classic', 'gates'],
             ['classic', 'gates', 'screws'], ['classic', 'gates', 'screws'],
             ['classic', 'gates', 'screws', 'bins', 'letters'],
-            ['classic'], ['classic'], ['classic', 'screw'], ['classic', 'screw'],
+            ['classic'], ['classic'], ['classic', 'runner'], ['classic', 'runner', 'screw'], ['classic', 'runner', 'screw'],
+            ['classic', 'runner', 'screw'], ['classic', 'screw'], ['classic', 'runner', 'screw'],
+            ['classic'], ['classic'], ['classic'], ['classic', 'gates', 'letters'],
         ])
 
     def test_a_solved_game_is_left_out_below_its_min_words(self):
@@ -15491,7 +15521,7 @@ class GamesTests(TestCase):
         start = self.function('startRound')
         res = self.run_node(
             "const state = { screen: 'stages', theme: 'animals', startingRound: false, roundsStarted: 0, round: null,"
-            " progress: { animals: prog([1]) }, themes: THEMES };"
+            " progress: { animals: prog([1]) }, themes: THEMES, newgame: { moments: ['letters'], demos: [] } };"
             "const setState = (p) => Object.assign(state, p);"
             "let arrive = null; globalThis.fetch = () => new Promise((r) => { arrive = () => r({ json: () => ({ cat: { stage: 1 } }) }); });"
             "const progressFor = () => ({ solved: [], cleared: [] }); const currentStage = () => 1; const missedWords = () => [];"
@@ -15499,7 +15529,8 @@ class GamesTests(TestCase):
             "const stopWord = () => {}; const armIdle = () => {}; const ROUND_SIZE = 5; let tutor = false; const needsTutorial = () => tutor;"
             "const loadSpares = () => 0; const startBulbs = (n) => 3 + n; const loadWins = () => Promise.resolve(null);"
             "const asked = []; const recorded = []; let last = 'screws';"
-            "const unlockedGames = (p, t) => { asked.push(['unlocked', Object.keys(p), t.length]); return G.unlocked(p, t, TABLE); };"
+            "const GAMES = TABLE;"
+            "const unlockedGames = (p, t, games, had) => { asked.push(['unlocked', Object.keys(p), t.length, had]); return G.unlocked(p, t, games, had); };"
             "const playable = (ids, p) => { asked.push(['playable', ids]); return G.playable(ids, p, TABLE); };"
             "const pickGame = (ids, l) => { asked.push(['pick', ids, l]); return G.pickGame(ids, l, () => 0, TABLE); };"
             "const loadLastGame = () => last; const recordGame = (g) => recorded.push(g); const CLASSIC = 'classic';"
@@ -15515,11 +15546,14 @@ class GamesTests(TestCase):
             "const left = await go(() => setState({ screen: 'theme', theme: null }));"
             "out([picked, tutorial, left]);")
         picked, tutorial, left = res
-        # the player's unlocked games (by state.progress and state.themes),
-        # playable, then the pick with the last round's game; the round and
-        # its first word are the game's, and it is recorded as the last
+        # the player's unlocked games (by state.progress and state.themes,
+        # and the games whose new-game moment they have had, B-239: given,
+        # theirs), playable, then the pick with the last round's game; the
+        # round and its first word are the game's, and it is recorded as
+        # the last
         self.assertEqual(picked, ['gates', 'gates', False,
-                                  [['unlocked', ['animals'], 2], ['playable', ['classic', 'gates']], ['pick', ['classic', 'gates'], 'screws']],
+                                  [['unlocked', ['animals'], 2, ['letters']], ['playable', ['classic', 'gates', 'letters']],
+                                   ['pick', ['classic', 'gates', 'letters'], 'screws']],
                                   ['gates']])
         # the tutorial word's round is classic, no pick
         self.assertEqual(tutorial, ['classic', 'classic', True, [], ['classic']])
@@ -15527,8 +15561,9 @@ class GamesTests(TestCase):
         self.assertEqual(left, [None, None, None, [], []])
         guard = start.index('if (state.screen !== from || state.theme !== name) {')
         self.assertLess(guard, start.index('recordGame(game);'))
-        self.assertIn('const game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes), state.progress), loadLastGame());',
-                      start)
+        self.assertIn('const had = state.newgame ? state.newgame.moments : [];', start)
+        self.assertIn('const game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes, GAMES, had), state.progress),'
+                      ' loadLastGame());', start)
 
     def test_every_game_has_its_play_and_its_moments_and_the_taps_go_to_the_rounds_game(self):
         ids = self.run_node("out(G.GAMES.map((g) => g.id));")
@@ -15545,9 +15580,16 @@ class GamesTests(TestCase):
             self.assertIn(line, plays, line)
         # the screw puzzle (B-236): its words, a bolt's tap, the speaker and
         # the dome as "next" only; no lever, no boosts
-        screw = plays[plays.index('\n    screw: {'):]
+        screw = plays[plays.index('\n    screw: {'):plays.index('\n    runner: {')]
         self.assertEqual([ln.strip() for ln in screw.strip().splitlines()[1:]],
                          ['word: screwPlayWord,', 'bolt: onBolt,', 'speak: onSpeak,', 'dome: onScrewDome,', '},'])
+        # the runner (B-239): its words, a lane's tap and a swipe, the
+        # speaker and the dome as "next" only; no lever, no boosts
+        runner = plays[plays.index('\n    runner: {'):]
+        self.assertEqual([ln.strip() for ln in runner.strip().splitlines()[1:]],
+                         ['word: runnerPlayWord,', 'lane: onLane,', 'swipe: onSwipe,', 'speak: onSpeak,', 'dome: onRunnerDome,', '},'])
+        self.assertIn("if (domeAction(state.current) === 'next') onDome();", self.function('onRunnerDome'))
+        self.assertIn("const RUNNER_TAPS = { onLane: (lane) => tap('lane', lane), onSwipe: (dir) => tap('swipe', dir) };", main)
         self.assertIn("if (domeAction(state.current) === 'next') onDome();", self.function('onScrewDome'))
         self.assertIn("const SCREW_TAPS = { onBolt: (id) => tap('bolt', id) };", main)
         self.assertIn('const play = playOf(state.round.game);', self.function('tap'))
@@ -15555,10 +15597,12 @@ class GamesTests(TestCase):
         for button, name in (('check-btn', 'dome'), ('reset-btn', 'lever'), ('speak-btn', 'speak'), ('console-gears', 'boost'),
                              ('boost-scrim', 'boostClose')):
             self.assertIn(f"$('{button}').addEventListener('click', () => tap('{name}'));", main, button)
-        for name in ('onDome', 'onLever', 'onBoost', 'onBoostClose', 'onBoostPick', 'onBoostSlot', 'onScrewDome'):
+        # (the runner's onLane and onSwipe are also runnerview.js's names
+        # for its taps, RUNNER_TAPS, which reach them through tap)
+        for name in ('onDome', 'onLever', 'onBoost', 'onBoostClose', 'onBoostPick', 'onBoostSlot', 'onScrewDome', 'onRunnerDome'):
             self.assertEqual(len(re.findall(rf'\b{name}\b(?!\()', main.replace(f'function {name}(', ''))), 1, name)
-        # the speaker: classic's and the screw puzzle's
-        self.assertEqual(len(re.findall(r'\bonSpeak\b(?!\()', main.replace('function onSpeak(', ''))), 2)
+        # the speaker: classic's, the screw puzzle's and the runner's
+        self.assertEqual(len(re.findall(r'\bonSpeak\b(?!\()', main.replace('function onSpeak(', ''))), 3)
         # the result is written only by settle and onNext's fallback, both through resultOf
         self.assertEqual(main.count('resultOf('), 2)
         self.assertEqual(len(re.findall(r'results\[round\.index\] = ', main)), 2)
@@ -15592,7 +15636,7 @@ class GamesTests(TestCase):
         character = self.code('character.js')
         self.assertIn('return (GAME_MOMENTS[now.game] || GAME_MOMENTS.classic)(prev, now);', self.function('momentsFor', 'character.js'))
         self.assertIn('game: round.game || null,', self.function('snapshot', 'character.js'))
-        self.assertIn('const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments };', character)
+        self.assertIn('const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments, runner: runnerMoments };', character)
 
     def test_state_names_the_rounds_game(self):
         state = (self.JS / 'state.js').read_text()
@@ -16527,8 +16571,8 @@ class ScrewPlayTests(TestCase):
         self.assertIn("window.matchMedia('(prefers-reduced-motion: reduce)').matches", code)
         # feedback.js leaves the screw puzzle's blocks to it (B-236)
         feedback = self.function('renderFeedback', 'feedback.js')
-        self.assertLess(feedback.index('if (missed) staticTv();'), feedback.index('if (current.panel) return;'))
-        self.assertLess(feedback.index('if (current.panel) return;'), feedback.index('wiggleWrong(current);'))
+        self.assertLess(feedback.index('if (missed) staticTv();'), feedback.index('if (current.panel || current.row) return;'))
+        self.assertLess(feedback.index('if (current.panel || current.row) return;'), feedback.index('wiggleWrong(current);'))
         # no other module animates its parts
         for path in sorted(self.JS.glob('*.js')):
             if path.name != 'screwfx.js':
@@ -16579,7 +16623,7 @@ class ScrewPlayTests(TestCase):
         character = self.code('character.js')
         self.assertIn("if (now.fallen > prev.fallen) return ['plateFell'];", self.function('screwMoments', 'character.js'))
         self.assertIn('const shared = classicMoments({ ...prev, placed: now.placed }, now);', self.function('screwMoments', 'character.js'))
-        self.assertIn('const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments };', character)
+        self.assertIn('const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments, runner: runnerMoments };', character)
 
     # --- the template, the look, the hooks ---
 
@@ -16615,7 +16659,7 @@ class ScrewPlayTests(TestCase):
         self.assertIn('if (game) document.body.dataset.game = game;', screens)
         self.assertIn('else delete document.body.dataset.game;', screens)
         # card.js: nothing drags on the screw puzzle
-        self.assertIn('setDragEnabled(play && !current.panel, new Set([...locked, ...gone]));', self.code('card.js'))
+        self.assertIn('setDragEnabled(play && !current.panel && !current.row, new Set([...locked, ...gone]));', self.code('card.js'))
 
     def test_docs(self):
         claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
@@ -16625,7 +16669,7 @@ class ScrewPlayTests(TestCase):
             self.assertIn(phrase, claude, phrase)
         progression = ' '.join((self.ROOT / 'PROGRESSION.md').read_text().split())
         games = progression[progression.index('## Games'):progression.index('## Repetition and stickers')]
-        for phrase in ('built (B-236)', 'opens at stage 2', "unscrews it into a cup on the console, at the lever's place"):
+        for phrase in ('built (B-236)', 'opens at stage 3', "unscrews it into a cup on the console, at the lever's place"):
             self.assertIn(phrase, games, phrase)
         # the review's doc lines: the mitten, the clip and the dome in
         # CLAUDE.md; the code-drawn exception in DESIGN.md; the two moments
@@ -16686,22 +16730,28 @@ class NewGameTests(TestCase):
 
     def test_which_games_just_unlocked_from_the_progress_before_and_after(self):
         res = self.run_node(
-            # a later game of stage 3, to show one per stage, in order
-            "const TABLE = [...G.GAMES, { id: 'runner', unlockStage: 3, spelling: false, words: 'round' }];"
+            # a later game of stage 3, to show two at once, in order
+            "const TABLE = [...G.GAMES, { id: 'bins', unlockStage: 3, spelling: false, words: 'round' }];"
             "const none = N.load();"
             "out([N.newGames(prog([]), THEMES, none),"
             # stage 1 cleared, its boss not beaten yet: stage 2 is not open
             " N.newGames(prog([1], []), THEMES, none),"
-            # the boss won: stage 2 opens, the screw puzzle just unlocked
+            # the boss won: stage 2 opens, the runner just unlocked (B-239)
             " N.newGames(prog([1]), THEMES, none),"
             # its moment had: nothing new any more
-            " N.newGames(prog([1]), THEMES, { moments: ['screw'], demos: [] }),"
+            " N.newGames(prog([1]), THEMES, { moments: ['runner'], demos: [] }),"
             # two at once come in GAMES order; the one had is left out
             " N.newGames(prog([1, 2]), THEMES, none, TABLE), N.newGames(prog([1, 2]), THEMES, { moments: ['screw'] }, TABLE),"
+            # a player given the screw puzzle on stage 2 before the runner was
+            # built keeps it (B-239): only the runner is new, and both are
+            # unlocked
+            " N.newGames(prog([1]), THEMES, { moments: ['screw'], demos: ['screw'] }),"
+            " G.unlocked(prog([1]), THEMES, G.GAMES, ['screw']),"
             # no themes loaded yet, nothing stored, junk: nothing new
             " N.newGames(prog([1]), [], none), N.newGames(null, null, null), N.newGames(prog([1]), THEMES, 'junk'),"
             " G.unlocked(prog([1]), THEMES)]);")
-        self.assertEqual(res, [[], [], ['screw'], [], ['screw', 'runner'], ['runner'], [], [], ['screw'], ['classic', 'screw']])
+        self.assertEqual(res, [[], [], ['runner'], [], ['runner', 'screw', 'bins'], ['runner', 'bins'], ['runner'],
+                               ['classic', 'runner', 'screw'], [], [], ['runner'], ['classic', 'runner']])
 
     def test_moments_and_demos_are_kept_once_per_player(self):
         res = self.run_node(
@@ -16709,7 +16759,7 @@ class NewGameTests(TestCase):
             "const fresh = N.load(); const m1 = N.markMoment('screw'); const m2 = N.markMoment('screw'); const d1 = N.markDemo('screw');"
             "const raw = store.get('flip.newgame.v1@p1');"
             # classic has no moment and no demo; an unknown game is no game
-            "const junk = [N.markMoment('classic'), N.markMoment('runner'), N.markDemo(null)];"
+            "const junk = [N.markMoment('classic'), N.markMoment('nope'), N.markDemo(null)];"
             "P.add('cat'); const other = N.load(); P.select('p1'); const back = N.load();"
             # a broken or odd store reads as none had, cleaned
             "store.set('flip.newgame.v1@p1', '{bad'); const broken = N.load();"
@@ -16915,8 +16965,9 @@ class NewGameTests(TestCase):
         res = self.run_node(
             f"const I = await import('{(self.JS / 'gameicons.js').as_uri()}');"
             "out([Object.keys(I.ICONS), Object.values(I.ICONS).map((s) => [s.startsWith('<svg viewBox=\"0 0 32 32\"'), /[A-Za-z]{2,}<\\//.test(s)])]);")
-        self.assertEqual(res[0], ['classic', 'screw'])
-        self.assertEqual(res[1], [[True, False], [True, False]])
+        # the runner's (B-239): a gate, drawn in code too
+        self.assertEqual(res[0], ['classic', 'screw', 'runner'])
+        self.assertEqual(res[1], [[True, False], [True, False], [True, False]])
 
     # --- main.js ---
 
@@ -16953,16 +17004,18 @@ class NewGameTests(TestCase):
             "out(log);")
         self.assertEqual(res[0], 0)                               # not on the boss screen
         self.assertEqual(res[1], 0)                               # not while a round starts
+        # stage 2 open: the runner's crate (B-239; the screw puzzle's opens
+        # at stage 3)
         crate, runs, record, stored, waits = res[2]
-        self.assertEqual(crate, {'game': 'screw', 'run': 1})
+        self.assertEqual(crate, {'game': 'runner', 'run': 1})
         self.assertEqual(runs, 1)
-        self.assertEqual(record, {'moments': ['screw'], 'demos': []})
+        self.assertEqual(record, {'moments': ['runner'], 'demos': []})
         self.assertEqual(stored, record)                          # noted as it starts
         self.assertEqual(len(waits), 1)
         self.assertEqual(res[3], 0)                               # one at a time
         self.assertIsNone(res[4])
         self.assertEqual(res[5], 0)                               # once per player
-        self.assertEqual(res[6], [{'game': 'screw', 'run': 2}, None])
+        self.assertEqual(res[6], [{'game': 'runner', 'run': 2}, None])
         self.assertEqual(res[7], {'game': 'screw', 'run': 9})
         self.assertIsNone(res[8])
 
@@ -16977,7 +17030,7 @@ class NewGameTests(TestCase):
             "const pickRound = () => ['cat']; const newTileId = () => 't1';"
             "const stopWord = () => {}; const armIdle = () => {}; const ROUND_SIZE = 5; let tutor = false; const needsTutorial = () => tutor;"
             "const loadSpares = () => 0; const startBulbs = (n) => 3 + n; const loadWins = () => Promise.resolve(null);"
-            "let game = 'screw'; const unlockedGames = G.unlocked; const playable = G.playable; const pickGame = () => game;"
+            "let game = 'screw'; const unlockedGames = G.unlocked; const GAMES = G.GAMES; const playable = G.playable; const pickGame = () => game;"
             "const loadLastGame = () => null; const recordGame = () => {}; const CLASSIC = 'classic'; const { needsDemo } = N;"
             "const playOf = (g) => ({ word: (e, stage) => ({ word: e.word, stage, game: g }) });"
             + start +
@@ -17071,7 +17124,8 @@ class RunnerTests(TestCase):
     plus his lane and the row); the clock (rowAt, passAt, holdRow, resumeRow,
     a waiting row); the transitions (startRow, steer, pass per kind, nextRow,
     hintGate, revealRun), all through node; no transition changes the word it
-    is given; purity, nothing imports it yet, and the docs."""
+    is given; purity, only main.js and runnerview.js import it (B-239), and
+    the docs."""
 
     ROOT = Path(__file__).resolve().parent.parent
     JS = ROOT / 'static' / 'js'
@@ -17537,7 +17591,7 @@ class RunnerTests(TestCase):
             "out([words.every((w, i) => JSON.stringify(w) === before[i]), Object.isFrozen(words[1].row.words), words.length]);")
         self.assertEqual(res, [True, True, 7])
 
-    def test_runner_js_is_pure_and_nothing_imports_it_yet(self):
+    def test_runner_js_is_pure_and_only_the_slot_and_its_view_import_it(self):
         code = self.code('runner.js')
         for word in ('document', 'window', 'localStorage', 'setState', 'state.', 'Math.random()', 'gsap', 'console.',
                      'performance', 'Date', 'setTimeout', 'requestAnimationFrame'):
@@ -17551,12 +17605,12 @@ class RunnerTests(TestCase):
         for name in ('RUN', 'gateWords', 'runnerWord', 'rowMs', 'rowAt', 'passAt', 'holdRow', 'resumeRow', 'startRow', 'steer',
                      'pass', 'nextRow', 'hintGate', 'revealRun'):
             self.assertRegex(code, rf'export (const|function) {name}\b', name)
-        # BACKLOG B-239 wires it (main.js PLAYS.runner, runnerview.js);
-        # until then nothing imports it and no page loads it
-        users = sorted(p.name for p in self.JS.glob('*.js') if p.name != 'runner.js' and 'runner.js' in p.read_text())
-        self.assertEqual(users, [])
+        # BACKLOG B-239 wires it: main.js (PLAYS.runner, the row's timers)
+        # and runnerview.js (the track) import it, nothing else
+        users = sorted(p.name for p in self.JS.glob('*.js') if re.search(r"^import .* from './runner\.js';$", p.read_text(), flags=re.M))
+        self.assertEqual(users, ['main.js', 'runnerview.js'])
         html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
-        self.assertNotIn('runner', html)
+        self.assertIn('<div id="runner-track" class="runner-track" role="group" aria-label="Track">', html)
 
     def test_docs(self):
         progression = (self.ROOT / 'PROGRESSION.md').read_text()
@@ -17573,5 +17627,449 @@ class RunnerTests(TestCase):
                        '`gateWords(entry, data, stage, rand)`', '`runnerWord(entry, data, stage, newId, rand, lane = 1)`',
                        '`rowAt(row, now)`', '`passAt(row)`', '`holdRow(row, now)`', '`resumeRow(row, now)`', '`startRow(current, at',
                        '`steer(current, lane, now)`', '`pass(current)`', '`nextRow(current, now, rand, { wait })`', '`hintGate(current)`',
-                       '`revealRun(current)`', 'Nothing imports it yet', '50 seeds'):
+                       '`revealRun(current)`', 'main.js (`PLAYS.runner`, its row timers) and runnerview.js import it (B-239)', '50 seeds'):
             self.assertIn(phrase, claude, phrase)
+
+
+class RunnerPlayTests(TestCase):
+    """The runner on the play screen (BACKLOG B-239, M8b; PROGRESSION.md
+    "Games"): main.js's slot (PLAYS.runner: its words, its lanes' taps and
+    swipes, the row's timers from runner.js's clock, the passes as classic's
+    checks, the hidden page) run through node with a fake clock; the robot's
+    moments on the track (character.js runnerMoments, gateHint); runnerview.js's
+    pure part (the lanes, his size and place, the signs' fit, the row's place);
+    the template, the look and the wiring checked in the source."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def function(self, name, file='main.js'):
+        js = self.code(file)
+        start = re.search(rf'\n(export )?(async )?function {name}\(', js).start()
+        return js[start:js.index('\n}\n', start) + 2]
+
+    def run_node(self, body):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = "const out = (v) => console.log(JSON.stringify(v));" + body
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def slot(self, body):
+        """main.js's runner functions on a fake clock: `tick(ms)` runs the
+        timers due; `go(lane)` starts a word with him in `lane`, its picture
+        locked at once (onTuned); `lanes()` the row's right lane and the
+        others."""
+        fns = ''.join(self.function(n) for n in ('settle', 'runnerPlayWord', 'onRunnerDome', 'onLane', 'onSwipe', 'armRun', 'runPass',
+                                                 'runNext', 'onRunAway', 'onTuned'))
+        return self.run_node(
+            f"const R = await import('{(self.JS / 'runner.js').as_uri()}');"
+            f"const B = await import('{(self.JS / 'bulbs.js').as_uri()}');"
+            f"const G = await import('{(self.JS / 'games.js').as_uri()}');"
+            f"const W = await import('{(self.JS / 'gears.js').as_uri()}');"
+            f"const S = await import('{(self.JS / 'screw.js').as_uri()}');"
+            "const { runnerWord, startRow, steer, pass, nextRow, hintGate, revealRun, passAt, holdRow, resumeRow, RUN } = R;"
+            "const { afterCheck, missKind } = B; const { resultOf } = G; const { isClean, wordGears } = W; const { seeded } = S;"
+            "let clock = 1000; const performance = { now: () => clock };"
+            "const timers = []; const setTimeout = (fn, ms) => { timers.push({ at: clock + Math.max(0, ms), fn }); };"
+            "const tick = (ms) => { const end = clock + ms; for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0];"
+            " if (!t || t.at > end) break; timers.shift(); clock = Math.max(clock, t.at); t.fn(); } clock = end; };"
+            "const subs = []; const state = { screen: 'play', theme: 'animals', data: null, tutorial: false, demo: false, tuned: false, lives: 3,"
+            " round: { index: 0, size: 5, stage: 1, results: [], game: 'runner' }, current: { word: null, placed: [] } };"
+            "const setState = (p) => { Object.assign(state, p); subs.forEach((f) => f(state)); };"
+            "let tileSeq = 0; const newTileId = () => `t${++tileSeq}`;"
+            "const stickers = []; const addSticker = (theme, w) => { stickers.push(w); return true; };"
+            "let gearCount = 0; const addGears = (n) => (gearCount += n);"
+            "const freeMiss = () => false; const tutorialSeen = () => {}; const demoSeen = () => {}; let nudged = 0; const armNudge = () => { nudged++; };"
+            "const domeAction = (c) => (c.status === 'correct' || c.status === 'revealed' ? 'next' : null); let domed = 0; const onDome = () => { domed++; };"
+            "let rowHeard = null;"
+            + fns +
+            "subs.push(armRun);"
+            "const DATA = { cat: { stage: 1, image: 'c.png', audio: 'c.mp3' }, cow: { stage: 1 }, dog: { stage: 1 }, pig: { stage: 1 }, hen: { stage: 1 } };"
+            "state.data = DATA;"
+            "const go = (lane = 1, lives = 3) => { timers.length = 0; setState({ lives, tuned: false, round: { ...state.round, results: [] },"
+            " current: runnerPlayWord({ word: 'cat', image: 'c.png', audio: 'c.mp3' }, 1, { data: DATA, lane }) }); onTuned(); };"
+            "const lanes = () => { const r = state.current.row; return { right: r.right, wrong: [0, 1, 2].filter((i) => i !== r.right) }; };"
+            "const row = () => state.current.row;"
+            "const pick = (c) => ({ status: c.status, lane: c.lane, misses: c.misses, hint: c.hint, steered: c.steered, lastPass: c.lastPass || null,"
+            " placed: c.placed.map((p) => (p ? p.letter + (p.locked ? '!' : '') : '-')).join(''), seq: c.row.seq, passed: c.row.passed,"
+            " waiting: c.row.waiting, startAt: c.row.startAt, words: [...c.row.words].sort() });"
+            + body)
+
+    def test_the_first_row_comes_lead_ms_after_the_lock_and_the_right_gate_answers_the_word(self):
+        res = self.slot(
+            "go(1); const lock = clock; const first = { startAt: row().startAt, passAt: passAt(row()), timers: timers.map((t) => t.at),"
+            " seed: Number.isInteger(state.current.seed), lane: state.current.lane, placed: state.current.placed.length };"
+            # a tap on the right lane, then the row reaches him
+            "tick(1000); onLane(lanes().right); const steered = pick(state.current);"
+            "tick(RUN.leadMs + R.rowMs(row()) - 1000 - 1); const before = pick(state.current);"
+            "tick(1); const after = pick(state.current); const result = state.round.results[0];"
+            # nothing more is armed once it is answered; a tap does nothing
+            "const left = timers.length; onLane(lanes().wrong[0]); tick(5000); const later = pick(state.current);"
+            "onRunnerDome();"
+            "out([lock, first, steered, before, after, result, gearCount, stickers, left, later, nudged, domed, state.lives]);")
+        lock, first, steered, before, after, result, gears, stickers, left, later, nudged, domed, lives = res
+        # the row shows at the lock and leaves the right edge RUN.leadMs
+        # (600) later; its pass is armed at once
+        self.assertEqual(first['startAt'], lock + 600)
+        self.assertEqual(first['passAt'], lock + 600 + 5000)
+        self.assertEqual(first['timers'], [lock + 5600])
+        self.assertEqual([first['seed'], first['lane'], first['placed']], [True, 1, 3])
+        self.assertEqual([steered['lane'], steered['steered']], [after['lane'], True])
+        self.assertEqual([before['passed'], before['placed']], [False, '---'])
+        # the right gate: the word correct, its letters in the slots, locked
+        self.assertEqual([after['status'], after['placed'], after['passed']], ['correct', 'c!a!t!', True])
+        self.assertEqual(after['lastPass'], {'seq': 1, 'lane': after['lane'], 'kind': 'right'})
+        # a recognition game's result (counts: false): clean, its gears, no sticker
+        self.assertEqual(result, {'word': 'cat', 'correct': True, 'clean': True, 'boosted': False, 'counts': False, 'newSticker': False})
+        self.assertEqual([gears, stickers, lives, nudged], [2, [], 3, 1])
+        self.assertEqual([left, later['status'], later['lane']], [0, 'correct', after['lane']])
+        self.assertEqual(domed, 1)
+
+    def test_nobody_steering_at_the_right_gate_is_still_right(self):
+        res = self.slot(
+            "go(1); for (let k = 0; k < 40 && lanes().right !== 1; k++) go(1);"
+            "tick(RUN.leadMs + R.rowMs(row())); out([pick(state.current), state.round.results[0], state.lives]);")
+        cur, result, lives = res
+        self.assertEqual([cur['status'], cur['placed'], cur['steered']], ['correct', 'c!a!t!', False])
+        self.assertEqual([result['correct'], result['clean'], result['counts'], lives], [True, True, False, 3])
+
+    def test_wrong_passes_cost_a_bulb_and_a_miss_then_the_hint_then_the_reveal(self):
+        res = self.slot(
+            "go(1); const log = [];"
+            "for (let k = 0; k < 3; k++) {"
+            " const r0 = row(); tick(100); onLane(lanes().wrong[0]); const due = passAt(row()); tick(due - clock);"
+            " log.push({ ...pick(state.current), lives: state.lives, result: state.round.results[0], timers: timers.map((t) => t.at - due), wordsBefore: [...r0.words].sort() });"
+            " tick(RUN.gapMs); log.push({ ...pick(state.current), lives: state.lives }); }"
+            "out([log, gearCount, stickers, nudged]);")
+        log, gears, stickers, nudged = res
+        miss1, next1, miss2, next2, miss3, after3 = log
+        # a wrong gate: classic's wrong check, a bulb off and one miss
+        self.assertEqual([miss1['status'], miss1['misses'], miss1['lives'], miss1['hint'], miss1['placed']], ['wrong', 1, 2, False, '---'])
+        self.assertEqual(miss1['result'], {'word': 'cat', 'correct': False, 'clean': False, 'boosted': False, 'counts': False})
+        self.assertEqual(miss1['lastPass']['kind'], 'wrong')
+        self.assertEqual(miss1['lastPass']['lane'], miss1['lane'])
+        # its next row RUN.gapMs after the pass: the same words, rolling at once
+        self.assertEqual(miss1['timers'], [900])
+        self.assertEqual([next1['seq'], next1['status'], next1['waiting'], next1['passed'], next1['steered']], [2, 'playing', False, False, False])
+        self.assertEqual(next1['words'], miss1['wordsBefore'])
+        self.assertEqual(next1['startAt'] is not None, True)
+        # the second miss: his hint, the right sign glowing from then on
+        self.assertEqual([miss2['misses'], miss2['lives'], miss2['hint'], miss2['status']], [2, 1, True, 'wrong'])
+        self.assertEqual([next2['seq'], next2['hint']], [3, True])
+        # the third: the reveal; he takes the right lane, the letters in the
+        # slots, nothing more armed
+        self.assertEqual([miss3['misses'], miss3['lives'], miss3['status'], miss3['placed'], miss3['timers']], [3, 0, 'revealed', 'c!a!t!', []])
+        self.assertEqual(after3['seq'], 3)
+        self.assertEqual(miss3['result']['correct'], False)
+        self.assertEqual([gears, stickers, nudged], [0, [], 1])
+
+    def test_the_last_bulb_reveals_the_word_and_ends_the_round(self):
+        res = self.slot(
+            "go(1, 1); tick(100); onLane(lanes().wrong[0]); tick(passAt(row()) - clock);"
+            "out([pick(state.current), state.lives, B.roundOver(state.lives, state.round.index, state.round.size), timers.length, row().right]);")
+        cur, lives, over, timers, right = res
+        self.assertEqual([cur['status'], cur['misses'], cur['placed'], lives, over, timers], ['revealed', 1, 'c!a!t!', 0, True, 0])
+        # he takes the right lane himself; the pass he was steered into stays
+        # the wrong one, for its sign
+        self.assertEqual(cur['lane'], right)
+        self.assertEqual(cur['lastPass']['kind'], 'wrong')
+        self.assertNotEqual(cur['lastPass']['lane'], right)
+
+    def test_nobody_steering_costs_nothing_and_the_next_row_waits_for_a_tap(self):
+        res = self.slot(
+            "go(1); for (let k = 0; k < 40 && lanes().right === 1; k++) go(1);"
+            "const words = [...row().words].sort();"
+            "tick(RUN.leadMs + R.rowMs(row())); const idle = { ...pick(state.current), lives: state.lives, results: state.round.results.length };"
+            "tick(RUN.gapMs); const waiting = pick(state.current); const armed = timers.length;"
+            "tick(60000); const still = pick(state.current);"
+            # a tap starts it at once and arms its pass
+            "onLane(0); const started = { ...pick(state.current), now: clock, timers: timers.map((t) => t.at - clock) };"
+            "out([idle, waiting, armed, still, started, words]);")
+        idle, waiting, armed, still, started, words = res
+        self.assertEqual([idle['status'], idle['misses'], idle['lives'], idle['results'], idle['placed']], ['playing', 0, 3, 0, '---'])
+        self.assertEqual(idle['lastPass'], {'seq': 1, 'lane': 1, 'kind': 'idle'})
+        self.assertEqual([waiting['seq'], waiting['waiting'], waiting['startAt'], waiting['words']], [2, True, None, words])
+        self.assertEqual(armed, 0)
+        self.assertEqual([still['seq'], still['waiting'], still['passed']], [2, True, False])
+        self.assertEqual([started['waiting'], started['startAt'], started['steered'], started['lane']], [False, started['now'], True, 0])
+        self.assertEqual(started['timers'], [5000])
+
+    def test_a_tap_in_the_gap_after_nobody_steered_rolls_the_next_row_at_once(self):
+        res = self.slot(
+            "go(1); for (let k = 0; k < 40 && lanes().right === 1; k++) go(1);"
+            "tick(RUN.leadMs + R.rowMs(row())); const passed = clock; tick(300); onLane(2); const tapped = pick(state.current);"
+            "tick(RUN.gapMs - 300); out([tapped, pick(state.current), passed, clock]);")
+        tapped, nxt, passed, now = res
+        self.assertEqual([tapped['lane'], tapped['steered'], tapped['passed'], tapped['status']], [2, True, True, 'playing'])
+        self.assertEqual([nxt['seq'], nxt['waiting'], nxt['startAt'], nxt['steered']], [2, False, passed + 900, False])
+
+    def test_a_hidden_page_holds_the_row_and_its_gap(self):
+        res = self.slot(
+            "go(1); for (let k = 0; k < 40 && lanes().right === 1; k++) go(1);"
+            "tick(2000); const due = passAt(row());"
+            "onRunAway(true); const held = { ...pick(state.current), heldAt: row().heldAt, passAt: passAt(row()) };"
+            "tick(30000); const away = pick(state.current);"
+            "onRunAway(false); const back = { passAt: passAt(row()), heldMs: row().heldMs, timers: timers.length };"
+            "tick(passAt(row()) - clock); const passed = pick(state.current);"
+            # hidden in the gap after a pass: no next row until it shows again
+            "tick(200); onRunAway(true); tick(20000); const hiddenSeq = row().seq; onRunAway(false);"
+            "tick(RUN.gapMs - 201); const early = row().seq; tick(1); const gap = [hiddenSeq, early, row().seq];"
+            # an answered word is not held
+            "const answered = (() => { go(1); onLane(lanes().right); tick(passAt(row()) - clock); const r = row(); onRunAway(true); return row() === r; })();"
+            "out([due, held, away, back, passed, gap, answered]);")
+        due, held, away, back, passed, gap, answered = res
+        self.assertEqual([held['passed'], held['passAt']], [False, None])
+        self.assertIsNotNone(held['heldAt'])
+        self.assertEqual([away['passed'], away['status']], [False, 'playing'])
+        self.assertEqual(back['passAt'], due + 30000)
+        self.assertEqual(back['heldMs'], 30000)
+        self.assertEqual([passed['passed'], passed['status'], passed['lastPass']['kind']], [True, 'playing', 'idle'])
+        self.assertEqual(gap, [1, 1, 2])
+        self.assertTrue(answered)
+
+    def test_swipes_and_lanes_stay_on_the_track_and_steer_nothing_off_the_play_screen(self):
+        res = self.slot(
+            "go(1); onSwipe(-1); const a = state.current.lane; onSwipe(-1); const b = state.current.lane; onSwipe(1); onSwipe(1); onSwipe(1);"
+            "const c = state.current.lane; onLane(7); const d = state.current.lane;"
+            "state.screen = 'round-end'; onLane(0); const e = state.current.lane; state.screen = 'play';"
+            # a waiting row's word: the dome is unlit, it does nothing
+            "onRunnerDome(); out([a, b, c, d, e, domed]);")
+        self.assertEqual(res, [0, 0, 2, 2, 2, 0])
+
+    def test_each_word_carries_his_lane_and_a_new_round_starts_in_the_middle(self):
+        res = self.slot(
+            "const w1 = runnerPlayWord({ word: 'cat' }, 1, { data: DATA, lane: 2 });"
+            "const w2 = runnerPlayWord({ word: 'dog' }, 1, { data: DATA });"
+            "const w3 = runnerPlayWord({ word: 'pig' }, 1, { data: DATA, lane: 0 });"
+            "out([w1.lane, w2.lane, w3.lane, [w1, w2, w3].every((w) => Number.isInteger(w.seed) && w.row && w.row.seq === 1 && w.row.startAt === null)]);")
+        self.assertEqual(res, [2, 1, 0, True])
+        main = self.code('main.js')
+        self.assertIn('current: playOf(game).word(words[0], stage, { data, lane: 1 }),', self.function('startRound'))
+        self.assertIn('current: playOf(round.game).word(words[nextIndex], state.round.stage, { data: state.data, lane: current.lane }),',
+                      self.function('onNext'))
+        self.assertIn("return { ...runnerWord(entry, data || state.data || {}, stage, newTileId, seeded(seed), lane), seed };",
+                      self.function('runnerPlayWord'))
+        # the wiring: the track after the card, the row timers, the clock
+        # every frame, the arrow keys, the resize, the hidden page
+        self.assertLess(main.index('subscribe(renderCard);'), main.index('subscribe((s) => renderRunner(s, RUNNER_TAPS));'))
+        self.assertIn('subscribe(armRun);', main)
+        self.assertIn('gsap.ticker.add(() => renderRunClock(state, performance.now()));', main)
+        self.assertIn("tap('swipe', e.key === 'ArrowUp' ? -1 : 1);", main)
+        self.assertIn('renderRunner(state, RUNNER_TAPS);', main[main.index("window.addEventListener('resize'"):])
+        self.assertIn('onRunAway(document.hidden);', main[main.index("document.addEventListener('visibilitychange'"):])
+        self.assertIn('const next = nextRow(current, performance.now(), Math.random, { wait: !current.steered });', self.function('runNext'))
+        # the memo of the row heard, the only module global the slot adds
+        self.assertIn('\nlet rowHeard = null;\n', main)
+
+    # --- character.js: the robot on the track ---
+
+    def test_the_robots_runner_moments(self):
+        res = self.run_node(
+            f"const c = await import('{(self.JS / 'character.js').as_uri()}');"
+            "const row = (o = {}) => ({ words: ['cat', 'cow', 'dog'], right: 0, seq: 1, startAt: 1, heldMs: 0, heldAt: null, waiting: false, passed: false, ...o });"
+            "const cur = (o = {}) => ({ word: 'cat', status: 'playing', placed: [null, null, null], misses: 0, lane: 1, row: row(), hint: false, ...o });"
+            "const st = (o = {}) => ({ screen: 'play', roundsStarted: 3, idleBeat: null, lastInput: 0, lives: 3, tuned: true, nudges: 0,"
+            " round: { index: 0, size: 5, results: [], game: 'runner' }, current: cur(), ...o });"
+            "const put = (w) => w.split('').map((ch, i) => ({ letter: ch, tileId: 't' + i, locked: true }));"
+            "const m = (a, b) => c.momentsFor(c.snapshot(a), c.snapshot(b));"
+            "const start = m({ screen: 'stages', roundsStarted: 2, round: { index: 0, size: 5, results: [] }, current: { word: null, placed: [] } }, st());"
+            "const steer = m(st(), st({ current: cur({ lane: 0 }) }));"
+            "const right = m(st(), st({ round: { index: 0, size: 5, results: [{ word: 'cat', correct: true }], game: 'runner' },"
+            " current: cur({ status: 'correct', placed: put('cat'), row: row({ passed: true }) }) }));"
+            "const wrong = m(st(), st({ lives: 2, current: cur({ status: 'wrong', misses: 1, row: row({ passed: true }) }) }));"
+            # the second miss: his plain wrong (no peek duck), then, the next
+            # row with the glowing sign come, his point at it
+            "const wrong2 = m(st({ lives: 2, current: cur({ misses: 1 }) }), st({ lives: 1, current: cur({ status: 'wrong', misses: 2, hint: true, row: row({ passed: true }) }) }));"
+            "const hinted = st({ lives: 1, current: cur({ misses: 2, hint: true, lane: 2, row: row({ seq: 2 }) }) });"
+            "const gate = m(st({ lives: 1, current: cur({ status: 'wrong', misses: 2, hint: true, lane: 2, row: row({ passed: true }) }) }), hinted);"
+            "const again = m(hinted, st({ lives: 1, current: cur({ misses: 2, hint: true, lane: 1, row: row({ seq: 2 }) }) }));"
+            "const reveal = m(st({ lives: 1 }), st({ lives: 0, current: cur({ status: 'revealed', misses: 3, placed: put('cat'), row: row({ passed: true }) }) }));"
+            "const nudge = m(st({ current: cur({ status: 'correct', placed: put('cat') }) }), st({ nudges: 1, current: cur({ status: 'correct', placed: put('cat') }) }));"
+            # no kid idle on the track (the rows keep the pace)
+            "const idle = m(st(), st({ idleBeat: 'sunk' }));"
+            "const wait = c.idleWait(st(), 99999);"
+            "const dirs = [0, 1, 2].map((r) => c.picksFor(['gateHint'], c.snapshot(st({ current: cur({ hint: true, lane: 1, row: row({ right: r }) }) }))));"
+            "const steps = Object.fromEntries(c.variantsOf('gateHint').map((v) => [v.name, v.steps]));"
+            "out([start, steer, right, wrong, wrong2, gate, again, reveal, nudge, idle, wait, dirs, steps, c.linesOf('gateHint'), c.MOMENTS.gateHint.sound]);")
+        start, steer, right, wrong, wrong2, gate, again, reveal, nudge, idle, wait, dirs, steps, lines, sound = res
+        self.assertEqual(start, ['roundStart', 'picture'])
+        self.assertEqual(steer, [])
+        self.assertEqual(right, ['correct'])
+        self.assertEqual(wrong, ['wrong'])
+        self.assertEqual(wrong2, ['wrong'])
+        self.assertEqual(gate, ['gateHint'])
+        self.assertEqual(again, [])
+        self.assertEqual(reveal, ['thirdMiss'])
+        self.assertEqual(nudge, ['domeNudge'])
+        self.assertEqual([idle, wait], [[], None])
+        self.assertEqual(dirs, [{'gateHint': 'up'}, {'gateHint': 'ahead'}, {'gateHint': 'down'}])
+        self.assertEqual([s[0]['hands'] for s in steps.values()], ['pointUp', 'pointUp', 'point'])
+        # never a sink on the track; no line and no clip of its own
+        for variant in steps.values():
+            self.assertTrue(all(st.get('sink', 0) == 0 for st in variant))
+        self.assertEqual([lines, sound], [[], None])
+
+    # --- runnerview.js: the pure part ---
+
+    def view(self, body):
+        return self.run_node(
+            f"const V = await import('{(self.JS / 'runnerview.js').as_uri()}');"
+            f"const R = await import('{(self.JS / 'runner.js').as_uri()}');"
+            f"const C = await import('{(self.JS / 'character.js').as_uri()}');"
+            + body)
+
+    def test_the_lanes_and_the_robot_on_them(self):
+        res = self.view(
+            # his reach up and down on the canvas: his cap, lifted by his
+            # float and his pop, and his base ring
+            "const up = V.TRACK.top + C.AMBIENT.float.y + C.TIMING.pop.body.y; const down = V.TRACK.base;"
+            "const rows = [];"
+            "for (let h = 176; h <= 320; h += 2) { const g = V.geometry(332, h); for (let lane = 0; lane < 3; lane++) {"
+            " const s = V.robotSpot(g, lane); const top = g.lanes.tops[lane]; const bottom = top + g.lanes.h;"
+            " rows.push([h, g.lanes.h, (V.TRACK.base - V.TRACK.top) * g.scale, s.y + up * g.scale - top, bottom - (s.y + down * g.scale),"
+            "  s.y + V.TRACK.top * g.scale - top]); } }"
+            # 360x740: under a one-row rail and under two
+            "const one = V.geometry(332, 242.5); const two = V.geometry(332, 190.5);"
+            "out([rows, V.lanesOf(242.5), one.scale * 358, two.lanes.h, two.scale * 358, one.cx, one.front, V.TRACK]);")
+        rows, lanes, tall, two_h, two_tall, cx, front, track = res
+        for h, lane_h, robot_h, pop_room, base_room, rest_room in rows:
+            self.assertGreaterEqual(lane_h, 56, h)
+            self.assertLessEqual(robot_h, 72.0001, h)
+            # his pop never reaches past the 4px under the rail (or the lane
+            # above), his base never out of his lane
+            self.assertGreaterEqual(pop_room, -track['rail'], h)
+            self.assertGreaterEqual(base_room, 0, h)
+            self.assertGreaterEqual(rest_room, 0, h)
+        self.assertAlmostEqual(lanes['h'], (242.5 - 8) / 3)
+        self.assertEqual(len(lanes['tops']), 3)
+        self.assertAlmostEqual(tall, 72, places=3)
+        self.assertGreater(two_h, 56)
+        self.assertLess(two_tall, 72)
+        self.assertAlmostEqual(cx, 0.22 * 332)
+        self.assertAlmostEqual(front, cx + 152 * 72 / 358 + 2)
+
+    def test_the_signs_fit_every_word_and_the_row_rolls_from_the_edge_to_him_and_off(self):
+        res = self.view(
+            "const fits = [10, 60, 104, 120, 137, 139, 200].map((w) => V.signFit(w));"
+            "const g = V.geometry(332, 242.5); const gw = V.gateWidth(104); const ms = 5000;"
+            "const xs = [0, 0.5, 1].map((p) => V.gateX(p, null, ms, gw, g));"
+            "const after = (kind, t) => V.gateX(1 + t / ms, kind, ms, gw, g);"
+            "const right = [0, 100, 250, 500].map((t) => after('right', t));"
+            "const wrong = [0, 359, 360, 600, 860].map((t) => after('wrong', t));"
+            "const reveal = [0, 419, 920].map((t) => after('reveal', t));"
+            "const unpassed = after(null, 3000);"
+            "out([fits, gw, xs, right, wrong, reveal, unpassed, g.width, g.front, V.gateWidth(0)]);")
+        fits, gw, xs, right, wrong, reveal, unpassed, width, front, frame = res
+        for f in fits:
+            self.assertGreaterEqual(f['font'], 18)
+            self.assertLessEqual(f['font'], 24)
+        # as large as fits: 24px up to TRACK.text, then smaller, 18px at least
+        self.assertEqual([round(f['font'], 3) for f in fits[:3]], [24, 24, 24])
+        self.assertAlmostEqual(fits[4]['font'], 24 * 104 / 137)
+        self.assertEqual([fits[5]['font'], fits[6]['font']], [18, 18])
+        self.assertLessEqual(fits[4]['text'], 104.0001)
+        self.assertEqual(frame, 2 * (9 + 2 + 7))
+        # from TRACK.edge inside the right edge to his front
+        self.assertAlmostEqual(xs[0], width - gw - 4)
+        self.assertAlmostEqual(xs[2], front)
+        self.assertAlmostEqual(xs[1], (xs[0] + xs[2]) / 2)
+        # a right one rolls on at once; a wrong (or idle) one stands while
+        # its sign flashes, a reveal while he slides in; all off the track's
+        # left edge before the next row (RUN.gapMs 900)
+        self.assertAlmostEqual(right[0], front)
+        self.assertLess(right[1], front)
+        self.assertLessEqual(right[3], -gw)
+        self.assertEqual(wrong[:3], [front, front, front])
+        self.assertLessEqual(wrong[4], -gw)
+        self.assertEqual(reveal[:2], [front, front])
+        self.assertLessEqual(reveal[2], -gw)
+        self.assertEqual(unpassed, front)
+        self.assertLess(360 + 500, 900)
+
+    def test_the_signs_and_the_row_from_the_word(self):
+        res = self.view(
+            "const row = (o = {}) => ({ words: ['cat', 'cow', 'dog'], right: 1, seq: 2, startAt: 100, heldMs: 0, heldAt: null, waiting: false, passed: false, ...o });"
+            "const cur = (o = {}) => ({ word: 'cow', status: 'playing', lane: 0, hint: false, row: row(), lastPass: null, seed: 7, ...o });"
+            "const passed = row({ passed: true });"
+            "out([V.signsOf(cur()), V.signsOf(cur({ hint: true })),"
+            " V.signsOf(cur({ status: 'correct', row: passed, lastPass: { seq: 2, lane: 1, kind: 'right' } })),"
+            " V.signsOf(cur({ status: 'wrong', row: passed, lastPass: { seq: 2, lane: 2, kind: 'wrong' } })),"
+            " V.signsOf(cur({ row: passed, lastPass: { seq: 2, lane: 0, kind: 'idle' } })),"
+            " V.signsOf(cur({ status: 'revealed', hint: true, lane: 1, row: passed, lastPass: { seq: 2, lane: 0, kind: 'wrong' } })),"
+            " V.signsOf(cur({ hint: true, lastPass: { seq: 1, lane: 0, kind: 'wrong' } })),"
+            " [V.passKind(cur()), V.passKind(cur({ row: passed, lastPass: { seq: 2, lane: 2, kind: 'wrong' } })), V.passKind(cur({ row: passed })),"
+            "  V.passKind(cur({ status: 'revealed', row: passed }))],"
+            " [V.rowShown(row({ startAt: null })), V.rowShown(row()), V.rowShown(row({ startAt: null, waiting: true })), V.rowShown(row({ startAt: null, passed: true })), V.rowShown(null)],"
+            " [V.running(cur(), 50), V.running(cur(), 100), V.running(cur({ row: row({ waiting: true }) }), 500), V.running(cur({ row: row({ heldAt: 300 }) }), 500),"
+            "  V.running(cur({ status: 'correct' }), 500), V.running(cur({ row: row({ passed: true }) }), 500)],"
+            " V.rowKey(cur()), V.rowSpeed(row(), 100, V.geometry(332, 242.5))]);")
+        plain, hint, right, wrong, idle, reveal, old_pass, kinds, shown, running, key, speed = res
+        self.assertEqual(plain, ['', '', ''])
+        self.assertEqual(hint, ['', 'is-hint', ''])
+        self.assertEqual(right, ['', 'is-right', ''])
+        self.assertEqual(wrong, ['', '', 'is-wrong'])
+        self.assertEqual(idle, ['is-bumped', '', ''])
+        self.assertEqual(reveal, ['is-wrong', 'is-revealed', ''])
+        # a pass of an earlier row says nothing about this one
+        self.assertEqual(old_pass, ['', 'is-hint', ''])
+        self.assertEqual(kinds, [None, 'wrong', 'idle', 'reveal'])
+        self.assertEqual(shown, [False, True, True, True, False])
+        self.assertEqual(running, [False, True, False, False, False, True])
+        self.assertEqual(key, '7:cow:2')
+        self.assertGreater(speed, 0)
+
+    def test_runnerview_keeps_only_a_dom_cache_and_never_sets_state(self):
+        view = self.code('runnerview.js')
+        self.assertNotIn('setState', view)
+        self.assertNotIn('localStorage', view)
+        self.assertEqual(re.findall(r'(?m)^(?:let|var) (\w+)', view), ['built'])
+        self.assertIn('DOM cache', (self.JS / 'runnerview.js').read_text())
+        self.assertEqual(re.findall(r'^import .*$', view, flags=re.M), ["import { RUN, rowAt, rowMs } from './runner.js';"])
+        # the gates take no taps; a lane is a button, its full width and height
+        css = re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+        for rule in ('body[data-game="runner"] .runner-track {', 'body[data-game="runner"] #letter-tray,', 'body[data-game="runner"] #reset-btn {',
+                     'body[data-game="runner"] .letter-boxes {', '.runner-lane {', '.runner-guide {', '.runner-gate.is-hint .runner-sign {',
+                     '.runner-gate.is-right .runner-sign {', '.runner-gate.is-wrong .runner-sign {', '.runner-gate.is-revealed .runner-sign {',
+                     'body[data-game="runner"] #screen-play .robot {', 'body[data-game="runner"] #screen-play .robot-hands {'):
+            self.assertIn(rule, css, rule)
+        track = css[css.rindex('\n.runner-track {'):]
+        track = track[:track.index('}')]
+        for decl in ('overflow: hidden;', 'z-index: 1;', 'min-height: 176px;', 'touch-action: none;', 'flex: 1 1 auto;'):
+            self.assertIn(decl, track, decl)
+        gates = css[css.index('\n.runner-gates,'):]
+        self.assertIn('pointer-events: none;', gates[:gates.index('}')])
+        self.assertIn("lane.type = 'button';", self.function('buildTrack', 'runnerview.js'))
+        self.assertIn('transition: transform var(--run-slide, 180ms) ease-out;', css)
+        # the template: the track in the bench's place, its gates inside
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        play = html[html.index('<div id="screen-play"'):html.index('<div id="screen-round-end"')]
+        self.assertLess(play.index('id="screw-panel"'), play.index('id="runner-track"'))
+        self.assertLess(play.index('id="runner-track"'), play.index('id="runner-gates"'))
+        self.assertLess(play.index('id="runner-gates"'), play.index('class="console"'))
+        # card.js: no slots until the word is answered; controls.js: no check
+        card = self.function('renderCard', 'card.js')
+        self.assertIn('const slots = current.row && !current.placed.every(Boolean) ? [] : current.placed;', card)
+        self.assertIn('renderBoxes(slots.length, slots.length ? current.break : null);', card)
+        self.assertIn('if (current.panel || current.row) return null;', self.function('domeAction', 'controls.js'))
+        self.assertIn('if (current.panel || current.row) return;', self.code('feedback.js'))
+        self.assertIn('if (state.current.row) return null;', self.function('idleWait', 'character.js'))
+
+    def test_docs(self):
+        claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
+        for phrase in ('- `runnerview.js` draws the runner (B-239', '`renderRunner(state, taps)`', '`renderRunClock(state, now)`',
+                       '`runner-track`, `runner-gates`', 'on `body[data-game="runner"]`', 'the runner (M8b, B-239) is built'):
+            self.assertIn(phrase, claude, phrase)
+        progression = ' '.join((self.ROOT / 'PROGRESSION.md').read_text().split())
+        games = progression[progression.index('## Games'):progression.index('## Repetition and stickers')]
+        for phrase in ('the runner is built (B-239)', 'opens at stage 3', 'stays theirs'):
+            self.assertIn(phrase, games, phrase)
+        design = ' '.join((self.ROOT / 'DESIGN.md').read_text().split())
+        self.assertIn('Exception (the runner, BACKLOG B-239)', design)
+        self.assertIn("the gates' other words", design)
+        character = ' '.join((self.ROOT / 'CHARACTER.md').read_text().split())
+        self.assertIn('In a runner round (B-239) he runs on the track', character)

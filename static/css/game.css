@@ -82,6 +82,8 @@
     --glow-zap: color-mix(in srgb, var(--teal-glow) 55%, transparent);
     --scrim: color-mix(in srgb, var(--bench-deep) 72%, transparent);
     --scrim-light: color-mix(in srgb, var(--bench-deep) 50%, transparent);   /* a new game's crate (B-237) */
+    --lane-floor: color-mix(in srgb, var(--bench-deep) 30%, transparent);   /* the runner's lanes, the bench a shade darker (B-239) */
+    --lane-dash: color-mix(in srgb, var(--cream) 50%, transparent);         /* the runner's lane dashes (B-239) */
 
     /* type (DESIGN.md "Type"): Andika Bold for the letter blocks,
        Courier Prime Bold for the split-flap logo and counter. The interim
@@ -4616,13 +4618,332 @@ body[data-game="screw"] #reset-btn {
     opacity: 0;
 }
 
+/* --- The runner, gates mode (BACKLOG B-239, M8b; runnerview.js) ---
+   A round of the runner (screens.js mirrors state.round.game onto
+   body[data-game] on the play screen) shows its test track in the bench's
+   place: from under the rail to the console's top (the 4px flex gaps
+   kept, so a lane never touches the rail or the console), three lanes of
+   the bench a shade darker split by two brass guide rails with rivets,
+   cream dashes along each lane's middle that scroll right to left while a
+   row rolls (runnerview.js sets their speed to the row's own). The bench
+   and the lever are hidden; the rail shows no slots until the word is
+   answered (card.js), so it keeps one slot row's height. At least 176px
+   tall, so a lane is never under 56px (a shorter window pans, as the
+   bench does). Its own stacking context (z-index 1), clipped: a row rolls
+   in past its right edge and off past its left one, and nothing of it can
+   widen the page. Drawn in code, lit from the upper left, in the palette;
+   a new scene object until a design pass (DECISIONS 2026-12-14). */
+.runner-track {
+    display: none;
+}
+
+body[data-game="runner"] .runner-track {
+    display: block;
+}
+
+body[data-game="runner"] #letter-tray,
+body[data-game="runner"] #reset-btn {
+    display: none;
+}
+
+body[data-game="runner"] .letter-boxes {
+    min-height: calc(var(--slot-size) + 2 * var(--rail-pad));
+}
+
+.runner-track {
+    position: relative;
+    z-index: 1;
+    isolation: isolate;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 176px;
+    overflow: hidden;
+    border-radius: 10px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* a lane: its floor (the bench a shade darker, a soft shade along its top
+   edge) and the dashes along its middle; the whole lane is the tap
+   target that steers him there (no focus ring but the keyboard's) */
+.runner-lane {
+    position: absolute;
+    left: 0;
+    right: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background-color: var(--lane-floor);
+    background-image:
+        linear-gradient(90deg, var(--lane-dash) 0 14px, transparent 14px var(--run-dash, 32px)),
+        linear-gradient(to bottom, var(--shadow-lift) 0, transparent 9px);
+    background-size: var(--run-dash, 32px) 3px, 100% 100%;
+    background-repeat: repeat-x, no-repeat;
+    background-position: 0 50%, 0 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    animation: runner-dash 1s linear infinite paused;
+}
+
+.runner-lane:focus {
+    outline: none;
+}
+
+.runner-lane:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -3px;
+}
+
+/* a guide rail between two lanes: a thin brass strip lit along its top,
+   its rivets scrolling with the dashes */
+.runner-guide {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 4px;
+    border-radius: 2px;
+    background-image:
+        radial-gradient(circle at 50% 50%, var(--brass-hi) 0 0.9px, var(--brass-dark) 1.3px 1.7px, transparent 1.9px),
+        linear-gradient(to bottom, var(--brass-hi) 0, var(--brass) 45%, var(--brass-dark) 100%);
+    background-size: var(--run-dash, 32px) 4px, 100% 100%;
+    background-repeat: repeat-x, no-repeat;
+    background-position: 0 0, 0 0;
+    box-shadow: 0 1px 2px var(--shadow-contact);
+    pointer-events: none;
+    animation: runner-rivets 1s linear infinite paused;
+}
+
+/* the track runs while a row rolls toward him (runnerview.js is-rolling;
+   1s per dash at rest, its playbackRate the row's speed) */
+.runner-track.is-rolling .runner-lane,
+.runner-track.is-rolling .runner-guide {
+    animation-play-state: running;
+}
+
+@keyframes runner-dash {
+    from { background-position: 0 50%, 0 0; }
+    to { background-position: calc(-1 * var(--run-dash, 32px)) 50%, 0 0; }
+}
+
+@keyframes runner-rivets {
+    from { background-position: 0 0, 0 0; }
+    to { background-position: calc(-1 * var(--run-dash, 32px)) 0, 0 0; }
+}
+
+/* the row of gates: over the lane floors, under nothing that takes taps
+   (the gates take none: a tap on a gate is its lane's) */
+.runner-gates,
+.runner-row,
+.runner-row-in {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.runner-row {
+    will-change: transform;
+}
+
+.runner-row.is-away {
+    visibility: hidden;
+}
+
+/* a gate: a brass frame the lane's height, its bar on two posts striped
+   amber and charcoal (hazard stripes), holding a cream enamel sign with a
+   brass rim and two rivets, its word in Andika Bold, lowercase, ink, as
+   large as fits (--sign-font, runnerview.js signFit) */
+.runner-gate {
+    position: absolute;
+    left: 0;
+    width: var(--gate-w, 140px);
+    filter: drop-shadow(2px 3px 3px var(--shadow-contact));
+}
+
+.gate-post {
+    position: absolute;
+    top: 2px;
+    bottom: 1px;
+    width: 7px;
+    border-radius: 2px;
+    background: repeating-linear-gradient(135deg, var(--amber-deep) 0 5px, var(--charcoal) 5px 10px);
+    box-shadow: inset 1px 0 0 var(--amber-hi), inset -1px 0 0 var(--brass-dark-lo);
+}
+
+.gate-post-l {
+    left: 0;
+}
+
+.gate-post-r {
+    right: 0;
+}
+
+.gate-bar {
+    position: absolute;
+    left: -2px;
+    right: -2px;
+    top: 0;
+    height: 6px;
+    border-radius: 2px;
+    background: linear-gradient(to bottom, var(--brass-hi) 0, var(--brass) 50%, var(--brass-dark) 100%);
+    box-shadow: 0 1px 0 var(--brass-dark-lo);
+}
+
+.runner-sign {
+    position: absolute;
+    left: 9px;
+    right: 9px;
+    top: 9px;
+    bottom: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--brass);
+    border-radius: 6px;
+    background: linear-gradient(150deg, var(--cream-hi) 0%, var(--cream-hi) 35%, var(--cream) 100%);
+    box-shadow: inset -1px -2px 0 var(--cream-lo), inset 1px 1px 0 var(--cream-hi), 0 0 0 1px var(--brass-dark);
+    transform-origin: 50% 0;
+    font-family: var(--font-block);
+    font-weight: 700;
+    font-size: var(--sign-font, 24px);
+    line-height: 1;
+    color: var(--ink);
+}
+
+/* its two rivets, left and right of the word */
+.runner-sign::before,
+.runner-sign::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    width: 4px;
+    height: 4px;
+    margin-top: -2px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, var(--brass-hi), var(--brass-dark));
+}
+
+.runner-sign::before {
+    left: 2px;
+}
+
+.runner-sign::after {
+    right: 2px;
+}
+
+.sign-word {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+/* his hint (from the word's second miss): the right sign glows amber on
+   every row */
+.runner-gate.is-hint .runner-sign {
+    border-color: var(--amber-deep);
+    box-shadow: inset -1px -2px 0 var(--cream-lo), 0 0 0 2px var(--amber), 0 0 14px 4px var(--glow-amber);
+}
+
+/* the right gate passed: its sign flips up out of his way and turns teal */
+.runner-gate.is-right .runner-sign {
+    border-color: var(--teal-glow);
+    background: var(--teal);
+    color: var(--cream-hi);
+    box-shadow: 0 0 12px 3px var(--glow-teal);
+    animation: runner-flip var(--run-flip, 200ms) ease-in 80ms both;
+}
+
+/* the reveal: the right sign turns amber and flips up as he slides into
+   its lane */
+.runner-gate.is-revealed .runner-sign {
+    border-color: var(--amber-deep);
+    background: var(--amber);
+    box-shadow: 0 0 12px 3px var(--glow-amber);
+    animation: runner-flip var(--run-flip, 200ms) ease-in var(--run-reveal, 180ms) both;
+}
+
+/* a wrong gate he was steered into: its sign flashes red, then flips up */
+.runner-gate.is-wrong .runner-sign {
+    border-color: var(--error-lo);
+    background: var(--error);
+    color: var(--cream-hi);
+    box-shadow: 0 0 12px 3px var(--glow-error);
+    animation:
+        runner-flash var(--run-hold, 360ms) linear both,
+        runner-flip var(--run-flip, 200ms) ease-in var(--run-hold, 360ms) both;
+}
+
+/* nobody steered: the sign in his lane flips up once the row stood */
+.runner-gate.is-bumped .runner-sign {
+    animation: runner-flip var(--run-flip, 200ms) ease-in var(--run-hold, 360ms) both;
+}
+
+@keyframes runner-flip {
+    from { transform: perspective(240px) rotateX(0deg); }
+    to { transform: perspective(240px) rotateX(80deg); }
+}
+
+@keyframes runner-flash {
+    0%, 50%, 100% { opacity: 1; }
+    25%, 75% { opacity: 0.55; }
+}
+
+/* the robot on the track (runnerview.js places his two layers together:
+   the same translate and --ppx on each): his window is the whole canvas,
+   unclipped, over the track (z-index 2, his hands 3: he never sinks on
+   it), sliding between lanes in RUN.slideMs (--run-slide), ease-out */
+body[data-game="runner"] #screen-play .robot {
+    z-index: 2;
+    top: 0;
+    bottom: auto;
+    width: calc(505 * var(--ppx));
+    height: calc(505 * var(--ppx));
+    overflow: visible;
+}
+
+body[data-game="runner"] #screen-play .puppet {
+    left: 0;
+    top: 0;
+}
+
+body[data-game="runner"] #screen-play .robot-hands {
+    z-index: 3;
+    left: 0;
+    top: 0;
+}
+
+body[data-game="runner"] #screen-play .robot,
+body[data-game="runner"] #screen-play .robot-hands {
+    transition: transform var(--run-slide, 180ms) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body[data-game="runner"] #screen-play .robot,
+    body[data-game="runner"] #screen-play .robot-hands {
+        transition: none;
+    }
+
+    .runner-lane,
+    .runner-guide {
+        animation: none;
+    }
+
+    .runner-gate.is-right .runner-sign,
+    .runner-gate.is-revealed .runner-sign,
+    .runner-gate.is-wrong .runner-sign,
+    .runner-gate.is-bumped .runner-sign {
+        animation: none;
+    }
+}
+
 /* --- A new game's icons and its crate (BACKLOG B-237) --- */
 
 /* A game's icon (gameicons.js), drawn in code, its parts from the
    palette: classic's blank cream letter block (lit on its top left edge,
    no letter) over a dark slot in a brass rail, an amber arrow between
    them; the screw puzzle's brass plate with a charcoal hex bolt and a
-   blank cream letter bolt. */
+   blank cream letter bolt; the runner's gate (B-239): a brass frame on
+   two posts striped amber and charcoal, its cream sign three ink dashes. */
 .game-icon {
     display: block;
 }
@@ -4688,6 +5009,36 @@ body[data-game="screw"] #reset-btn {
     fill: none;
     stroke: var(--bench-deep);
     stroke-width: 1.4;
+    stroke-linecap: round;
+}
+
+/* the runner's gate (B-239) */
+.game-icon .gi-frame {
+    fill: var(--brass);
+    stroke: var(--brass-dark);
+    stroke-width: 1;
+}
+
+.game-icon .gi-post {
+    fill: var(--amber-deep);
+    stroke: var(--charcoal);
+    stroke-width: 0.8;
+}
+
+.game-icon .gi-stripe {
+    fill: var(--charcoal);
+}
+
+.game-icon .gi-sign {
+    fill: var(--cream);
+    stroke: var(--brass-dark);
+    stroke-width: 1.2;
+}
+
+.game-icon .gi-dash {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2.2;
     stroke-linecap: round;
 }
 

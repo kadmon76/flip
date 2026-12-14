@@ -74,6 +74,18 @@ slide, nothing else, except the small head-shake of "Speaker locked" (a ±4.5° 
 Pose and movement change together; never more than one change per 300ms.
 `prefers-reduced-motion`: pose swaps only, no sliding.
 
+In a runner round (B-239) he runs on the track: both his layers are lifted
+out of the console onto the bench's place, whole and about 72px tall (his
+size for a lane), standing in his lane at `RUN.runnerX` across, and a tap
+on a lane slides him there (`RUN.slideMs`, 180ms; under reduced motion he
+is just there). He never covers the rail or a console control. His moments
+are classic's where they mean the same (round start, picture, correct,
+wrong check, the reveal, the dome nudge), with no sink and no peek duck (a
+sink would drop him off the track, and the rows keep the pace, so there is
+no kid idle, no All slots filled and no press nudge); the second miss is
+his plain Wrong check, and when the next row comes with the right sign
+glowing he points at it (Gate hint).
+
 ## During a boss (BACKLOG B-232)
 The boss screen is the play scene, so he stands behind the console's left
 third as ever, alive (floating, blinking, talking with his voice). He is
@@ -102,6 +114,7 @@ lines):
 | Block placed (into a slot: from the bench, from another slot, or swapping one out) | rest pose, a glance down, then ahead; while the kid drags a block his eyes and head follow it | swipe | — | always | — |
 | Block returned (to the bench by tap, drag or the reset lever) | as Block placed | — | — | always | — |
 | Bolt placed (screw puzzle, B-236: the kid taps the next letter's bolt, which turns out and flies to its slot) | as Block placed: rest pose, a glance down, then ahead | — (the bolt's ratchet and clink are the puzzle's, made in code) | — | always | — |
+| Gate hint (runner, B-239: a row comes with the right sign glowing, from the word's second miss) | happy, eyebrows up, a small pop, pointing at the glowing gate (up, ahead or down from his lane), then rest | — | — (the hint pool's lines are about a letter) | each hinted row | — |
 | Plate fell (screw puzzle, B-236: a tap takes out a plate's last bolt and the plate falls off the panel as the bolt leaves; it comes instead of Bolt placed when both happen) | as Block placed; about 1 in 5 times excited instead: wide eyes, eyebrows up, a gasp and a pop, eyebrows jumping, then rest | — (the plate's clang is the puzzle's, made in code) | — | always | — |
 | All slots filled | points at the dome, eyes wide; about 4 in 10 times extra excited (double pop, finger wagging, eyebrows jumping); from the third round, as Block placed | swipe | none (B-226: his `press` line may come later, Press nudge) | first 2 rounds since the page was loaded (not stored) | — (his `press` line: Press nudge) |
 | Press nudge (B-226: All slots filled, and the kid has neither pressed the dome nor moved a block for a random 4–7 s; a move or a press cancels it and the next fill starts the wait again; not the tutorial word) | his point at the dome, as All slots filled (he is still pointing) | — | `press`; only while he is quiet | at most once per word, in the first 2 rounds since the page was loaded (where All slots filled points at the dome) | rare (1/3) |

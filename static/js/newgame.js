@@ -46,9 +46,11 @@ export function clean(raw, games = GAMES) {
 // progress.js load(), and `themes`, state.themes) whose new-game moment is
 // not in `record` yet: the games that just unlocked, in `games` order
 // (classic never: it is there from the start). Empty before any unlock.
+// `had` goes to unlocked too (BACKLOG B-239), so a game the player was
+// given stays theirs when the table moves it to a later stage.
 export function newGames(progress, themes, record, games = GAMES) {
     const had = clean(record, games).moments;
-    return unlocked(progress, themes, games).filter((id) => id !== CLASSIC && !had.includes(id));
+    return unlocked(progress, themes, games, had).filter((id) => id !== CLASSIC && !had.includes(id));
 }
 
 // The stage map's shelf of game icons (crate.js, stagemap.js): classic,

@@ -7,9 +7,10 @@
 // results are stored with `counts: false` (resultOf), which progress.js
 // afterRound leaves out of `solved`, which earns no sticker (main.js
 // settle), and which keeps a word on the missed list even when right
-// (missed.js afterRound). Built: classic (today's spelling game) and the
-// screw puzzle (BACKLOG B-236, M8a; screw.js); each later game adds its row
-// when it is built.
+// (missed.js afterRound). Built: classic (today's spelling game), the
+// runner's gates mode (BACKLOG B-239, M8b; runner.js, runnerview.js), a
+// recognition game, and the screw puzzle (BACKLOG B-236, M8a; screw.js);
+// each later game adds its row when it is built.
 //
 // Pure: no DOM, no storage, no module state; a Django test runs it through
 // node. The last game played is kept per player by lastgame.js, the slot
@@ -24,11 +25,13 @@ import { stations } from './progress.js';
 // `words`: 'round', the round's words (round.js pickRound), or 'solved',
 // the player's solved words across themes, played only with `minWords` of
 // them at least (playable).
-// The screw puzzle opens at stage 2 until the runner's gates mode (M8b)
-// is built, then at stage 3, as M8's table has it (BACKLOG B-236).
+// With the runner built (BACKLOG B-239) the screw puzzle opens at stage 3,
+// as M8's table has it; a player who already has it keeps it (unlocked's
+// `had`).
 export const GAMES = [
     { id: 'classic', unlockStage: 1, spelling: true, words: 'round' },
-    { id: 'screw', unlockStage: 2, spelling: true, words: 'round' },
+    { id: 'runner', unlockStage: 2, spelling: false, words: 'round' },
+    { id: 'screw', unlockStage: 3, spelling: true, words: 'round' },
 ];
 
 // The game every round falls back to: always unlocked, the tutorial
@@ -36,9 +39,10 @@ export const GAMES = [
 export const CLASSIC = 'classic';
 
 // The games whose words take no boost (BACKLOG B-236; M8a: boosts are off
-// in the screw puzzle for now): boosttray.js keeps the boost button off
-// while a round of one plays.
-export const NO_BOOSTS = ['screw'];
+// in the screw puzzle for now; B-239: the runner's words have no letters to
+// boost): boosttray.js keeps the boost button off while a round of one
+// plays.
+export const NO_BOOSTS = ['screw', 'runner'];
 
 // Whether a round of game `id` plays without boosts (NO_BOOSTS).
 export function boostsOff(id) {
@@ -70,8 +74,11 @@ export function isRecognition(id, games = GAMES) {
 // (state.themes, [{ name, stages }]) with `progress` (progress.js load(),
 // every theme's), so a game unlocks once, not per theme. A game of the
 // first stage is unlocked from the start, also before the themes are
-// loaded.
-export function unlocked(progress, themes, games = GAMES) {
+// loaded. A game of `had` (the ids whose new-game moment the player has
+// had, newgame.js `moments`; BACKLOG B-239) stays unlocked whatever its
+// stage now, so a game a player was given is never taken back when the
+// table moves it to a later stage.
+export function unlocked(progress, themes, games = GAMES, had = []) {
     const all = progress && typeof progress === 'object' ? progress : {};
     const open = new Set([STAGES[0]]);
     for (const theme of Array.isArray(themes) ? themes : []) {
@@ -80,7 +87,8 @@ export function unlocked(progress, themes, games = GAMES) {
             if (s.open) open.add(s.stage);
         }
     }
-    return (Array.isArray(games) ? games : []).filter((g) => g && open.has(g.unlockStage)).map((g) => g.id);
+    const given = new Set(Array.isArray(had) ? had : []);
+    return (Array.isArray(games) ? games : []).filter((g) => g && (open.has(g.unlockStage) || given.has(g.id))).map((g) => g.id);
 }
 
 // The player's solved words across themes (progress.js `solved` of every
