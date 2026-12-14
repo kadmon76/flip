@@ -248,7 +248,7 @@ Block into slot → `swipe/` (not a block back to the bench or the reset
 lever; the reveal fly-in plays no swipe, only his `reveal-open` line or the error clip). One voice clip at a
 time; a new one cuts the previous, except the target word: the word stops
 the voice clip playing, and a voice clip due while the word plays is
-dropped. How often he speaks is CHARACTER.md's Says column (B-226): a sometimes or rare line is dropped while he talks and for 8 s after his voice went quiet, and a dropped line plays no clip in its place. The swipe, the TV's tune-in hiss (B-214, made in code), the win's chime (B-227, made in code), a word's own win's sounds (B-228, made in code), the round end's fanfare (B-230, made in code; his end line waits for it), the boss's sounds (B-232, made in code), the screw puzzle's (B-236, made in code: a ratchet, a clink, a clang, a thunk; quieter than his voice) and a new game's crate's (B-237, made in code: a thud as it lands, a creak, a burst as it opens; a tap that skips the crate stops them) are effects and may overlap anything. Muted: nothing
+dropped. How often he speaks is CHARACTER.md's Says column (B-226): a sometimes or rare line is dropped while he talks and for 8 s after his voice went quiet, and a dropped line plays no clip in its place. The swipe, the TV's tune-in hiss (B-214, made in code), the win's chime (B-227, made in code), a word's own win's sounds (B-228, made in code), the round end's fanfare (B-230, made in code; his end line waits for it), the boss's sounds (B-232, made in code), the screw puzzle's (B-236, made in code: a ratchet, a clink, a clang, a thunk; quieter than his voice) and a new game's crate's (B-237, made in code: a thud as it lands, a creak, a burst as it opens; a tap that skips the crate stops them) and the runner's (B-240, made in code: a whoosh on a lane change, a click as a right sign flips up, a clang and a low buzz on a wrong bump, a thud on a bump nobody steered, a rising whirr as the reveal steers him; quieter than his voice) are effects and may overlap anything. Muted: nothing
 plays; a speaker tap that would play the word is ignored, and the robot's head-shake still comes, silently. All playback goes through `audio.js`.
 
 ## Other screens (interim, until designed)
@@ -280,6 +280,18 @@ The thief bot at the end of every stage (PROGRESSION.md "Bosses"; the approved m
 - **Ways in:** on the stage map a station whose boss waits has the thief's face on its top right corner, pulsing, and is the start; a beaten boss shows the part there. The round end of a round that just cleared its stage has a pulsing button with the thief's face between themes and play again.
 - **Sound:** all made in code (audio.js): flip, drumroll, alarm, clank, cackle, tick, zap, hit, buzz, swap slide, boom, fanfare (and whoosh, swell, escape, gear, and the win's chime on a fake caught or called out), effects the mute stops; the robot's voice is only the words he reads.
 - **Reduced motion:** no shake, no flying cards (they fade), the thief slides without bouncing and fades in and out, no sparks or bolts, the alarm light and the pulses stand still; the clock still runs.
+
+## Runner (BACKLOG B-239, B-240)
+The track fills the bench's box: three lanes of the bench's wood, darker, split by two brass guide rails, with cream dashes that scroll at the row's speed while it rolls and on at 0.35 of it once the word is answered. Gates come in from the right edge (hazard-striped posts, a brass bar, a cream sign with a word). The robot runs on the left, about 72 px tall, cream puffs drifting back from his base ring (at full rate while a row rolls, slower once the word is answered or while no row rolls).
+- **Start:** he rises from behind the console onto the track as the round starts (300 ms, ease-out), clipped at the track's edge so he never crosses the console.
+- **Lane change:** he slides (180 ms, ease-out) and leans 8° toward the lane and back, his eyes and head turning first.
+- **Right pass:** the sign turns teal and flips up (rotateX, 200 ms, 80 ms after he reaches it) with a teal flash and a ring of 8 cream and teal sparks; he zips through (12 px forward and back); the word's letters fly from the sign into the slots one after another (the reveal's fly-in, 300 ms each, 120 ms apart), each slot opening as its letter sets off; then the slots pulse.
+- **Wrong pass:** he bumps the sign and bounces back 14 px (180 ms); the sign shakes ±4 px, flashes `--error` red, then flips up and the row rolls on; a bulb goes off.
+- **Nobody steered:** a soft bump; the sign flips up, no red.
+- **Hint:** the right sign's amber glow pulses on the dome's 1.2 s.
+- **Reveal:** after the bump he slides himself into the right lane, waits 300 ms, then passes as on a right pass, in amber.
+- **Reduced motion:** he fades in instead of rising; no puffs, lean, bounce, zip or sparks; the flash stays, flips and flying letters become fades and the hint's glow is steady; the rows still roll and he changes lanes without sliding.
+- **Sound** (made in code, effects the mute stops, quieter than his voice): a whoosh on a lane change, a click as a right sign flips up, a clang and a low buzz on a wrong bump, a thud on a bump nobody steered, a rising whirr as the reveal steers him. Without sound every outcome shows: the teal flip and the letters landing, the red sign, the bump and the bulb, the amber glow, his own steering.
 
 ## Screenshots (implementer produces, reviewer checks)
 - `tools/shot.mjs`, viewport 360x740, device scale 2, saved under

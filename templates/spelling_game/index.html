@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=46">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=47">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -345,27 +345,31 @@
             </div>
             <img class="console-body" src="{% static 'images/ui/console.webp' %}" alt="" />
             <div class="robot-hands" aria-hidden="true">
-                <div class="part hands-in">
-                    <div class="part hands-float">
-                        <div class="part hand hand-L">
-                            <div class="part hand-drift">
-                                <div class="part hand-flip">
-                                    <img class="shape-rest on" data-shape="rest" src="{% static 'images/ui/robot/hand-restL.png' %}" alt="" />
-                                    <img class="shape-wave mirror" data-shape="wave" src="{% static 'images/ui/robot/hand-wave.png' %}" alt="" />
-                                    <img class="shape-point mirror" data-shape="point" src="{% static 'images/ui/robot/hand-point.png' %}" alt="" />
-                                    <img class="shape-ball mirror" data-shape="ball" src="{% static 'images/ui/robot/hand-ball.png' %}" alt="" />
-                                    <img class="shape-palm mirror" data-shape="palm" src="{% static 'images/ui/robot/hand-palm.png' %}" alt="" />
+                <!-- the runner's lean, bumps and zips turn and move this layer
+                     (runnerfx.js, BACKLOG B-240): character.js never tweens it -->
+                <div class="part hands-run">
+                    <div class="part hands-in">
+                        <div class="part hands-float">
+                            <div class="part hand hand-L">
+                                <div class="part hand-drift">
+                                    <div class="part hand-flip">
+                                        <img class="shape-rest on" data-shape="rest" src="{% static 'images/ui/robot/hand-restL.png' %}" alt="" />
+                                        <img class="shape-wave mirror" data-shape="wave" src="{% static 'images/ui/robot/hand-wave.png' %}" alt="" />
+                                        <img class="shape-point mirror" data-shape="point" src="{% static 'images/ui/robot/hand-point.png' %}" alt="" />
+                                        <img class="shape-ball mirror" data-shape="ball" src="{% static 'images/ui/robot/hand-ball.png' %}" alt="" />
+                                        <img class="shape-palm mirror" data-shape="palm" src="{% static 'images/ui/robot/hand-palm.png' %}" alt="" />
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                        <div class="part hand hand-R">
-                            <div class="part hand-drift">
-                                <div class="part hand-flip">
-                                    <img class="shape-rest on" data-shape="rest" src="{% static 'images/ui/robot/hand-restR.png' %}" alt="" />
-                                    <img class="shape-wave" data-shape="wave" src="{% static 'images/ui/robot/hand-wave.png' %}" alt="" />
-                                    <img class="shape-point" data-shape="point" src="{% static 'images/ui/robot/hand-point.png' %}" alt="" />
-                                    <img class="shape-ball" data-shape="ball" src="{% static 'images/ui/robot/hand-ball.png' %}" alt="" />
-                                    <img class="shape-palm" data-shape="palm" src="{% static 'images/ui/robot/hand-palm.png' %}" alt="" />
+                            <div class="part hand hand-R">
+                                <div class="part hand-drift">
+                                    <div class="part hand-flip">
+                                        <img class="shape-rest on" data-shape="rest" src="{% static 'images/ui/robot/hand-restR.png' %}" alt="" />
+                                        <img class="shape-wave" data-shape="wave" src="{% static 'images/ui/robot/hand-wave.png' %}" alt="" />
+                                        <img class="shape-point" data-shape="point" src="{% static 'images/ui/robot/hand-point.png' %}" alt="" />
+                                        <img class="shape-ball" data-shape="ball" src="{% static 'images/ui/robot/hand-ball.png' %}" alt="" />
+                                        <img class="shape-palm" data-shape="palm" src="{% static 'images/ui/robot/hand-palm.png' %}" alt="" />
+                                    </div>
                                 </div>
                             </div>
                         </div>

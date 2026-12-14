@@ -1,6 +1,7 @@
 // celebrate.js — one-shot motion for the two reward beats (DESIGN
-// "Feedback", "Motion"): a correct check pulses the slots once and small
-// cogs, one per gear the word earns, fly from the TV into the console's
+// "Feedback", "Motion"): a correct check pulses the slots once (a runner
+// word's once its letters have flown in from its sign, BACKLOG B-240) and
+// small cogs, one per gear the word earns, fly from the TV into the console's
 // gear counter, whose count flips up as they land (BACKLOG B-218), setting
 // off as the TV's win ends (B-227: picture.js WIN_MS); the TV's own win,
 // its warm flash and its sparks start in picture.js (BACKLOG B-222); the
@@ -25,6 +26,7 @@ import { motionFor } from './motion.js';
 import { wordGears } from './gears.js';
 import { cog, countText, showCount } from './cogs.js';
 import { WIN_MS } from './picture.js';
+import { lettersLand } from './runnerfx.js';
 
 // Render cache (like the `tiles` Map in card.js): what the last render
 // showed, so a transition can be told from a re-render; `gears` is the
@@ -43,7 +45,9 @@ export function renderCelebrate(state) {
     last = { screen, status, gears: state.gears, opened };
 
     if (status === 'correct' && prev.status !== 'correct') {
-        pulseBoxes();
+        // a runner word's letters fly from its sign into the slots first
+        // (BACKLOG B-240, runnerfx.js): the slots pulse once they have landed
+        pulseBoxes(current.row ? lettersLand(current.word.length, reducedMotion()) / 1000 : 0);
         flyGears(prev.gears, state.gears, wordGears((state.round.results || [])[state.round.index]));
     } else if (status !== 'correct' && prev.status === 'correct') {
         settle(document.querySelectorAll('#letter-boxes .letter-box'));
@@ -143,12 +147,15 @@ function settle(els) {
 
 // Every box scales up to `m.scale` and back once (yoyo), ease-out both
 // ways, within `m.duration`. Reduced motion: a short opacity fade instead.
-function pulseBoxes() {
+function pulseBoxes(delay = 0) {
     const boxes = document.querySelectorAll('#letter-boxes .letter-box');
     if (!boxes.length) return;
     const m = motionFor('pulse', reducedMotion());
     gsap.killTweensOf(boxes);
     const done = () => gsap.set(boxes, { clearProps: 'transform,opacity' });
+    // `delay` seconds from now (a runner word's letters landing); nothing
+    // is set on the slots before it
+    const later = delay > 0 ? { delay, immediateRender: false } : {};
     if (m.duration > 0) {
         gsap.fromTo(boxes, { scale: 1 }, {
             scale: m.scale,
@@ -159,9 +166,10 @@ function pulseBoxes() {
             repeat: 1,
             transformOrigin: '50% 50%',
             onComplete: done,
+            ...later,
         });
     } else if (m.fade > 0) {
-        gsap.fromTo(boxes, { opacity: 0.4 }, { opacity: 1, duration: m.fade, ease: m.ease, onComplete: done });
+        gsap.fromTo(boxes, { opacity: 0.4 }, { opacity: 1, duration: m.fade, ease: m.ease, onComplete: done, ...later });
     }
 }
 

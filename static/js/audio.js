@@ -63,7 +63,15 @@
 //     the thud as it lands, the creak of its lid, the burst as it opens),
 //     through one gain of CRATE_GAIN; crate.js plays them as its moment
 //     starts (crateSound, its schedule: crateSounds) and stops them when a
-//     tap skips it (stopCrateSound).
+//     tap skips it (stopCrateSound);
+//   - the runner's sounds (BACKLOG B-240): effects made in code
+//     (RUNNER_SFX: a short whoosh on a lane change, a bright click as a
+//     right sign flips up, a hollow clang and a low buzz on a wrong bump,
+//     a dull thud on a bump nobody steered, a rising whirr as the reveal
+//     steers him), through one gain of RUNNER_GAIN, quieter than his
+//     voice; runnerfx.js plays each transition's at the times its motion
+//     has (runnerSound, its schedule: fxPlan's `sounds`). The win's chime
+//     still comes with the TV's win (winSound).
 // On iPhone the silent switch would mute all of the Web Audio sound: at
 // the first gesture the page asks to play like a media app
 // (navigator.audioSession, where there is one) and a silent clip made in
@@ -169,7 +177,7 @@ export const FILES = {
 // made in code), the round end's fanfare (B-230; made in code, before
 // his end line, not under it), the screw puzzle's sounds (B-236; made
 // in code) and a new game's crate (B-237; made in code).
-export const CHANNEL = { correct: 'voice', error: 'voice', swipe: 'fx', locked: 'voice', hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', word: 'voice', line: 'voice' };
+export const CHANNEL = { correct: 'voice', error: 'voice', swipe: 'fx', locked: 'voice', hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', word: 'voice', line: 'voice' };
 
 // The TV's tune-in hiss (BACKLOG B-214, design/reference/tv-motion.html
 // hiss()): white noise `tail` s longer than the hiss, its first samples
@@ -589,6 +597,43 @@ export const CRATE_SFX = {
     },
 };
 
+// --- The runner's sounds (BACKLOG B-240) ---
+
+// The runner's sounds, made in code: name -> (kit, t, ...args), started at
+// context time `t` with sfxKit's tone and noise, through one gain of
+// RUNNER_GAIN (starting values, DECISIONS 2026-12-14; the boss's recipes,
+// B-232, where they fit):
+//   whoosh  a lane change: the boss's whoosh (a band of noise sweeping up)
+//           cut to the slide's length, `dur` s
+//   click   a right sign flipping up: a tick of bright noise and a short
+//           triangle ping gliding up
+//   clang   a wrong bump: a hollow ring of three low metal partials and a
+//           knock
+//   buzz    then the low buzz: the boss's buzz (two sawtooths 7 Hz apart)
+//   thud    a bump nobody steered: a dull low knock, no ring
+//   whirr   the reveal steering him: the word wins' whirr (a sawtooth and a
+//           sine gliding up), `dur` s
+// RUNNER_GAIN is under SFX_GAIN (0.55), as the screw puzzle's, so the
+// runner stays quiet next to his voice.
+export const RUNNER_GAIN = 0.35;
+export const RUNNER_SFX = {
+    whoosh(k, t, dur = 0.18) { k.noise(t, { dur, peak: 0.22, f: 500, f1: 2600, q: 1.6 }); },
+    click(k, t) {
+        k.noise(t, { dur: 0.018, peak: 0.2, type: 'highpass', f: 3800 });
+        k.tone(t, { type: 'triangle', f0: 1900, f1: 2500, dur: 0.06, peak: 0.14, a: 0.002 });
+    },
+    clang(k, t) {
+        for (const [f, p] of [[196, 0.22], [415, 0.12], [740, 0.06]]) k.tone(t, { type: 'sine', f0: f, f1: f * 0.96, dur: 0.42, peak: p, a: 0.003 });
+        k.noise(t, { dur: 0.05, peak: 0.25, type: 'lowpass', f: 1200 });
+    },
+    buzz(k, t) { BOSS_SFX.buzz(k, t); },
+    thud(k, t) {
+        k.tone(t, { type: 'sine', f0: 110, f1: 55, dur: 0.15, peak: 0.4, a: 0.004 });
+        k.noise(t, { dur: 0.05, peak: 0.12, type: 'lowpass', f: 500 });
+    },
+    whirr(k, t, dur = 0.3) { SFX.whirr(k, t, dur); },
+};
+
 // The clips a boss fetches as it starts (pure): its words' own clips (the
 // cards' `audio`, each once), which the robot reads; nothing else of his
 // voice is said in a boss.
@@ -960,7 +1005,7 @@ let ctx = null;             // the AudioContext, made on the first gesture
 // (BACKLOG B-229: a clip a pool at first, one more after each play), and a
 // file two pools name ('hmm no' in error and locked) has one.
 const soundClips = new Map();
-const live = new Set();     // sources now playing (or due, B-224): the pooled clips, his new voice's (B-223, B-224), the TV's hiss (B-214), the win's chime (B-227), a word's own win's sounds (B-228), the round end's fanfare (B-230), the boss's sounds (B-232), the screw puzzle's (B-236) and a new game's crate (B-237), { src, kind }
+const live = new Set();     // sources now playing (or due, B-224): the pooled clips, his new voice's (B-223, B-224), the TV's hiss (B-214), the win's chime (B-227), a word's own win's sounds (B-228), the round end's fanfare (B-230), the boss's sounds (B-232), the screw puzzle's (B-236), a new game's crate (B-237) and the runner's (B-240), { src, kind }
 // When his voice last went quiet (BACKLOG B-226): the performance.now() ms
 // at which a clip of his voice last ended or was cut (-Infinity before he
 // ever spoke), for the quiet gap (character.js CHATTER.TALK_GAP, saysLine).
@@ -1445,7 +1490,7 @@ function reducedMotion() {
 // (quietFor); one it drops plays only its effect (and the lines it always
 // says).
 function speak(moments, s, prev, now) {
-    const picks = picksFor(moments, now);
+    const picks = picksFor(moments, now, prev);
     const ready = (url) => !!bufferOf(url);
     const word = s.current && s.current.word;
     const quiet = quietFor();
@@ -1769,6 +1814,47 @@ export function crateSound(schedule) {
 export function stopCrateSound() {
     for (const entry of [...live]) {
         if (entry.kind === 'crate') stopSource(entry);
+    }
+}
+
+// --- The runner (BACKLOG B-240) ---
+
+// Each source of the runner's sounds joins the playing ones as 'runner'
+// until it ends, so the mute stops it.
+function keepRunner(...sources) {
+    for (const src of sources) {
+        const entry = { src, kind: 'runner' };
+        live.add(entry);
+        src.onended = () => live.delete(entry);
+    }
+}
+
+// The runner's sounds of one transition (runnerfx.js calls it as its
+// motion starts): `schedule` ([[name, at s from now, ...args]], runnerfx.js
+// fxPlan's `sounds`), each of RUNNER_SFX at its time through one gain of
+// RUNNER_GAIN. Effects: they may overlap anything. Muted or before the
+// first gesture: nothing (the motion shows every outcome without them).
+export function runnerSound(schedule) {
+    if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;
+    try {
+        if (ctx.state !== 'running') {
+            const p = ctx.resume();
+            if (p && p.catch) p.catch(() => {});
+        }
+        const t0 = ctx.currentTime || 0;
+        let kit = null;
+        for (const [name, at, ...args] of schedule) {
+            if (!hasOwn(RUNNER_SFX, name) || typeof at !== 'number') continue;
+            if (!kit) {
+                const out = ctx.createGain();
+                out.gain.value = RUNNER_GAIN;
+                out.connect(ctx.destination);
+                kit = sfxKit(ctx, out, keepRunner);
+            }
+            RUNNER_SFX[name](kit, t0 + at, ...args);
+        }
+    } catch (e) {
+        // no sound here; the runner still plays
     }
 }
 
