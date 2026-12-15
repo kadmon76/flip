@@ -814,6 +814,154 @@ Planned by Claude on 2026-12-13 (ROADMAP.md). M9, the music machine, comes first
   - Screenshots at 360x740: `runner-crate.png` (the crate opening with the gate icon), `runner-shelf.png` (the shelf with classic, screw and runner), `runner-demo.png` (the row waiting, the mitten on the right lane). Checklist passes.
 - status: done: https://github.com/kadmon76/flip/pull/138
 
+## M10 — Polish pass (ROADMAP.md)
+Planned by Claude on 2026-12-15 (ROADMAP.md). M9, the music machine, comes first in the roadmap's order but still waits for its carousel mock and sounds (issue #131); M8a and M8b are built. This milestone is the roadmap's third goal, "feel": the polish a real game has. Screens change like a machine's, clearing a stage feels like a win, the menus have music, the sounds belong to the lab, and the robot is with the kid on every screen of a round, not only on the play screen. No rule of play, no save and no number of the game changes. Everything is drawn or made in code: the music and the sounds with Web Audio in audio.js, the robot from his puppet parts as on the start screen and in the crate. No new file, no new dependency, no content.
+
+**The calls.**
+- **Screen changes** fade through the lab's dark: the new screen shows at once under a `--bench-deep` veil that fades away in 200 ms, over the screens and under the header and the frame (the machine's body, which stay). It is not a true cross-fade of two screens: each screen's look is keyed on `body[data-screen]` and the backdrops differ, so the old screen cannot stay on screen looking like itself while the new one comes.
+- **The robot on the menu screens** (the theme screen, the stage map, the round end): his whole puppet, about 84px tall, hovering and alive (floating, breathing, blinking), talking with his voice as on the play screen. He stands beside the sticker book button, beside the station the kid plays next (pointing at it), and left of the stars. Not on the sticker book or the boss screen; the start screen keeps its still, waving robot.
+- **A stage cleared**: after the stars, the stage's bulb flares big with sparks and a rising sound. He cheers and says a `stage` line (his voice has 3, unused so far) in place of his end line. Then what comes next is announced: the thief pops up behind the score panel, holding the part, and laughs. When beating him will open a stage that brings a new game, a small sealed crate sits on the next stage's bulb.
+- **Music**: "the lab radio", a lounge loop made in code: 92 bpm in F, vibraphone chords, a walking plucked bass, soft brushes and, on its second half, a theremin's tune; 8 bars, about 21 s, looping on the bar. It plays at its level on the menu screens, at a third of it under play, and is off on the boss screen (the thief's ticking clock is the music there). It ducks under the robot's voice and the word. It has its own toggle, a cream note glyph left of the mute switch on the menu screens; the mute still silences everything. The prototype's music files in `static/sounds/background/` stay unused: its two 4-minute tracks (3.8 and 5.7 MB) would break B-229's start budget, and its 9 s loop repeats too soon.
+- **Sounds**: the block's swipe becomes the clack of a clay block landing in its brass slot; a bulb going off gets a short electric fizzle; a boost the kid can't afford gets a dud latch click; each cog landing in the gear counter gets a brass clink. The prototype character's voice clips (`static/sounds/correct/`, `error/`) are no longer played in place of the robot's own lines, which now cover every moment that used them. The files stay in the repo, unused, like `tada.mp3`.
+
+### B-242 Screens fade through the dark instead of switching
+- why: screens switch at once today (`display`), which feels like a web page, not a machine (ROADMAP M10; "Later / not now": "Screen change crossfade 200ms ... has no backlog item").
+- acceptance:
+  - **The fade.** On every change of `state.screen`, and as the page first shows the start screen, a veil of `--bench-deep` jumps to opaque and fades away in `FADE.ms` (200 ms, ease-out). The veil sits over the screens and under the header, the boost layer, a new game's crate (`#newgame`) and the frame. The new screen is shown at once under it (`display`, as today), so every render still measures a shown screen. The header and the frame stay; they are the machine's body. There is no fade between the play screen and the boss (they share a container, and the boss's entrance has its own lights), and none on a re-render of the same screen.
+  - **No input blocked.** The veil takes no taps, and the new screen takes taps at once (DESIGN "Never block input for more than 300ms").
+  - **Reduced motion.** The same fade plays (it is an opacity fade, DESIGN "Feedback").
+  - **Nothing missed under it.** One-shots that start with the new screen (the round end's stars, a new game's crate, the TV's tune-in, the boss's entrance) start as today, with no delay added. Their first 200 ms are dimmed under the veil, never hidden.
+  - **The pure part**, in screens.js with no DOM: `FADE` (`{ ms, ease }`, starting values in DECISIONS) and `fades(prev, now)`: true for a screen change that fades, false for the same screen and between 'play' and 'boss'. screens.js keeps the screen it last showed as a render cache; the veil is a DOM cache. New id `screen-veil` (DECISIONS).
+  - **Tests through `node`**: `fades` for every pair of screens; `FADE`; `renderScreens` with a stand-in DOM fades once per change and never on a re-render.
+  - **Docs**: DESIGN.md "Motion" (the screen fade); CLAUDE.md, the screens.js bullet (the veil, its render cache) and the ids list.
+  - **Screenshots** at 360x740:
+    - `fade-mid.png`: 80 ms after a tap on a stage station, the play screen half up under the veil.
+    - `fade-end.png`: the same screen, settled.
+    - `fade-round-end.png`: 80 ms into the round end, the first star popping under the veil.
+    - The page's scrollWidth/scrollHeight, read on every animation frame during a fade, stated.
+    - Checklist passes.
+
+### B-243 The robot on the theme screen, the stage map and the round end
+- why: the robot is the reason the kid keeps playing (CLAUDE.md "What this is"), but he is drawn only on the play screen, so his greeting, his round-end lines and his key line come from nowhere (ROADMAP M10; "Later / not now": the visual mascot, and the round end's moment not shown since B-115).
+- acceptance:
+  - **Him, whole.** On the theme screen, the stage map and the round end he is drawn from his puppet parts: body, head, the visor's eyes and scope mouth as on the play screen, eyebrows, mittens. He is built as the start screen and the crate build him, not from the old still poses. He is whole and hovering, about 84px from his cap to his base ring at 360 wide, with DESIGN's contact shadow, and he takes no taps. One puppet in a host the screens share, or one per screen: the implementer's choice, in DECISIONS.
+  - **Where he stands.**
+    - Theme screen: bottom left, beside the sticker book button, looking up at the cards.
+    - Stage map: beside the station the kid plays next (progress.js `stations`' `start`), in the empty half of its row, turned toward it and pointing at it (his tutorial point). When that station's boss waits, he points at the thief's face on it. When the start station changes, he is beside the new one on the next render.
+    - Round end: left of the stars, his base about level with the stage bulbs. The stars and the spare bulb move right to make room, and may shrink to 48px.
+    - He is never over a tap target, a card, a station, a star, a bulb, a word row, the key or the boss button. At 360x740 and at 360x640 nothing is clipped and the page scrolls no more than today.
+    - He is hidden while a new game's crate plays (`state.crate`): the crate's robot is him.
+  - **Alive.** As on the play screen (CHARACTER.md "Poses"), from character.js's numbers (`AMBIENT`, `TIMING`): he floats, breathes, his hands drift, he blinks (sometimes twice) and his eyes wander. Web Animations only, on elements GSAP never touches (CLAUDE.md).
+  - **Talking.** While his voice plays (his greeting, his round-end line, his key line, his theme-open line), his scope mouth draws it and his eyes pulse (character.js `scopeLine`, `talkLights`); main.js hands the voice's wave to him as it does to the play screen's puppet.
+  - **Reduced motion.** No float, bob or drift: blinks and pose swaps only.
+  - **His moments there.** character.js decides them; the new module only places and plays them, as crate.js plays `CRATE_POSE`.
+    - `greet` (his wave), as the theme screen comes from the start screen.
+    - `themeOpen` (the gasp), when a key opens a theme.
+    - `roundEndGood` (claps) or `roundEnd` (rest), as the round end shows; then `keyEarned` (a point at the key, as it pops in).
+    - A new moment, `stagesShown`, as the stage map shows: happy eyes, a small pop, pointing at the start station; no line.
+    - Each step is one still pose (its eyes, brows and hands, as `stillLook` reads them), swapped in with his pop (CHARACTER.md "Presence": about 20px, 180 ms, ease-out).
+    - His lines are unchanged: no new line, and no line comes more often (B-226's tiers).
+  - **The pure part.** His places as numbers per screen (`MENU_SPOTS` or the like) and the pose per moment, with no DOM, tested through `node`.
+  - **The subscriber**, tested with a stand-in DOM: one puppet per screen render; a moment played once per transition, never on a re-render; hidden during a crate.
+  - **Docs**:
+    - CHARACTER.md: "Presence" (on the menu screens); in the moment map, "not drawn there yet" goes from the Greet, Key earned, Theme opened and Round end rows, and a Stage map row is added.
+    - DESIGN.md "Other screens (interim)": where he stands.
+    - CLAUDE.md: a bullet for the new module; character.js's bullet gains the menu moments.
+  - **Screenshots** at 360x740:
+    - `menu-theme.png`.
+    - `menu-stages.png`: beside station 2, pointing at it.
+    - `menu-stages-boss.png`: beside a station whose boss waits.
+    - `menu-round-end.png`: 3 stars, clapping.
+    - `menu-round-end-key.png`: pointing at the key.
+    - `menu-talking.png`: his scope mouth lit during his greeting.
+    - At 360x640: `menu-stages-640.png` and `menu-round-end-640.png`.
+    - Checklist passes; `play-empty.png` unchanged.
+
+### B-244 A stage cleared: the bulb, his cheer, what comes next
+- why: clearing a stage is the kid's biggest win in a round, and today it is a small bulb pop among the round end's pops (ROADMAP M10: "a real stage-cleared moment (the robot on the round end, the stage bulb, the part or the new game announced)").
+- needs: B-243 (the robot on the round end).
+- acceptance:
+  - **The bulb.** On the round end of a round that cleared its stage (`round.justCleared`), after the stars and the spare bulb, the cleared stage's bulb flares in place of today's `bulbPop`. It swells to 2.2x as its light comes on; an amber glow ring spreads from it over 360 ms and 10 amber and cream sparks burst from it; then it settles into its place in the row. About 700 ms in all (starting values, DECISIONS). The key's pop (`keyPop`) comes after it, as today.
+  - **Reduced motion.** The bulb's light comes on with a fade; no swell, ring or sparks.
+  - **His cheer.** A new moment, `stageCleared` (character.js), replaces his round-end moment on such a round, whatever the stars. As the bulb flares he pumps both fists with a double pop and cap sparks (the `streak` look), happy eyes, then claps.
+    - His line: a clip of pool `stage` (3 clips, unused so far; tier always), in place of his end line, after the fanfare as ever.
+    - When the round brought a key, his key line comes after it.
+  - **What comes next: the thief.** After the key's pop, the thief (thief.js `thiefSvg`, laughing, holding the part) pops up from behind the score panel's top edge at its right, cackles (audio.js's boss `cackle`, made in code) and ducks back, about 900 ms. He never covers the key or a button. The boss button (`#boss-btn`) pulses, as today.
+  - **What comes next: a new game.** When beating the thief will open a stage that brings a new game, a small sealed crate (drawn in code like crate.js's crate, about 26px, still) sits on the next stage's dark bulb on the round end. The same crate sits on the stage map's next station (not open) for as long as that stays true.
+    - Which game: the games that games.js `unlocked` would add once the stage's boss is beaten (progress.js `afterBoss`), minus the new-game moments the player has had (newgame.js).
+    - The theme's last stage has no next bulb, so no crate.
+  - **Sound.** As the bulb flares, a rising "power-up" made in code (audio.js: a triangle sweep up an octave over 300 ms into a bright ding), an effect the mute stops, through `SFX_GAIN`; and the cackle as the thief laughs.
+  - **Pure parts, tested through `node`**:
+    - The moment's order and times: one table, `STAGE_CLEAR` (after the stars and the spare: the flare, the key, the thief).
+    - The next game, `nextGame(progress, themes, theme, stage, record)` or the like: none on a replay of a cleared stage, none on the last stage, none when the player already has the game.
+    - `stageCleared` chosen over `roundEndGood`/`roundEnd` when `justCleared`, and its line pool.
+    - The sound's schedule.
+  - **Docs**: DESIGN.md "Other screens (interim)" (the stage-cleared moment); CHARACTER.md (a Stage cleared row; `stage` leaves the "Pools not wired yet" list); CLAUDE.md, the celebrate.js and audio.js bullets.
+  - **Screenshots** at 360x740, taken during the motion (DECISIONS gives the times):
+    - `stage-flare.png`: the bulb at its biggest, the sparks out.
+    - `stage-cheer.png`: his two fists up.
+    - `stage-thief.png`: the thief up behind the panel, with the part.
+    - `stage-crate.png`: the sealed crate on the next bulb (a player on animals stage 1 with only classic).
+    - `stage-map-crate.png`: the stage map's next station with the crate.
+    - `stage-reduced.png`.
+    - The page's scroll size, read on every frame during the moment, stated.
+    - Checklist passes.
+
+### B-245 Music on the menus, made in code, with its own toggle
+- why: the menus are silent between the robot's lines, and a real game has music (ROADMAP M10: "A background music loop for the menus, its own toggle, quiet under play"; "Later / not now": a background music loop with its own toggle).
+- acceptance:
+  - **The loop.** audio.js makes it in code (Web Audio; no file, no dependency): "the lab radio", a lounge loop of 8 bars at 92 bpm in F major, about 20.9 s.
+    - Chords, one per bar: | Fmaj7 | Dm7 | Gm7 | C7 | Fmaj7 | Dm7 | Gm7 C7 | F6 |.
+    - Vibraphone chords on beat 1 and the "and" of 2: a sine and its quiet 4th partial, 5 ms attack, 1.6 s decay, a 4.5 Hz tremolo.
+    - A walking plucked bass on every beat: triangle, low-passed at 700 Hz, 0.35 s decay.
+    - Brushes on beats 2 and 4: band-passed noise, a soft 120 ms swell.
+    - On bars 5–8, a theremin's tune: a sine with a 5.5 Hz vibrato, an 80 ms attack, gliding 60 ms between its notes.
+    - The score is one table, `MUSIC_SCORE`.
+    - The scheduler queues notes about 0.1 s ahead (Web Audio `start(when)`), so the loop never drifts or gaps, and it loops on the bar.
+    - Every source goes through one music gain and is kept in `live`, so the mute stops it.
+  - **Where and how loud** (`MUSIC`, starting values in DECISIONS):
+    - On the start, theme, stage map, round end and sticker book screens it plays at `menu` (0.12; his voice plays at 1 and the effects through `SFX_GAIN` 0.55).
+    - On the play screen it plays at `play`, a third of `menu`.
+    - On the boss screen it is off (the thief's ticking clock is the music there).
+    - Between screens it fades over 600 ms.
+    - Under his voice and the word (the speaker's and his) it ducks to 0.35 of its level: 120 ms down, 600 ms back.
+  - **When.** It starts with the first gesture, fading in over 1.5 s, never before; it holds while the page is hidden. Nothing is fetched for it, so B-229's start budget is unchanged.
+  - **Its toggle.** A new button, `#music-btn`, in the header left of the mute toggle, on every screen but the play screen and the boss screen (where the back arrow is).
+    - Its glyph: two beamed eighth notes in cream, drawn in code like the mute's speaker glyph, about 22px, with a contact shadow, in a 48x48 tap area. Off: dimmed, with a small cream cross at its lower right.
+    - `aria-pressed` and an `aria-label` only; no text on screen.
+    - On by default. Remembered on the device in localStorage `flip.music`; audio.js is the only reader and writer, every read and write in try/catch, as for `flip.muted`.
+    - The mute stays the master: muted, there is no music whatever the toggle says, and unmuting brings it back if the toggle is on.
+    - On the theme screen the gear counter stays centred between the logo and the toggles.
+  - **Pure parts, tested through `node`** with a stand-in context:
+    - `MUSIC` and `MUSIC_SCORE`.
+    - The notes in a time window (`musicEvents(from, to)`): every bar's notes once, also across the loop's end; each note's frequency.
+    - The level per screen, toggle and mute (`musicLevel`), and the duck.
+    - The fade-in, only after the first gesture.
+  - The prototype's `static/sounds/background/` files stay unused (DECISIONS).
+  - **Docs**: DESIGN.md "Sound" (the music, its levels, its toggle) and "Layout", "Header" (the toggle); CLAUDE.md, the audio.js bullet (the music, `flip.music`) and the ids list (`music-btn`).
+  - **Screenshots** at 360x740:
+    - `music-theme.png`: the theme screen's header, the toggle on.
+    - `music-off.png`: the toggle off.
+    - `music-stages.png`.
+    - In the PR body: the music's level read from a stand-in or an analyser on the theme screen, on the play screen and while the word plays.
+    - Checklist passes.
+
+### B-246 Sounds that belong to the lab
+- why: the block's swipe and the prototype character's voice clips are placeholders from before the lab (ROADMAP M10: "Game sounds that fit the lab in place of the prototype ones"; "Later / not now": replace the placeholder game sounds, and a clink as each cog lands).
+- acceptance:
+  - **The block.** A block into a slot (the swipe today, `swipe/`) plays a clack made in code: a clay block dropping into a brass slot. It is a short low-passed noise knock (about 25 ms) over a 170→110 Hz sine thump (60 ms), with a quiet brass tick (a 2.4 kHz sine, 40 ms). Its pitch varies ±4% at random, so a run of blocks never sounds the same. It plays at the swipe's moments: not for a block back to the bench, nor for the lever.
+  - **A bulb going off.** As a bulb flickers and goes dark (in every game, at feedback.js's flicker; nothing when no bulb goes off), a short electric fizzle plays in time with its three flickers: a low buzz, band-passed and stuttering, about 300 ms. The runner's wrong bump drops its buzz (B-240), since the fizzle is now the bulb's sound; its clang stays.
+  - **A boost the kid can't afford.** A dud latch click (two low clicks, 60 ms apart), with the gear counter's flicker.
+  - **A cog landing.** Each cog that flies into the gear counter (B-218) lands with a small brass clink (two sine pings, about 1.9 and 2.9 kHz, 80 ms) as its digit flips.
+  - **The prototype voice is gone.** `static/sounds/correct/`, `error/` and `swipe/` are no longer fetched or played: audio.js `FILES` and its first fetches drop them, and the files stay in the repo, unused, like `tada.mp3`. Where his voice has no ready clip for a moment, nothing of his voice plays, as with a dropped line (B-226). 'hmm no' (`locked`) goes the same way; his `no-gears` line stays.
+  - **All of them** are effects made in code, through one gain (`LAB_GAIN`, a starting value in DECISIONS, under `SFX_GAIN`), and kept in `live` so the mute stops them. They play under reduced motion too, and quietly next to his voice.
+  - **Pure parts, tested through `node`** with a stand-in context:
+    - Each recipe's schedule, and the moments that play each.
+    - Nothing of `correct/`, `error/` or `swipe/` is fetched or played, checked with a stand-in fetch over a whole round, a wrong check, a reveal and a boost the kid can't afford.
+    - The bytes fetched before the start screen is idle are no more than today.
+  - **Docs**: DESIGN.md "Sound" (the new effects; the prototype clips gone); CHARACTER.md, the moment map's Sound column (swipe → clack; the error, correct and hmm no clips gone); CLAUDE.md, "Project-specific rules" (the sound files line) and the audio.js bullet.
+  - **Screenshots**: sound only, so none new beyond the checklist's `play-empty.png`, unchanged. The PR body lists each new sound with its moment and its schedule on a stand-in context. Checklist passes.
+
 ## Later / not now
 - Boss: show the kid once that a second tap calls a fake (the robot's ghost mitten taps a word card twice the first time a boss deals fakes); B-234 ships without it.
 - Robot says the chunks of a broken word ("heli… copter!") while the brass joint glows; needs the new voice clips (B-213 ships without it).
