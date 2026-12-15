@@ -1476,8 +1476,8 @@ class CharacterTests(TestCase):
         self.assertEqual(self.run_node("out(Object.keys(c.MOMENTS));"), [
             'roundStart', 'picture', 'blockPlaced', 'blockReturned', 'filledEarly', 'filled', 'filledNudge', 'kidIdle', 'wake',
             'tutorialWave', 'tutorialDrag', 'tutorialPress', 'tutorialDone', 'greet',
-            'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'keyEarned', 'themeOpen', 'speakerLocked', 'hintGiven',
-            'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
+            'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'keyEarned', 'themeOpen', 'stagesShown',
+            'speakerLocked', 'hintGiven', 'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
             'boltPlaced', 'plateFell', 'gateHint', 'runnerBump', 'runnerLane', 'runnerDemo'])
         # the idle peek: up to his eyes, looks left, right and ahead, sinks again
         # (B-224: a whisper of pool `peek`, only while he is quiet)
@@ -1491,8 +1491,9 @@ class CharacterTests(TestCase):
         # table, and every hand shape is an image on disk
         steps, tables = self.run_node(
             "const all = Object.keys(c.MOMENTS).flatMap((m) => c.variantsOf(m).flatMap((v) => v.steps)).concat(c.PEEK.steps);"
-            "out([all, { eyes: Object.keys(c.EYES), brows: Object.keys(c.BROWS), hands: Object.keys(c.HANDS), fx: Object.keys(c.FX),"
-            " files: Object.keys(c.HANDS).flatMap((h) => ['L', 'R'].map((s) => c.handPose(h)[s].file)) }]);")
+            "const hands = Object.keys(c.HANDS).concat(Object.keys(c.MIRROR_HANDS));"
+            "out([all, { eyes: Object.keys(c.EYES), brows: Object.keys(c.BROWS), hands, fx: Object.keys(c.FX),"
+            " files: hands.flatMap((h) => ['L', 'R'].map((s) => c.handPose(h)[s].file)) }]);")
         keys = {'at', 'sink', 'head', 'eyes', 'brows', 'hands', 'look', 'pop', 'shake', 'fx', 'peek'}
         for step in steps:
             self.assertLessEqual(set(step), keys, step)
@@ -1603,6 +1604,8 @@ class CharacterTests(TestCase):
             'gateHint': [], 'runnerBump': [], 'runnerLane': [],
             # the runner demo's point at the right gate (B-241): no clip
             'runnerDemo': [],
+            # the stage map's point at the station played next (B-243): no clip
+            'stagesShown': [],
         })
         self.assertEqual(self.run_node("out([c.soundsFor(['roundStart', 'picture']), c.soundsFor([])]);"), [[], []])
         self.assertEqual(self.run_node(
@@ -1790,7 +1793,7 @@ class CharacterTests(TestCase):
             [{'at': 0, 'sink': 0, 'head': 0, 'eyes': 'happy', 'brows': 'up', 'hands': 'pump'},
              {'at': 0, 'sink': 0, 'head': 6, 'eyes': 'confused', 'brows': 'puzzled', 'hands': 'shrug'},
              {'at': 0.3, 'fx': 'pump'},
-             [['giggle', []], ['wag', []], ['browJump', []], ['shiver', []], ['pump', []], ['pump2', ['capFlash']], ['clap', []], ['wobble', []]],
+             [['giggle', []], ['wag', []], ['wagL', []], ['browJump', []], ['shiver', []], ['pump', []], ['pump2', ['capFlash']], ['clap', []], ['wobble', []]],
              1])
 
     def test_idle_wait_is_10s_from_the_last_input_once_per_word(self):
@@ -1905,7 +1908,11 @@ class PuppetTests(TestCase):
             'runnerBump': ['shock'], 'runnerLane': [None, None],
             # the runner's demo (B-241): his tutorial point at the right
             # gate, up, ahead (his pointing-up mitten) or down, as gateHint's
-            'runnerDemo': ['pointUp', 'pointUp', 'point']})
+            'runnerDemo': ['pointUp', 'pointUp', 'point'],
+            # the stage map (B-243): his point at the station played next,
+            # with his right mitten or his left (mirrored), up at the thief's
+            # face when its boss waits
+            'stagesShown': ['point', 'pointLeft', 'pointUp', 'pointUpLeft']})
 
     def test_the_hands_hide_before_they_sink_and_show_after_they_rise(self):
         # BACKLOG B-210 review: going below hideHands (40) the hands vanish
@@ -10213,7 +10220,9 @@ class MomentLinesTests(TestCase):
             # code, audio.js runnerSound)
             'gateHint': None, 'runnerBump': None, 'runnerLane': None,
             # the runner demo's point (B-241): no clip, no line
-            'runnerDemo': None})
+            'runnerDemo': None,
+            # the stage map's point (B-243): no clip, no line
+            'stagesShown': None})
 
     def test_the_pools_are_the_contents_and_the_unwired_ones_are_listed_later(self):
         # every pool the table names is one of content/voice/robot-lines.json's;
@@ -10725,10 +10734,12 @@ class QuietRobotTests(TestCase):
         # the boss's (B-232: his voice there is only the words he reads,
         # audio.js bossSay), the screw puzzle's (B-236: no lines) and the
         # runner's point at the glowing gate (B-239: no line), its bump and
-        # its lane change (B-240: poses only)
+        # its lane change (B-240: poses only), and the stage map's point at
+        # the station played next (B-243: no line)
         self.assertEqual(sorted(set(moments) - set(rows)), ['blockPlaced', 'blockReturned', 'boltPlaced', 'bossFix', 'bossIn', 'bossLost',
                                                             'bossOops', 'bossPair', 'bossReady', 'bossWon', 'filled', 'filledEarly',
-                                                            'gateHint', 'plateFell', 'runnerBump', 'runnerDemo', 'runnerLane'])
+                                                            'gateHint', 'plateFell', 'runnerBump', 'runnerDemo', 'runnerLane',
+                                                            'stagesShown'])
 
     def test_says_line_at_fixed_draws(self):
         res = self.run_character(
@@ -19307,3 +19318,531 @@ class ScreenFadeTests(TestCase):
         self.assertNotIn('z-index', play)
         # no rule of a screen's own lifts it over the veil
         self.assertNotRegex(self.css(), r'\n#screen-(start|theme|stages|play|round-end|gallery)\s*{[^}]*z-index')
+
+
+class MenuRobotTests(TestCase):
+    """The robot on the menu screens (BACKLOG B-243, M10; CHARACTER.md
+    "Presence"): on the theme screen, the stage map and the round end he is
+    one puppet of his parts in a shared fixed host (#menu-robot), whole and
+    hovering, 84px from his cap to his base ring, placed by what he stands
+    by (menurobot.js MENU_SPOTS, spotOf), alive (character.js AMBIENT) with
+    Web Animations only, his moments character.js's (menuMoments,
+    menuScript, menuRest, stagesPick), played once per transition, away
+    while a new game's crate plays. Its pure part, character.js's menu
+    part, and the render with a stand-in DOM run through node."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+    ROBOT = ROOT / 'static' / 'images' / 'ui' / 'robot'
+
+    # a stand-in DOM: elements that log their Web Animations, a host, the
+    # boxes he is placed by (360x740, the measured layout) and a clock
+    # whose ticks the test finishes by hand
+    DOM = (
+        "const out = (v) => console.log(JSON.stringify(v));"
+        "const anims = [];"
+        "const made = [];"
+        "function el(tag) { const e = { tag, className: '', style: {}, attrs: {}, children: [], own: [], hidden: false,"
+        "  setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },"
+        "  appendChild(c) { this.children.push(c); return c; },"
+        "  animate(frames, opts = {}) { const a = { el: this, frames, opts, id: opts.id || '', cancelled: false, finished: false, onfinish: null,"
+        "   cancel() { this.cancelled = true; } }; this.own.push(a); anims.push(a); return a; },"
+        "  getAnimations(o) { const mine = this.own.filter((a) => !a.cancelled && !a.finished);"
+        "   return o && o.subtree ? mine.concat(...this.children.map((c) => c.getAnimations(o))) : mine; },"
+        "  getBoundingClientRect() { return this.rect || { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; } };"
+        "  made.push(e); return e; }"
+        "const box = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });"
+        "const host = el('div'); host.hidden = true; host.rect = box(0, 0, 360, 740);"
+        "const ids = { 'menu-robot': host, 'stickers-btn': el('button'), 'round-stars': el('div'), 'round-stages': el('div'), 'stage-stations': el('div') };"
+        "ids['stickers-btn'].rect = box(144, 662, 216, 718); ids['round-stars'].rect = box(104, 133, 292, 189);"
+        "ids['round-stages'].rect = box(104, 200, 282, 218); ids['stage-stations'].rect = box(18, 242, 342, 718);"
+        "const stations = { 1: box(79, 642, 191, 706), 2: box(168, 566, 280, 630), 3: box(80, 487, 192, 551) };"
+        "const buttons = {}; for (const k of Object.keys(stations)) { buttons[k] = el('button'); buttons[k].rect = stations[k]; }"
+        "globalThis.document = { getElementById: (id) => ids[id] || null, createElement: (t) => el(t), createElementNS: (ns, t) => el(t),"
+        "  querySelector: (sel) => { const m = /data-stage=\"([^\"]+)\"/.exec(sel); return (m && buttons[m[1]]) || null; } };"
+        "let reduced = false;"
+        "globalThis.matchMedia = () => ({ matches: reduced });"
+        # finish every clock tick now pending with one of `which` ids (each
+        # once; the ticks they start wait for the next call)
+        "const tick = (...which) => { const due = anims.filter((a) => !a.cancelled && !a.finished && a.onfinish && which.includes(a.id));"
+        "  for (const a of due) { a.finished = true; a.onfinish(); } return due.length; };"
+        "const live = (id) => host.getAnimations({ subtree: true }).filter((a) => a.id === id);"
+        "const shapes = () => made.filter((e) => /mr-shape /.test(e.className) && / on$/.test(e.className)).map((e) => e.className.split(' ')[1]);"
+        "const themes = [{ name: 'animals', stages: [1, 2, 3] }, { name: 'food', stages: [1, 2] }];"
+        "const base = { players: [], picking: false, naming: null, player: null, theme: 'animals', themes, progress: {},"
+        "  keys: { opened: [], bonus: 0, dry: 0 }, crate: null, current: { word: null, placed: [], tray: [], status: 'playing' },"
+        "  round: { index: 0, size: 5, results: [], stage: 1, game: 'classic' } };"
+        "const st = (o = {}) => ({ ...base, ...o, round: { ...base.round, ...(o.round || {}) } });"
+    )
+
+    def run_node(self, body, dom=False):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            if not dom else self.DOM
+        ) + (
+            f"const c = await import('{(self.JS / 'character.js').as_uri()}');"
+            f"const M = await import('{(self.JS / 'menurobot.js').as_uri()}');"
+            f"{body}"
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script],
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def css(self):
+        return re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+
+    def rule(self, selector):
+        m = re.search(r'\n' + re.escape(selector) + r'\s*{([^}]*)}', self.css())
+        self.assertIsNotNone(m, selector)
+        return m.group(1)
+
+    def png_size(self, name):
+        data = (self.ROBOT / name).read_bytes()[16:24]
+        return int.from_bytes(data[:4], 'big'), int.from_bytes(data[4:], 'big')
+
+    # --- his size and places (menurobot.js) ---
+
+    def test_his_size_and_the_canvas_points(self):
+        # starting values (DECISIONS 2026-12-15): 84px from his cap (head.png's
+        # top, canvas y 62) to his base ring (body.png's bottom, y 420), his
+        # middle the body's pivot (x 241); back after a crate in 200 ms
+        res = self.run_node("out([M.MENU_ROBOT, M.scaleOf(), c.PIVOT.body]);")
+        self.assertEqual(res[0], {'height': 84, 'cap': 62, 'base': 420, 'axis': 241, 'back': 200})
+        self.assertAlmostEqual(res[1], 84 / 358)
+        self.assertEqual(res[2], [241, 420])
+
+    def test_the_mittens_reach_is_inside_their_images(self):
+        # each `reach` is the visible edge of a mitten in a pose (measured
+        # from its picture's alpha); it lies inside the box of the turned
+        # image (its size from the PNG, at HAND_SHAPES' width) and at most
+        # 8 canvas px of transparent edge in from it
+        import math
+        res = self.run_node("out([M.MENU_SPOTS, c.HANDS, c.HAND_SHAPES]);")
+        spots, hands, shapes = res
+
+        def edge(pose, side, right):
+            p = hands[pose][side]
+            w = shapes[p['s']]['width']
+            pw, ph = self.png_size(f"hand-{shapes[p['s']][side]}.png")
+            h = w * ph / pw
+            a = math.radians(abs(p['r']))
+            half = (w * math.cos(a) + h * math.sin(a)) / 2
+            return p['x'] + half if right else p['x'] - half
+
+        for reach, (pose, side, right) in ((spots['theme']['reach'], ('wave', 'R', True)),
+                                           (spots['round-end']['reach'], ('point', 'R', True)),
+                                           (spots['stages']['reach'][0], ('rest', 'L', False)),
+                                           (spots['stages']['reach'][1], ('rest', 'R', True))):
+            e = edge(pose, side, right)
+            inside = e - reach if right else reach - e
+            self.assertTrue(-0.5 <= inside <= 8, (pose, side, reach, e))
+        self.assertEqual(spots, {'theme': {'reach': 451, 'gap': 8, 'floor': 3}, 'stages': {'reach': [107, 377], 'gap': 0, 'below': 8, 'floor': 3},
+                                 'round-end': {'reach': 456, 'gap': 4, 'below': 3}})
+
+    def test_where_he_stands_on_each_screen(self):
+        s = 84 / 358
+        res = self.run_node(
+            "const b = (left, top, right, bottom) => ({ left, top, right, bottom });"
+            "out({ theme: M.spotOf('theme', { stickers: b(144, 662, 216, 718) }),"
+            " end: M.spotOf('round-end', { stars: b(104, 133, 292, 189), bulbs: b(104, 200, 282, 218) }),"
+            " right: M.spotOf('stages', { station: b(168, 566, 280, 630), column: b(18, 242, 342, 718) }),"
+            " left: M.spotOf('stages', { station: b(79, 642, 191, 706), column: b(18, 242, 342, 718) }),"
+            " none: [M.spotOf('theme', {}), M.spotOf('round-end', { stars: b(0, 0, 1, 1) }), M.spotOf('stages', { column: b(0, 0, 1, 1) }),"
+            "  M.spotOf('gallery', {})] });")
+        # the theme screen: his waving mitten 8px left of the sticker book
+        # button, his base 3px above its bottom (the safe area's end)
+        self.assertAlmostEqual(res['theme']['x'] + (451 - 241) * s, 144 - 8)
+        self.assertEqual(res['theme']['y'], 715)
+        # the round end: his pointing mitten 4px left of the stars, his base
+        # 3px under the stage bulbs; his resting left mitten inside the
+        # safe area (18px)
+        self.assertAlmostEqual(res['end']['x'] + (456 - 241) * s, 104 - 4)
+        self.assertEqual(res['end']['y'], 221)
+        self.assertGreaterEqual(res['end']['x'] - (241 - 107) * s, 18)
+        # the stage map: a station right of the column's middle, he stands
+        # in the left half, his outer mitten on the column's edge, the
+        # station on his right; one left of it, the mirror
+        self.assertEqual(res['right']['side'], 'right')
+        self.assertAlmostEqual(res['right']['x'] - (241 - 107) * s, 18)
+        self.assertEqual(res['right']['y'], 638)
+        self.assertEqual(res['left']['side'], 'left')
+        self.assertAlmostEqual(res['left']['x'] + (377 - 241) * s, 342)
+        self.assertEqual(res['left']['y'], 714)
+        # his ears (head.png's x 123 to 376) stay out of the station's own
+        # box: he stands in the empty half of its row
+        self.assertLess(res['right']['x'] + (376 - 241) * s, 168)
+        self.assertGreater(res['left']['x'] - (241 - 123) * s, 191)
+        self.assertEqual(res['none'], [None, None, None, None])
+
+    def test_his_base_stays_inside_the_safe_area_on_the_stage_map(self):
+        # BACKLOG B-243 review: at 360x640 a fresh player's next station is
+        # station 1, in the bottom row, flush with the stations' column
+        # (whose bottom is the safe area's end, 640 - 22): his base is at
+        # most 3px above it (not 8px under the station, which put his base
+        # ring under the frame's bezel), never above the station's own
+        # bottom; elsewhere 8px under the station as before
+        s = 84 / 358
+        res = self.run_node(
+            "const b = (left, top, right, bottom) => ({ left, top, right, bottom });"
+            "const col = b(18, 202, 342, 618);"
+            "out({ one: M.spotOf('stages', { station: b(79, 550.7, 191, 614.7), column: col }),"
+            " flush: M.spotOf('stages', { station: b(79, 554, 191, 618), column: col }),"
+            " over: M.spotOf('stages', { station: b(79, 570, 191, 634), column: col }),"
+            " two: M.spotOf('stages', { station: b(168, 483.4, 280, 547.4), column: col }),"
+            " one740: M.spotOf('stages', { station: b(79, 642.1, 191, 706.1), column: b(18, 242, 342, 718) }) });")
+        self.assertEqual(res['one']['side'], 'left')
+        self.assertAlmostEqual(res['one']['y'], 615)
+        self.assertAlmostEqual(res['flush']['y'], 618)
+        # a layout whose station runs past the column (a page that scrolls):
+        # he stays in his station's row
+        self.assertAlmostEqual(res['over']['y'], 634)
+        self.assertAlmostEqual(res['two']['y'], 555.4)
+        self.assertAlmostEqual(res['one740']['y'], 714.1)
+        # lifted, his left ear (head.png's x 123 to 140, alpha top y 134)
+        # still clears station 2 (bottom 547.4, right edge 280): it is right
+        # of the station and below its bottom
+        x, y = res['one']['x'], res['one']['y']
+        self.assertGreater(x - (241 - 123) * s, 280)
+        self.assertGreater(y - (420 - 134) * s, 547.4)
+        # his base ring stays inside the safe area at every bottom row
+        for k in ('one', 'one740'):
+            self.assertLessEqual(res[k]['y'], (618 if k == 'one' else 718) - 3)
+
+    def test_the_next_station_and_whether_he_shows(self):
+        res = self.run_node(
+            "const T = [{ name: 'animals', stages: [1, 2, 3] }];"
+            "const S = (p) => M.startOf({ theme: 'animals', themes: T, progress: { animals: p } });"
+            "out({ fresh: S(undefined), boss: S({ solved: [], cleared: [1], bosses: [] }), next: S({ solved: [], cleared: [1], bosses: [1] }),"
+            " old: S({ solved: [], cleared: [1, 2] }), none: M.startOf({ theme: 'nope', themes: T, progress: {} }),"
+            " shown: ['theme', 'stages', 'round-end', 'start', 'play', 'boss', 'gallery'].map((screen) => M.menuShown({ screen, crate: null })),"
+            " crate: M.menuShown({ screen: 'stages', crate: { game: 'runner', run: 1 } }) });")
+        self.assertEqual(res['fresh'], {'stage': 1, 'boss': False})
+        self.assertEqual(res['boss'], {'stage': 1, 'boss': True})
+        self.assertEqual(res['next'], {'stage': 2, 'boss': False})
+        # a save from before the bosses: its cleared stages' bosses count as beaten
+        self.assertEqual(res['old'], {'stage': 3, 'boss': False})
+        self.assertIsNone(res['none'])
+        self.assertEqual(res['shown'], [True, True, True, False, False, False, False])
+        self.assertFalse(res['crate'])
+
+    def test_his_moments_start_after_the_fade_and_his_key_point_with_the_key(self):
+        # the first moment of a screen change once the veil has cleared
+        # (screens.js FADE.ms); keyEarned as celebrate.js pops the key in:
+        # after the stars, the spare bulb's pop and the stage bulb's
+        res = self.run_node(
+            f"const C = await import('{(self.JS / 'celebrate.js').as_uri()}');"
+            f"const S = await import('{(self.JS / 'screens.js').as_uri()}');"
+            "out({ fade: S.FADE.ms, keys: [[3, false, false], [3, true, true], [2, false, true], [1, false, false]].map(([n, sp, cl]) =>"
+            "  [M.keyAt(n, sp, cl), C.spareDone(n, sp) + (cl ? 0.3 : 0)]),"
+            " starts: [M.menuStarts(['greet'], { faded: true }), M.menuStarts(['themeOpen']),"
+            "  M.menuStarts(['roundEndGood', 'keyEarned'], { faded: true, stars: 3, spare: true, cleared: true }),"
+            "  M.menuStarts(['stagesShown'], { faded: true })] });")
+        self.assertEqual(res['fade'], 200)
+        for got, want in res['keys']:
+            self.assertAlmostEqual(got, want)
+        self.assertEqual(res['starts'][0], [0.2])
+        self.assertEqual(res['starts'][1], [0])
+        self.assertAlmostEqual(res['starts'][2][0], 0.2)
+        self.assertAlmostEqual(res['starts'][2][1], 1.3)
+        self.assertEqual(res['starts'][3], [0.2])
+
+    # --- his menu moments (character.js) ---
+
+    def test_which_moments_play_on_the_menu_screens(self):
+        res = self.run_node(
+            "const T = [{ name: 'animals', stages: [1, 2] }];"
+            "const st = (screen, o = {}) => ({ screen, theme: 'animals', themes: T, progress: {}, keys: { opened: [], bonus: 0, dry: 0 },"
+            "  crate: null, current: { word: null, placed: [], tray: [], status: 'playing' },"
+            "  ...o, round: { index: 0, size: 5, results: [], stage: 1, game: 'classic', ...(o.round || {}) } });"
+            "const R = (n) => Array.from({ length: 5 }, (_, i) => ({ correct: i < n }));"
+            "const m = (a, b) => c.menuMoments(c.snapshot(a), c.snapshot(b));"
+            "out({"
+            " greet: m(st('start'), st('theme')), map: ['play', 'theme', 'boss', 'round-end'].map((s) => m(st(s), st('stages'))),"
+            " again: m(st('stages'), st('stages')), off: ['play', 'boss', 'gallery', 'start'].map((s) => m(st('stages'), st(s))),"
+            " good: m(st('play'), st('round-end', { round: { results: R(5) } })),"
+            " key: m(st('play'), st('round-end', { round: { results: R(5), keyEarned: true } })),"
+            " low: m(st('play'), st('round-end', { round: { results: R(1) } })),"
+            " open: m(st('theme'), st('theme', { keys: { opened: ['home'], bonus: 0, dry: 0 } })),"
+            " back: m(st('gallery'), st('theme')),"
+            # the play screen's moments (and audio.js's lines) never see the stage map's
+            " play: c.momentsFor(c.snapshot(st('play')), c.snapshot(st('stages'))),"
+            " picks: [['right', false], ['left', false], ['right', true], ['left', true]].map(([side, boss]) => c.stagesPick({ side, boss })) });")
+        self.assertEqual(res['greet'], ['greet'])
+        self.assertEqual(res['map'], [['stagesShown']] * 4)
+        self.assertEqual(res['again'], [])
+        self.assertEqual(res['off'], [[]] * 4)
+        self.assertEqual(res['good'], ['roundEndGood'])
+        self.assertEqual(res['key'], ['roundEndGood', 'keyEarned'])
+        self.assertEqual(res['low'], ['roundEnd'])
+        self.assertEqual(res['open'], ['themeOpen'])
+        self.assertEqual(res['back'], [])
+        self.assertEqual(res['play'], [])
+        self.assertEqual(res['picks'], ['right', 'left', 'bossRight', 'bossLeft'])
+
+    def test_the_stage_map_moment_and_the_mirrored_point(self):
+        # stagesShown: happy eyes, brows up, a small pop, his point at the
+        # station (his right mitten or his left, mirrored; up at the
+        # thief's face when its boss waits), the finger wagging, his eyes
+        # calm again at 2.4 s; no line, no sound, not in CHATTER
+        res = self.run_node(
+            "out({ m: c.MOMENTS.stagesShown, lines: c.linesOf('stagesShown'), chatter: 'stagesShown' in c.CHATTER.moments,"
+            " mirror: c.MIRROR_HANDS, point: c.HANDS.point, up: c.HANDS.pointUp, rest: c.HANDS.rest, fx: [c.FX.wag, c.FX.wagL],"
+            " left: c.handPose('pointLeft').L });")
+        m = res['m']
+        self.assertIsNone(m['sound'])
+        self.assertNotIn('lines', m)
+        self.assertEqual(res['lines'], [])
+        self.assertFalse(res['chatter'])
+        hands = {'right': 'point', 'left': 'pointLeft', 'bossRight': 'pointUp', 'bossLeft': 'pointUpLeft'}
+        for name, v in m['variants'].items():
+            self.assertEqual(v['chance'], 1 / 4)
+            first, wag, calm = v['steps']
+            self.assertEqual((first['at'], first['eyes'], first['brows'], first['hands'], first['pop']), (0, 'happy', 'up', hands[name], 'small'))
+            self.assertEqual(wag, {'at': 0.3, 'fx': 'wagL' if 'eft' in name else 'wag'})
+            self.assertEqual(calm, {'at': 2.4, 'eyes': 'idle', 'brows': 'calm'})
+        # the mirrored poses: the right mitten's about x 242, turned the
+        # other way, the right mitten at rest; the left wag the right's mirror
+        mir = lambda p: {'x': 484 - p['x'], 'y': p['y'], 'r': -p['r'], 's': p['s']}
+        self.assertEqual(res['mirror'], {'pointLeft': {'L': mir(res['point']['R']), 'R': res['rest']['R']},
+                                         'pointUpLeft': {'L': mir(res['up']['R']), 'R': res['rest']['R']}})
+        self.assertEqual(res['fx'][1], [{**res['fx'][0][0], 'part': 'flipL', 'to': {'x': -12}}])
+        self.assertTrue(res['left']['mirror'])
+
+    def test_his_still_poses_and_their_pops(self):
+        res = self.run_node(
+            "const brief = (s) => ({ at: s.at, hands: s.look.names.hands, eyes: s.look.names.eyes, pop: s.pop, fx: s.fx, head: s.look.head, look: s.look.look });"
+            "out({ pop: c.MENU_POP, screens: c.MENU_SCREENS, looks: c.MENU_LOOKS,"
+            " rest: [c.menuRest('theme'), c.menuRest('round-end'), c.menuRest('stages', 'left'), c.menuRest('stages', 'bossRight')].map((l) => ({ ...l.names, head: l.head, look: l.look })),"
+            " greet: c.menuScript(['greet'], {}, 'theme', [0.2]).map(brief),"
+            " end: c.menuScript(['roundEndGood', 'keyEarned'], {}, 'round-end', [0.2, 1.3]).map(brief),"
+            " soon: c.menuScript(['roundEndGood', 'keyEarned'], {}, 'round-end', [0, 0.1]).map(brief),"
+            " map: c.menuScript(['stagesShown'], { stagesShown: 'bossLeft' }, 'stages', [0.2]).map(brief),"
+            " still: c.menuScript(['greet'])[0].look });")
+        # his pop (CHARACTER "Presence": about 20px in 180 ms, ease-out)
+        self.assertEqual(res['pop'], {'px': 20, 'up': 180, 'down': 140, 'small': 0.5, 'ease': 'ease-out', 'downEase': 'ease-in'})
+        self.assertEqual(res['screens'], ['theme', 'stages', 'round-end'])
+        # at rest: up at the theme cards, toward the stars, his point held
+        self.assertEqual(res['rest'], [
+            {'eyes': 'idle', 'brows': 'calm', 'hands': 'rest', 'head': -6, 'look': [8, -20]},
+            {'eyes': 'idle', 'brows': 'calm', 'hands': 'rest', 'head': -3, 'look': [22, -8]},
+            {'eyes': 'idle', 'brows': 'calm', 'hands': 'pointLeft', 'head': 4, 'look': [-26, 8]},
+            {'eyes': 'idle', 'brows': 'calm', 'hands': 'pointUp', 'head': -6, 'look': [24, -18]}])
+        # each step one still pose; a pose change pops (its own, or small),
+        # a flourish does not
+        self.assertEqual(res['greet'], [
+            {'at': 0.2, 'hands': 'wave', 'eyes': 'happy', 'pop': 1, 'fx': None, 'head': 0, 'look': [8, -20]},
+            {'at': 1.4, 'hands': 'rest', 'eyes': 'idle', 'pop': 'small', 'fx': None, 'head': 0, 'look': [8, -20]}])
+        # the round end: his claps, then his point at the key as it pops
+        # in (the clap's rest step, due later, dropped), then rest
+        self.assertEqual(res['end'], [
+            {'at': 0.2, 'hands': 'clap', 'eyes': 'happy', 'pop': 'small', 'fx': None, 'head': 5, 'look': [22, -8]},
+            {'at': 0.5, 'hands': 'clap', 'eyes': 'happy', 'pop': None, 'fx': 'clap', 'head': 5, 'look': [22, -8]},
+            {'at': 1.3, 'hands': 'point', 'eyes': 'wide', 'pop': 1, 'fx': None, 'head': 0, 'look': [22, -8]},
+            {'at': 3.3, 'hands': 'rest', 'eyes': 'happy', 'pop': 'small', 'fx': None, 'head': 0, 'look': [22, -8]}])
+        # never two moments less than CHANGE_MS apart
+        self.assertEqual([s['at'] for s in res['soon']][-2:], [0.3, 2.3])
+        self.assertEqual(res['map'], [
+            {'at': 0.2, 'hands': 'pointUpLeft', 'eyes': 'happy', 'pop': 'small', 'fx': None, 'head': -6, 'look': [-24, -18]},
+            {'at': 0.5, 'hands': 'pointUpLeft', 'eyes': 'happy', 'pop': None, 'fx': 'wagL', 'head': -6, 'look': [-24, -18]},
+            {'at': 2.6, 'hands': 'pointUpLeft', 'eyes': 'idle', 'pop': 'small', 'fx': None, 'head': -6, 'look': [-24, -18]}])
+        # a look is stillLook's form (as crate.js draws him), with its names
+        self.assertEqual(sorted(res['still']), ['brows', 'eyes', 'hands', 'head', 'look', 'names'])
+
+    # --- the render with a stand-in DOM ---
+
+    def test_one_puppet_built_once_and_hidden_off_the_menu_screens(self):
+        res = self.run_node(
+            "const log = [];"
+            "const note = (label) => log.push([label, host.hidden, host.children.length, made.length, host.getAnimations({ subtree: true }).length > 0]);"
+            "M.renderMenuRobot(st({ screen: 'start' })); note('start');"
+            "M.renderMenuRobot(st({ screen: 'theme' })); note('theme');"
+            "const parts = made.length;"
+            "M.renderMenuRobot(st({ screen: 'theme' })); note('again');"
+            "M.renderMenuRobot(st({ screen: 'stages' })); note('stages');"
+            "M.renderMenuRobot(st({ screen: 'play' })); note('play');"
+            "M.renderMenuRobot(st({ screen: 'round-end', round: { results: [] } })); note('end');"
+            "M.renderMenuRobot(st({ screen: 'gallery' })); note('gallery');"
+            "const mr = host.children[0];"
+            "out({ log, parts, cls: mr.className, kids: mr.children.map((k) => k.className), aria: host.attrs['aria-hidden'] || null,"
+            " imgs: made.filter((e) => e.tag === 'img').map((e) => e.src.split('/').pop()).sort() });", dom=True)
+        # built at the first menu screen and never again; hidden off them,
+        # with nothing left running
+        self.assertEqual([r[0] for r in res['log']], ['start', 'theme', 'again', 'stages', 'play', 'end', 'gallery'])
+        self.assertEqual([r[1] for r in res['log']], [True, False, False, False, True, False, True])
+        self.assertEqual({r[2] for r in res['log'][1:]}, {1})
+        self.assertEqual({r[3] for r in res['log'][1:]}, {res['parts']})
+        self.assertEqual([r[4] for r in res['log']], [False, True, True, True, False, True, False])
+        self.assertEqual(res['kids'], ['mr-clock', 'mr-pop mr-part'])
+        # his parts: body, head, two eyebrows, every mitten shape per side
+        self.assertEqual(res['imgs'], sorted(['body.png', 'head.png', 'browL.png', 'browR.png', 'hand-restL.png', 'hand-restR.png']
+                                             + ['hand-wave.png', 'hand-point.png', 'hand-ball.png', 'hand-palm.png'] * 2))
+
+    def test_placed_by_what_he_stands_by(self):
+        s = 84 / 358
+        res = self.run_node(
+            "const place = (o) => { M.renderMenuRobot(st(o)); const b = host.children[0].style; return [b.left, b.top, b.width]; };"
+            "out({ theme: place({ screen: 'theme' }), map: place({ screen: 'stages', progress: { animals: { solved: [], cleared: [1], bosses: [1] } } }),"
+            " boss: place({ screen: 'stages', progress: { animals: { solved: [], cleared: [1], bosses: [] } } }),"
+            " end: place({ screen: 'round-end' }), spots: [M.spotOf('theme', { stickers: ids['stickers-btn'].rect }),"
+            "  M.spotOf('stages', { station: stations[2], column: ids['stage-stations'].rect }),"
+            "  M.spotOf('stages', { station: stations[1], column: ids['stage-stations'].rect }),"
+            "  M.spotOf('round-end', { stars: ids['round-stars'].rect, bulbs: ids['round-stages'].rect })] });", dom=True)
+        for got, spot in zip([res['theme'], res['map'], res['boss'], res['end']], res['spots']):
+            self.assertAlmostEqual(float(got[0][:-2]), spot['x'] - 241 * s, places=1)
+            self.assertAlmostEqual(float(got[1][:-2]), spot['y'] - 420 * s, places=1)
+            self.assertAlmostEqual(float(got[2][:-2]), 505 * s, places=1)
+
+    def test_a_moment_plays_once_per_transition_never_on_a_re_render(self):
+        res = self.run_node(
+            "const steps = () => anims.filter((a) => a.id === 'step').length;"
+            "const log = [];"
+            "const go = (label, o) => { const before = steps(); M.renderMenuRobot(st(o)); log.push([label, steps() - before]); };"
+            "go('start', { screen: 'start' }); go('greet', { screen: 'theme' }); go('again', { screen: 'theme' });"
+            "go('open', { screen: 'theme', keys: { opened: ['home'], bonus: 0, dry: 0 } });"
+            "go('open again', { screen: 'theme', keys: { opened: ['home'], bonus: 0, dry: 0 } });"
+            "go('map', { screen: 'stages' }); go('map again', { screen: 'stages' });"
+            "const R = Array.from({ length: 5 }, () => ({ correct: true }));"
+            "go('play', { screen: 'play' }); go('end', { screen: 'round-end', round: { results: R, keyEarned: true } });"
+            "go('end again', { screen: 'round-end', round: { results: R, keyEarned: true } });"
+            "const at = anims.filter((a) => a.id === 'step' && !a.cancelled).map((a) => a.opts.duration);"
+            "tick('step'); const end = shapes();"
+            "out({ log, at, end });", dom=True)
+        # (a moment's step due at once is swapped in at once, with no tick:
+        # the theme opening on the same screen, with no fade to wait for)
+        self.assertEqual(res['log'], [['start', 0], ['greet', 2], ['again', 0], ['open', 1], ['open again', 0],
+                                      ['map', 3], ['map again', 0], ['play', 0], ['end', 4], ['end again', 0]])
+        # the round end's steps, from the screen change: his clap after the
+        # fade, his point as the key pops in (3 stars, no spare, no new stage)
+        self.assertEqual([round(t) for t in res['at']], [200, 500, 600, 2600])
+        self.assertEqual(res['end'], ['mr-shape-rest', 'mr-shape-rest'])
+
+    def test_a_new_pose_ends_the_flourish_before(self):
+        # his clap's wiggle stops as his point at the key comes
+        res = self.run_node(
+            "const R = Array.from({ length: 5 }, () => ({ correct: true }));"
+            "M.renderMenuRobot(st({ screen: 'play' }));"
+            "M.renderMenuRobot(st({ screen: 'round-end', round: { results: R, keyEarned: true } }));"
+            "const due = () => anims.filter((a) => a.id === 'step' && !a.cancelled && !a.finished).sort((a, b) => a.opts.duration - b.opts.duration);"
+            "const fire = () => { const a = due()[0]; a.finished = true; a.onfinish(); };"
+            "fire(); fire(); const clapping = live('fx').length;"
+            "fire(); out({ clapping, pointing: live('fx').length, shapes: shapes() });", dom=True)
+        self.assertEqual(res['clapping'], 2)
+        self.assertEqual(res['pointing'], 0)
+        self.assertEqual(res['shapes'], ['mr-shape-rest', 'mr-shape-point'])
+
+    def test_away_while_a_crate_plays_and_back_with_a_fade(self):
+        res = self.run_node(
+            "const crate = { game: 'runner', run: 1 };"
+            "M.renderMenuRobot(st({ screen: 'play' }));"
+            "M.renderMenuRobot(st({ screen: 'stages' })); const before = host.children[0].className;"
+            "M.renderMenuRobot(st({ screen: 'stages', crate })); const away = host.children[0].className;"
+            "const steps = anims.filter((a) => a.id === 'step').length;"
+            "M.renderMenuRobot(st({ screen: 'stages', crate: null })); const back = host.children[0].className;"
+            "const fades = anims.filter((a) => a.id === 'back').map((a) => [a.frames, a.opts.duration]);"
+            "M.renderMenuRobot(st({ screen: 'round-end', crate })); const end = [host.children[0].className, host.hidden];"
+            "out({ before, away, back, fades, end, again: anims.filter((a) => a.id === 'step').length - steps, hidden: host.hidden });", dom=True)
+        self.assertEqual(res['before'], 'mr')
+        self.assertEqual(res['away'], 'mr is-away')
+        self.assertEqual(res['back'], 'mr')
+        self.assertEqual(res['fades'], [[[{'opacity': 0}, {'opacity': 1}], 200]])
+        # a crate as the round end shows: away at once
+        self.assertEqual(res['end'], ['mr is-away', False])
+
+    def test_alive_with_web_animations_and_still_under_reduced_motion(self):
+        res = self.run_node(
+            "const run = (r) => { reduced = r; anims.length = 0;"
+            "  M.renderMenuRobot(st({ screen: 'play' })); M.renderMenuRobot(st({ screen: 'theme' }));"
+            "  M.renderMenuRobot(st({ screen: 'theme', keys: { opened: ['home'], bonus: 0, dry: 0 } }));"
+            "  tick('blink'); tick('step'); tick('wander');"
+            "  return { ids: [...new Set(anims.map((a) => a.id))].sort(), loops: anims.filter((a) => a.opts.iterations === Infinity).length,"
+            "   blinks: anims.filter((a) => a.id === 'blink' && a.frames.length === 3).length, shapes: shapes() }; };"
+            "out({ full: run(false), still: run(true) });", dom=True)
+        # his float, breath, two mittens' drift and two eyebrows' bob loop
+        # for ever; his pops, his flourishes; a blink, a glance
+        full = res['full']
+        self.assertEqual(full['loops'], 6)
+        for i in ('life', 'pop', 'step', 'blink', 'wander'):
+            self.assertIn(i, full['ids'])
+        # reduced motion: no loop, pop or flourish; blinks and pose swaps
+        still = res['still']
+        self.assertEqual(still['loops'], 0)
+        self.assertEqual([i for i in still['ids'] if i not in ('step', 'blink')], [])
+        self.assertGreaterEqual(still['blinks'], 2)
+        self.assertEqual(still['shapes'], ['mr-shape-rest', 'mr-shape-rest'])
+
+    def test_his_scope_mouth_draws_his_voice_while_he_shows(self):
+        res = self.run_node(
+            "const wave = new Uint8Array(64).map((_, i) => 128 + Math.round(100 * Math.sin(i / 3)));"
+            "M.renderMenuRobot(st({ screen: 'theme' }));"
+            "const scope = made.find((e) => e.attrs.class === 'scope');"
+            "const balls = made.filter((e) => e.attrs.class === 'ball');"
+            "for (let i = 0; i < 8; i++) M.renderMenuTalk(wave);"
+            "const talking = [scope.attrs.d.length > 40, +scope.attrs.opacity, balls.map((b) => b.style.transform)];"
+            "for (let i = 0; i < 60; i++) M.renderMenuTalk(null);"
+            "const quiet = [scope.attrs.d, +scope.attrs.opacity];"
+            "M.renderMenuRobot(st({ screen: 'play' })); for (let i = 0; i < 8; i++) M.renderMenuTalk(wave);"
+            "out({ talking, quiet, off: [scope.attrs.d, balls.map((b) => b.style.transform)], lights: c.talkLights(1), flat: c.scopeLine(null, 0) });", dom=True)
+        drawn, opacity, eyes = res['talking']
+        self.assertTrue(drawn)
+        self.assertGreater(opacity, 0.55)
+        self.assertEqual(len(eyes), 2)
+        for t in eyes:
+            self.assertRegex(t, r'^scale\(1\.\d+\)$')
+        self.assertEqual(res['quiet'], [res['flat']['d'], res['flat']['opacity']])
+        # off the menu screens the play screen's puppet talks, not this one
+        self.assertEqual(res['off'], [res['flat']['d'], ['', '']])
+
+    # --- the module's rules, the host, the round end, the wiring ---
+
+    def test_it_only_renders(self):
+        code = self.code('menurobot.js')
+        self.assertNotIn('setState', code)
+        self.assertNotIn("from './state.js'", code)
+        self.assertNotIn('gsap', code)
+        self.assertNotIn('localStorage', code)
+        self.assertNotRegex(code, r'setTimeout|setInterval|requestAnimationFrame')
+        # its module globals: the DOM cache and the two render caches
+        self.assertEqual(sorted(re.findall(r'^let (\w+)', code, flags=re.M)), ['built', 'last', 'talk'])
+        raw = (self.JS / 'menurobot.js').read_text()
+        self.assertIn('// DOM cache', raw)
+        self.assertIn('// Render cache', raw)
+
+    def test_the_host_and_the_round_end(self):
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        host = '<div id="menu-robot" class="menu-robot" aria-hidden="true" hidden></div>'
+        self.assertIn(host, html)
+        self.assertLess(html.index(host), html.index('id="screen-veil"'))
+        self.assertGreater(html.index(host), html.index('id="screen-gallery"'))
+        self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", html).group(1)), 49)
+        rule = self.rule('.menu-robot')
+        for decl in ('position: fixed;', 'width: var(--scene-w);', 'z-index: 0;', 'overflow: hidden;', 'pointer-events: none;'):
+            self.assertIn(decl, rule)
+        self.assertIn('z-index: 1;', self.rule('.screen-veil'))
+        self.assertIn('display: none;', self.rule('.menu-robot[hidden]'))
+        self.assertIn('visibility: hidden;', self.rule('.menu-robot .mr.is-away'))
+        self.assertIn('drop-shadow(2px 3px 3px var(--shadow-contact))', self.rule('.menu-robot .mr'))
+        # the round end: the stars and the stage bulbs 86px in, the stars 56px
+        shift = self.rule('#round-stars,\n#screen-round-end .round-stage-row')
+        self.assertIn('margin-left: 86px;', shift)
+        self.assertIn('align-self: flex-start;', shift)
+        stars = self.rule('#round-stars svg')
+        self.assertIn('width: 56px;', stars)
+        self.assertIn('height: 56px;', stars)
+
+    def test_main_wires_him(self):
+        main = self.code('main.js')
+        self.assertIn("import { renderMenuRobot, renderMenuTalk } from './menurobot.js';", main)
+        order = [main.index(s) for s in ('subscribe(renderRoundEnd);', 'subscribe((s) => renderStageMap(s, onStation));',
+                                         'subscribe(renderCrate);', 'subscribe(armCrate);', 'subscribe(renderMenuRobot);')]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('gsap.ticker.add(() => renderTalk(voiceWave()));', main)
+        self.assertIn('gsap.ticker.add(() => renderMenuTalk(voiceWave()));', main)
+        resize = main[main.index("window.addEventListener('resize'"):]
+        self.assertIn('renderMenuRobot(state);', resize[:resize.index('});')])
+        self.assertIn("window.addEventListener('scroll', () => renderMenuRobot(state), { passive: true, capture: true });", main)

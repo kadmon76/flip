@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=48">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=49">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -459,7 +459,8 @@
          #round-spare (BACKLOG B-231) is the spare bulb a perfect round
          earned, a TV bulb right of the stars (a div, so the stars' span
          rules skip it), shown by main.js and popped in by celebrate.js
-         after the stars. -->
+         after the stars. The robot (#menu-robot, BACKLOG B-243) stands
+         left of the stars, which start 86px in (game.css). -->
     <div id="screen-round-end" class="screen" style="display: none;">
         <div id="round-stars" class="stars" aria-label="Stars">
             <span>
@@ -520,6 +521,16 @@
         </div>
         <div id="gallery-themes" class="gallery-themes"></div>
     </div>
+
+    <!-- The robot on the menu screens (BACKLOG B-243, menurobot.js): on
+         the theme screen, the stage map and the round end, one puppet of
+         his parts, whole and hovering, placed by what he stands by (the
+         sticker book button, the station played next, the stars). Fixed
+         over the scene's column, over the screens and under the screen
+         fade's veil; it never takes a tap and never adds to the page's
+         scroll size. Hidden on every other screen; away while a new
+         game's crate plays. -->
+    <div id="menu-robot" class="menu-robot" aria-hidden="true" hidden></div>
 
     <!-- The screen fade (BACKLOG B-242, screens.js): a veil of the lab's
          dark over the screens, under the header, the boost tray, a new
