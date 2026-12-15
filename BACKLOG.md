@@ -877,6 +877,7 @@ Planned by Claude on 2026-12-15 (ROADMAP.md). M9, the music machine, comes first
     - `menu-talking.png`: his scope mouth lit during his greeting.
     - At 360x640: `menu-stages-640.png` and `menu-round-end-640.png`.
     - Checklist passes; `play-empty.png` unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/141
 
 ### B-244 A stage cleared: the bulb, his cheer, what comes next
 - why: clearing a stage is the kid's biggest win in a round, and today it is a small bulb pop among the round end's pops (ROADMAP M10: "a real stage-cleared moment (the robot on the round end, the stage bulb, the part or the new game announced)").
