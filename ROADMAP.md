@@ -57,7 +57,7 @@ The recognition game of stage 2: the robot runs a lane; a picture shows;
 run through the gate with its word. Must play without sound (games are
 often played silently in public). Then screw moves to stage 3.
 
-### M10 — Polish pass
+### M10 — Polish pass (in the backlog: B-242 to B-246)
 - Screens cross-fade (DESIGN "Motion", 200 ms) instead of switching.
 - A real stage-cleared moment (the robot on the round end, the stage
   bulb, the part or the new game announced), no longer only a bulb pop.
