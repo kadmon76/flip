@@ -840,6 +840,7 @@ Planned by Claude on 2026-12-15 (ROADMAP.md). M9, the music machine, comes first
     - `fade-round-end.png`: 80 ms into the round end, the first star popping under the veil.
     - The page's scrollWidth/scrollHeight, read on every animation frame during a fade, stated.
     - Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/140
 
 ### B-243 The robot on the theme screen, the stage map and the round end
 - why: the robot is the reason the kid keeps playing (CLAUDE.md "What this is"), but he is drawn only on the play screen, so his greeting, his round-end lines and his key line come from nowhere (ROADMAP M10; "Later / not now": the visual mascot, and the round end's moment not shown since B-115).
