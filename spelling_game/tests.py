@@ -19124,3 +19124,186 @@ class RunnerDemoTests(TestCase):
         self.assertEqual(re.findall(r'^import .*$', coach, flags=re.M), ["import { hintPlan, free } from './screw.js';"])
         self.assertIn("import { coachStep, runnerCoach } from './coach.js';", self.code('character.js'))
         self.assertIn("export const DEMOS = ['runner', 'screw'];", self.code('newgame.js'))
+
+
+class ScreenFadeTests(TestCase):
+    """The screen fade (BACKLOG B-242, M10; DESIGN "Motion"): on every
+    change of state.screen, and as the page first shows the start screen,
+    screens.js shows the new screen at once and fades #screen-veil, a veil
+    of --bench-deep over the screens and under the header, the boost layer,
+    a new game's crate and the frame, from opaque to clear in FADE.ms, with
+    Web Animations; none between the play screen and the boss, none on a
+    re-render of the same screen, the same under reduced motion. Its pure
+    part (FADE, fades) and renderScreens with a stand-in DOM run through
+    node."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+    SCREENS = ['start', 'theme', 'stages', 'play', 'round-end', 'gallery', 'boss']
+    IDS = ['screen-start', 'screen-theme', 'screen-stages', 'screen-play', 'screen-round-end', 'screen-gallery']
+
+    def run_node(self, body):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            f"const ids = {json.dumps(self.IDS)};"
+            "const els = {}; for (const id of ids) els[id] = { style: { display: 'unset' } };"
+            # the veil: an element whose animate() is logged; an animation is
+            # running until it is cancelled
+            "const fadesLog = [];"
+            "const veil = { anims: [], animate(frames, opts) { const a = { frames, opts, cancelled: false, cancel() { this.cancelled = true; } };"
+            "  this.anims.push(a); fadesLog.push(a); return a; }, getAnimations() { return this.anims.filter((a) => !a.cancelled); } };"
+            "els['screen-veil'] = veil;"
+            "globalThis.document = { getElementById: (id) => els[id] || null, body: { dataset: {} } };"
+            f"const M = await import('{(self.JS / 'screens.js').as_uri()}');"
+            f"{body}"
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script],
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def css(self):
+        return re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+
+    def rule(self, selector):
+        m = re.search(r'\n' + re.escape(selector) + r'\s*{([^}]*)}', self.css())
+        self.assertIsNotNone(m, selector)
+        return m.group(1)
+
+    # --- the pure part ---
+
+    def test_fades_for_every_pair_of_screens(self):
+        # a change of screen fades; the same screen and play <-> boss (both
+        # #screen-play) do not; nothing shown yet (the page's first render)
+        # fades into any screen
+        res = self.run_node(
+            f"const S = {json.dumps(self.SCREENS)};"
+            "out({ pairs: S.flatMap((a) => S.map((b) => [a, b, M.fades(a, b)])),"
+            " first: S.map((b) => [M.fades(null, b), M.fades(undefined, b)]) });")
+        self.assertEqual(len(res['pairs']), 49)
+        scene = {'play', 'boss'}
+        for prev, now, fades in res['pairs']:
+            want = prev != now and not (prev in scene and now in scene)
+            self.assertEqual(fades, want, (prev, now))
+        self.assertEqual(res['first'], [[True, True]] * len(self.SCREENS))
+
+    def test_the_fade_s_numbers(self):
+        # starting values (DECISIONS 2026-12-15): 200 ms, ease-out, inside
+        # DESIGN "Motion"'s calm 120-300 ms
+        fade = self.run_node("out(M.FADE);")
+        self.assertEqual(fade, {'ms': 200, 'ease': 'ease-out'})
+        self.assertTrue(120 <= fade['ms'] <= 300)
+
+    # --- renderScreens with a stand-in DOM ---
+
+    def test_it_fades_once_per_change_and_never_on_a_re_render(self):
+        seq = ['start', 'start', 'theme', 'theme', 'stages', 'play', 'play', 'boss', 'boss', 'play', 'round-end',
+               'round-end', 'stages', 'boss', 'stages', 'gallery', 'gallery', 'theme', 'start']
+        res = self.run_node(
+            f"const seq = {json.dumps(seq)};"
+            "const steps = seq.map((screen) => { M.renderScreens({ screen, round: { game: 'classic' } });"
+            "  return { fades: fadesLog.length, shown: ids.filter((id) => els[id].style.display === ''),"
+            "   hidden: ids.filter((id) => els[id].style.display === 'none').length, screen: document.body.dataset.screen }; });"
+            "out({ steps, frames: fadesLog.map((a) => a.frames), opts: fadesLog.map((a) => a.opts),"
+            " cancelled: fadesLog.map((a) => a.cancelled) });")
+        want = [1, 1, 2, 2, 3, 4, 4, 4, 4, 4, 5, 5, 6, 7, 8, 9, 9, 10, 11]
+        self.assertEqual([s['fades'] for s in res['steps']], want)
+        # the new screen is shown at once, every other one hidden, at every
+        # render (fade or not); 'boss' shows #screen-play
+        shown = {'start': 'screen-start', 'theme': 'screen-theme', 'stages': 'screen-stages', 'play': 'screen-play',
+                 'round-end': 'screen-round-end', 'gallery': 'screen-gallery', 'boss': 'screen-play'}
+        for screen, step in zip(seq, res['steps']):
+            self.assertEqual(step['shown'], [shown[screen]], screen)
+            self.assertEqual(step['hidden'], len(self.IDS) - 1, screen)
+            self.assertEqual(step['screen'], screen)
+        # each fade: the veil from opaque to clear in FADE.ms, ease-out,
+        # with no fill (at its end the CSS's clear veil is back)
+        self.assertEqual(res['frames'], [[{'opacity': 1}, {'opacity': 0}]] * 11)
+        self.assertEqual(res['opts'], [{'duration': 200, 'easing': 'ease-out'}] * 11)
+        # a fade still running is dropped as the next starts (so a quick
+        # second change jumps back to opaque); the last one runs
+        self.assertEqual(res['cancelled'], [True] * 10 + [False])
+
+    def test_the_first_render_fades_and_the_body_hooks_stay(self):
+        # the page's first render (main.js, the start screen) fades; the
+        # body hooks are written as before: data-screen always, data-game on
+        # the play screen only
+        res = self.run_node(
+            "const log = [];"
+            "for (const s of [{ screen: 'start', round: null }, { screen: 'stages', round: null },"
+            "  { screen: 'play', round: { game: 'runner' } }, { screen: 'boss', round: { game: 'runner' } },"
+            "  { screen: 'play', round: { game: 'screw' } }, { screen: 'round-end', round: { game: 'screw' } }]) {"
+            "  M.renderScreens(s); log.push([fadesLog.length, document.body.dataset.screen, document.body.dataset.game || null]); }"
+            "out(log);")
+        self.assertEqual(res, [[1, 'start', None], [2, 'stages', None], [3, 'play', 'runner'], [3, 'boss', None],
+                               [3, 'play', 'screw'], [4, 'round-end', None]])
+
+    def test_no_veil_no_fade_and_no_error(self):
+        # a page without the veil (an old template) still shows its screens
+        res = self.run_node(
+            "delete els['screen-veil'];"
+            "M.renderScreens({ screen: 'start' }); M.renderScreens({ screen: 'theme' });"
+            "out([fadesLog.length, els['screen-theme'].style.display, els['screen-start'].style.display]);")
+        self.assertEqual(res, [0, '', 'none'])
+
+    def test_the_module_s_rules(self):
+        # pure part and caches: FADE and fades take no DOM; one render cache
+        # (the screen last shown) and one DOM cache (the veil); never
+        # mutates state; the same fade under reduced motion (no media query,
+        # no GSAP: Web Animations only); the B-233 hooks unchanged
+        js = self.code('screens.js')
+        self.assertEqual(re.findall(r'(?m)^(?:let|var) (\w+)', js), ['shownScreen', 'veil'])
+        self.assertNotIn('setState', js)
+        self.assertNotIn('matchMedia', js)
+        self.assertNotIn('reduce', js)
+        self.assertNotIn('gsap', js)
+        self.assertNotRegex(js, r'(?m)^import ')
+        self.assertIn("export const FADE = { ms: 200, ease: 'ease-out' };", js)
+        fades = js[js.index('export function fades('):js.index('\n}\n', js.index('export function fades(')) + 2]
+        self.assertNotIn('document', fades)
+        self.assertIn("veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE.ms, easing: FADE.ease });", js)
+        self.assertIn("'boss': 'screen-play',", js)
+
+    # --- the veil: the template and its look ---
+
+    def test_the_veil_in_the_template(self):
+        html = self.client.get('/').content.decode()
+        self.assertIn('<div id="screen-veil" class="screen-veil" aria-hidden="true"></div>', html)
+        self.assertEqual(html.count('id="screen-veil"'), 1)
+        # after every screen, before the boost layer, the crate and the frame
+        at = html.index('id="screen-veil"')
+        for id_ in self.IDS:
+            self.assertLess(html.index(f'id="{id_}"'), at, id_)
+        self.assertLess(at, html.index('id="boost-layer"'))
+        self.assertLess(at, html.index('id="newgame"'))
+        self.assertLess(at, html.index('<div class="frame"'))
+        # the CSS that draws it is the new one
+        template = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", template).group(1)), 48)
+
+    def test_the_veil_s_look_and_place(self):
+        veil = self.rule('.screen-veil')
+        # fixed over the whole window: never adds to the page's scroll size
+        for decl in ('position: fixed;', 'inset: 0;', 'background: var(--bench-deep);', 'opacity: 0;', 'pointer-events: none;'):
+            self.assertIn(decl, veil, decl)
+        # opaque until screens.js first writes <body data-screen>
+        self.assertIn('opacity: 1;', self.rule('body:not([data-screen]) .screen-veil'))
+        # over the screens, under the header, the one-shot layers, the boost
+        # layer, the crate and the frame
+        z = lambda sel: int(re.search(r'z-index: (-?\d+);', self.rule(sel)).group(1))
+        self.assertGreater(z('.screen-veil'), 0)
+        for over in ('.app-header', '.confetti', '.gear-fly', '.puff', '.boost-layer', '.newgame', '.frame'):
+            self.assertLess(z('.screen-veil'), z(over), over)
+        # the screens: no z-index above the veil's; #screen-play keeps its
+        # own stacking context with none (isolation)
+        self.assertNotIn('z-index', self.rule('.screen'))
+        play = self.rule('#screen-play')
+        self.assertIn('isolation: isolate;', play)
+        self.assertNotIn('z-index', play)
+        # no rule of a screen's own lifts it over the veil
+        self.assertNotRegex(self.css(), r'\n#screen-(start|theme|stages|play|round-end|gallery)\s*{[^}]*z-index')

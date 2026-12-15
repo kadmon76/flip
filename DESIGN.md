@@ -220,6 +220,8 @@ Calm-tactile, 120–300ms, ease-out; small overshoot `back.out(1.4)` only for
 a block snapping into a slot and for star pops. Block pick-up: scale 1.08,
 shadow lifts, 120ms.
 
+Screen changes (BACKLOG B-242) fade through the lab's dark, like a CRT changing channel: the new screen shows at once under a veil of `--bench-deep` that jumps to opaque and fades away in 200 ms, ease-out; also as the page first shows the start screen. The veil lies over the screens and under the header, the boost tray, a new game's crate and the frame (the machine's body stays). It takes no taps, so the new screen takes taps at once, and what starts with the new screen starts as before: the round end's stars, the TV's tune-in and the boss's entrance dimmed for their first 200 ms, a new game's crate over the veil. No fade between the play screen and the boss, nor on a re-render of the same screen. The same fade under reduced motion (an opacity fade).
+
 Per-word wins (BACKLOG B-228): on a correct check, a word with an entry in
 its theme's wins file (`static/data/wins/<theme>.json`, approved by the
 human on the Word Win Preview page) plays its own 1 s win instead of the
@@ -304,6 +306,7 @@ The track fills the bench's box: three lanes of the bench's wood, darker, split 
   criteria. Desktop shots, when an item names them: `--viewport 1024x740`,
   content centred at max width 480px.
 - A screenshot taken during motion is timed so that everything its name or the item lists shows in that one frame (e.g. a bulb off after its 300 ms flicker, a sign before it flips), and DECISIONS gives the time after the transition it was taken.
+- Every screen change fades through the veil (B-242): a screenshot of a screen at rest is taken at least 200 ms (screens.js `FADE.ms`) after its screen change, and a shot timed 'N ms after a tap' that changes the screen counts from the screen change, with both times in DECISIONS.
 
 ## Screen checklist (reviewer, every screenshot)
 - Play screen matches `design/reference/play-screen-v5.png` in layout,

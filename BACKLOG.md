@@ -840,6 +840,7 @@ Planned by Claude on 2026-12-15 (ROADMAP.md). M9, the music machine, comes first
     - `fade-round-end.png`: 80 ms into the round end, the first star popping under the veil.
     - The page's scrollWidth/scrollHeight, read on every animation frame during a fade, stated.
     - Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/140
 
 ### B-243 The robot on the theme screen, the stage map and the round end
 - why: the robot is the reason the kid keeps playing (CLAUDE.md "What this is"), but he is drawn only on the play screen, so his greeting, his round-end lines and his key line come from nowhere (ROADMAP M10; "Later / not now": the visual mascot, and the round end's moment not shown since B-115).
@@ -980,7 +981,6 @@ Planned by Claude on 2026-12-15 (ROADMAP.md). M9, the music machine, comes first
 - Adaptive word selection (unmastered words return more often).
 - `tools/shot.mjs` sometimes exits 1 with ENOTEMPTY while removing its temp profile after `Browser.close` (Chromium still flushing); the PNG is still written. Wait for process exit before `rmSync` or retry the removal.
 - Fold `feedback.js` (B-109, wiggle) and `celebrate.js` (B-110, pulse/confetti/star pop) into one transition-keyed module once both PRs land; the CLAUDE.md lines added from issues #19 and #21 each claim the correct-check effects until then.
-- Screen change crossfade 200ms (DESIGN "Motion") has no backlog item; screens still switch instantly via `display`.
 - A clink as each cog lands in the gear counter (B-218's flight is silent; needs a clip, or an effect made in code in audio.js like the TV hiss).
 - Sticker book reachable from the round-end screen (B-112 puts the only "Stickers" button on the theme screen).
 - TV picture: content images carry their own light square backdrop, so the word picture shows as a light card on the teal tube instead of the subject on teal as in v5; needs transparent-background pictures from the content pipeline.
