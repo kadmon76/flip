@@ -79,6 +79,17 @@ export const HANDS = {
     pump2: { L: { x: 92, y: 226, r: 6, s: 'ball' }, R: { x: 392, y: 226, r: -6, s: 'ball' } },
 };
 
+// point and pointUp mirrored to his left mitten (BACKLOG B-243: on the
+// stage map, a station on his left), outside HANDS, which is the
+// prototype's: the right mitten's pose mirrored about his middle (x 242,
+// halfway between the rest points; the point shape is drawn mirrored on
+// the left, HAND_SHAPES), turned the other way; the right mitten at rest.
+const mirrored = (p) => ({ x: 484 - p.x, y: p.y, r: -p.r, s: p.s });
+export const MIRROR_HANDS = {
+    pointLeft: { L: mirrored(HANDS.point.R), R: { ...HANDS.rest.R } },
+    pointUpLeft: { L: mirrored(HANDS.pointUp.R), R: { ...HANDS.rest.R } },
+};
+
 // The mitten shapes (static/images/ui/robot/hand-<file>.png, 2x density,
 // placed by their centre) and their width in puppet px. The left hand
 // uses the right-hand shapes mirrored, except rest, which has its own.
@@ -134,10 +145,12 @@ export const TIMING = {
 };
 
 // Ambient life while he is shown (every screen he is on: the play
-// screen): he floats, breathes, his hands drift, his eyebrows bob out of
-// step; he blinks (now and then twice), his eyes wander, and now and then
-// one eyebrow lifts or wiggles on its own. Loops are sine in-out, back
-// and forth, for ever; `every` is [least, extra at random] seconds.
+// screen, the boss's; on the menu screens menurobot.js plays the same
+// numbers as Web Animations, BACKLOG B-243): he floats, breathes, his
+// hands drift, his eyebrows bob out of step; he blinks (now and then
+// twice), his eyes wander, and now and then one eyebrow lifts or wiggles
+// on its own (not on the menu screens). Loops are sine in-out, back and
+// forth, for ever; `every` is [least, extra at random] seconds.
 // prefers-reduced-motion: none of it (pose and shape changes only).
 export const AMBIENT = {
     float: { y: -6, duration: 1.7 },
@@ -158,6 +171,9 @@ export const AMBIENT = {
 export const FX = {
     giggle: [{ part: 'head', to: { rotation: '+=4' }, duration: 0.08, yoyo: true, repeat: 7 }],
     wag: [{ part: 'flipR', to: { x: 12 }, duration: 0.12, yoyo: true, repeat: 7 }],
+    // wag with his left mitten, pointing left (pointLeft, pointUpLeft;
+    // BACKLOG B-243)
+    wagL: [{ part: 'flipL', to: { x: -12 }, duration: 0.12, yoyo: true, repeat: 7 }],
     browJump: [{ part: 'browFloat', to: { y: '-=8' }, duration: 0.12, yoyo: true, repeat: 5 }],
     shiver: [{ part: 'pupIn', to: { x: 3 }, duration: 0.05, yoyo: true, repeat: 7 }],
     pump: [{ part: 'flipR', to: { y: -26 }, duration: 0.14, yoyo: true, repeat: 3, ease: 'power2.out' }],
@@ -240,7 +256,8 @@ export const FX = {
 //     B-231 the TV's bulbs are the round's, so it is no longer the miss
 //     that leaves one bulb lit), on its first it is "Wrong";
 //   - "Round end": clapping for 2-3 stars, his rest pose for 0-1 (never
-//     sad). He is not on the round-end screen, so nothing shows it yet.
+//     sad); menurobot.js draws him there, left of the stars (BACKLOG
+//     B-243).
 // Not in the reference: blockReturned (a block back to the bench, B-108)
 // is "Letter placed" too, and hintGiven (his letter on the second miss,
 // B-206: glad, not a win) is happy, a small pop and pointing up at his
@@ -410,8 +427,8 @@ export const MOMENTS = {
         lines: ['tutorial-done', 'gag', 'correct'],
     },
     // A player picked on the start screen (human, 2026-10-24): the theme
-    // screen comes up and he greets the kid. He is not drawn there yet, so
-    // only his voice shows it; the steps are his wave for when he is.
+    // screen comes up and he greets the kid: his wave, drawn there by
+    // menurobot.js (BACKLOG B-243), with his voice.
     greet: {
         steps: [
             { at: 0, sink: 0, head: 0, eyes: 'happy', brows: 'up', hands: 'wave', pop: 1 },
@@ -486,8 +503,8 @@ export const MOMENTS = {
     roundEnd: { steps: [{ at: 0, sink: 0, head: 0, eyes: 'idle', brows: 'calm', hands: 'rest' }], sound: 'fanfare', lines: ['end-low'] },
     // Theme keys (human, 2026-10-24; keys.js): after his round-end line,
     // the round brought a key; on the theme screen, a key opened a theme.
-    // He is not drawn on those screens yet, so only his voice shows them;
-    // the steps are for when he is.
+    // menurobot.js draws them there (BACKLOG B-243): his point at the key
+    // as it pops in (down to his right, where it lies), his gasp.
     keyEarned: {
         steps: [
             { at: 0, sink: 0, head: 0, eyes: 'wide', brows: 'up', hands: 'point', pop: 1 },
@@ -503,6 +520,50 @@ export const MOMENTS = {
         ],
         sound: null,
         lines: ['theme-open'],
+    },
+    // The stage map shows (BACKLOG B-243; menurobot.js draws him beside the
+    // station the kid plays next, menuMoments): happy eyes, eyebrows up, a
+    // small pop, pointing at that station, his finger wagging; he keeps
+    // pointing, his eyes calm again at 2.4 s. A variant per where it is from
+    // him (stagesPick): `right` or `left` (his right mitten, or his left,
+    // pointLeft), and when its boss waits, `bossRight` or `bossLeft`, up at
+    // the thief's face on the station's corner. No line, no sound.
+    stagesShown: {
+        variants: {
+            right: {
+                chance: 1 / 4,
+                steps: [
+                    { at: 0, sink: 0, head: 4, look: [26, 8], eyes: 'happy', brows: 'up', hands: 'point', pop: 'small' },
+                    { at: 0.3, fx: 'wag' },
+                    { at: 2.4, eyes: 'idle', brows: 'calm' },
+                ],
+            },
+            left: {
+                chance: 1 / 4,
+                steps: [
+                    { at: 0, sink: 0, head: 4, look: [-26, 8], eyes: 'happy', brows: 'up', hands: 'pointLeft', pop: 'small' },
+                    { at: 0.3, fx: 'wagL' },
+                    { at: 2.4, eyes: 'idle', brows: 'calm' },
+                ],
+            },
+            bossRight: {
+                chance: 1 / 4,
+                steps: [
+                    { at: 0, sink: 0, head: -6, look: [24, -18], eyes: 'happy', brows: 'up', hands: 'pointUp', pop: 'small' },
+                    { at: 0.3, fx: 'wag' },
+                    { at: 2.4, eyes: 'idle', brows: 'calm' },
+                ],
+            },
+            bossLeft: {
+                chance: 1 / 4,
+                steps: [
+                    { at: 0, sink: 0, head: -6, look: [-24, -18], eyes: 'happy', brows: 'up', hands: 'pointUpLeft', pop: 'small' },
+                    { at: 0.3, fx: 'wagL' },
+                    { at: 2.4, eyes: 'idle', brows: 'calm' },
+                ],
+            },
+        },
+        sound: null,
     },
     speakerLocked: {
         steps: [
@@ -908,7 +969,7 @@ export function handsSink(px, reduced) {
 // puppet px, the turn, and the mitten shape (its file and width, and
 // whether it is mirrored).
 export function handPose(name) {
-    const pose = HANDS[name];
+    const pose = HANDS[name] || MIRROR_HANDS[name];
     if (!pose) throw new Error(`character: unknown hand pose "${name}"`);
     const out = {};
     for (const side of ['L', 'R']) {
@@ -985,6 +1046,125 @@ export const CRATE_POSE = {
 // (stillLook), his gaze on the crate (CRATE_POSE.look).
 export function crateLook() {
     return { ...stillLook(CRATE_POSE.moment, CRATE_POSE.variant), look: CRATE_POSE.look.slice() };
+}
+
+// --- On the menu screens (BACKLOG B-243) ---
+
+// The screens menurobot.js draws him on, whole and hovering, from his
+// parts: the theme screen, the stage map and the round end (not the
+// sticker book; the start screen keeps its still, waving robot; on the
+// play screen and the boss's he is this module's puppet behind the
+// console).
+export const MENU_SCREENS = ['theme', 'stages', 'round-end'];
+
+// The look he holds on a menu screen while no moment plays (starting
+// values, DECISIONS 2026-12-15, B-243): on the theme screen up at the
+// theme cards, on the round end toward the stars on his right. On the
+// stage map it is his point at the next station (menuRest).
+export const MENU_LOOKS = {
+    theme: { eyes: 'idle', brows: 'calm', hands: 'rest', head: -6, look: [8, -20] },
+    'round-end': { eyes: 'idle', brows: 'calm', hands: 'rest', head: -3, look: [22, -8] },
+};
+
+// His pop on the menu screens (CHARACTER.md "Presence": he rises about
+// 20px in 180 ms, ease-out, then settles; starting values, DECISIONS
+// 2026-12-15, B-243): each step that changes his pose is swapped in with
+// it, `px` up for a step's pop 1 (twice for 2; `small` of it for 'small'
+// and for a step that names no pop), back down in `down` ms, `downEase`.
+// Under reduced motion none (menurobot.js).
+export const MENU_POP = { px: 20, up: 180, down: 140, small: 0.5, ease: 'ease-out', downEase: 'ease-in' };
+
+// The moments of one state change on a menu screen (pure; menurobot.js
+// plays them): the stage map showing (from any other screen) is
+// stagesShown; the theme screen's and the round end's are momentsFor's
+// (greet from the start screen, themeOpen as a key opens a theme,
+// roundEndGood or roundEnd and then keyEarned), the ones audio.js says the
+// lines of. [] off the menu screens.
+export function menuMoments(prev, now) {
+    if (!MENU_SCREENS.includes(now.screen)) return [];
+    if (now.screen === 'stages') return prev.screen === 'stages' ? [] : ['stagesShown'];
+    return momentsFor(prev, now);
+}
+
+// The variant of stagesShown he plays (pure): `side`, where the station he
+// points at is from him ('right' or 'left'), and `boss`, its boss waits
+// (he points up at the thief's face on its corner).
+export function stagesPick({ side, boss } = {}) {
+    const left = side === 'left';
+    if (boss) return left ? 'bossLeft' : 'bossRight';
+    return left ? 'left' : 'right';
+}
+
+// The fields a step leaves him in, over the ones before (`f`).
+const LOOK_KEYS = ['eyes', 'brows', 'hands', 'head', 'look'];
+const NEUTRAL = { eyes: 'idle', brows: 'calm', hands: 'rest', head: 0, look: [0, 0] };
+
+function withStep(f, step) {
+    const out = { ...f };
+    for (const k of LOOK_KEYS) if (k in step) out[k] = k === 'look' ? step.look.slice() : step[k];
+    return out;
+}
+
+// A still look from its fields: stillLook's form (eyeShape, browPose,
+// handPose, the head's turn, the gaze), with the names (`names`), which
+// menurobot.js reads for his ambient life (no blink on happy or squinting
+// eyes, no wander while he points).
+function lookOf(f) {
+    return {
+        names: { eyes: f.eyes, brows: f.brows, hands: f.hands },
+        eyes: eyeShape(f.eyes),
+        brows: browPose(f.brows),
+        hands: handPose(f.hands),
+        head: f.head,
+        look: f.look.slice(),
+    };
+}
+
+// The fields he stands in on menu screen `screen` before a moment: MENU_LOOKS',
+// or on the stage map the ones stagesShown's `pick` ends in.
+function restFields(screen, pick) {
+    if (screen === 'stages') return stepsOf('stagesShown', pick).reduce(withStep, { ...NEUTRAL });
+    const base = MENU_LOOKS[screen] || NEUTRAL;
+    return { ...NEUTRAL, ...base, look: base.look.slice() };
+}
+
+// His look on menu screen `screen` while no moment plays (pure): MENU_LOOKS',
+// or on the stage map his point at the next station held (stagesShown's
+// `pick`, the look its steps end in).
+export function menuRest(screen, pick) {
+    return lookOf(restFields(screen, pick));
+}
+
+// `moments` on menu screen `screen` as still poses (pure; menurobot.js
+// swaps them in): one per step, `at` seconds from the state change, its
+// `look` (lookOf) the step's fields over the look before it (the first
+// over menuRest's), `pop` the pop it comes with (MENU_POP: its own, or
+// 'small' for a step that changes his pose and names none; null for one
+// that does not, a flourish) and `fx` its flourish (FX) or null. Moment
+// `i` starts at `at[i]` seconds when given (the first one's 0 otherwise;
+// a later one's when the one before takes its last step, as scriptFor),
+// at least CHANGE_MS after the one before started, and the steps the one
+// before still had from then on are dropped.
+export function menuScript(moments, picks = {}, screen = 'theme', at = []) {
+    let out = [];
+    let start = 0;
+    moments.forEach((m, i) => {
+        const steps = stepsOf(m, picks[m]);
+        const want = Number.isFinite(at[i]) ? at[i] : null;
+        if (i === 0) {
+            start = round3(want === null ? 0 : want);
+        } else {
+            const prev = out.length ? out[out.length - 1].at : start;
+            start = round3(Math.max(start + CHANGE_MS / 1000, want === null ? prev : want));
+            out = out.filter((s) => s.at < start);
+        }
+        out.push(...steps.map((s) => ({ ...s, at: round3(start + s.at) })));
+    });
+    let fields = restFields(screen, picks.stagesShown);
+    return out.map((step) => {
+        fields = withStep(fields, step);
+        return { at: step.at, look: lookOf(fields), pop: isChange(step) ? (step.pop || 'small') : null, fx: step.fx || null };
+    });
 }
 
 // Puppet px as a percentage of the canvas: the parts are canvas-sized
@@ -1465,7 +1645,8 @@ const withWin = (m) => !!(MOMENTS[m] && MOMENTS[m].win);
 // correct check's for the TV's win to end (BACKLOG B-227: WIN_MS, under
 // reduced motion too, whose pulse lasts as long); the others start at
 // once. (The round end's line also waits for its fanfare, audio.js
-// fanfareWait, B-230; he is not drawn there, so no step of his waits.)
+// fanfareWait, B-230; menurobot.js times his steps there itself, BACKLOG
+// B-243: menuStarts.)
 export function waitFor(moments, prev, now, reduced = false) {
     if (moments.includes('boostGiven')) return boostLands(prev, now, reduced);
     return moments.some(withWin) ? WIN_MS / 1000 : 0;
@@ -1910,7 +2091,8 @@ export function renderRobot(state, onPeek = null) {
     const wasOnPlay = onStage(prev.screen);
     last = { ...last, snap: now };
     if (!onStage(now.screen)) {
-        // He is only on the play screen (and the boss's); steps still
+        // This puppet is only on the play screen (and the boss's; on the
+        // menu screens menurobot.js draws him, BACKLOG B-243); steps still
         // waiting are dropped.
         if (wasOnPlay) stopLife();
         return;

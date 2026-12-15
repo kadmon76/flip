@@ -85,6 +85,7 @@ import { renderRunnerFx } from './runnerfx.js';
 import { load as loadLastGame, record as recordGame } from './lastgame.js';
 import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss } from './newgame.js';
 import { renderCrate, crateScreen, CRATE } from './crate.js';
+import { renderMenuRobot, renderMenuTalk } from './menurobot.js';
 // The save modules' keys, for the first player to take over the saves
 // made before players existed (players.js add); each key stays named only
 // in its own module.
@@ -1699,6 +1700,7 @@ subscribe(armEscape);         // the thief reaching the vent
 subscribe(renderCelebrate);   // after the card and round-end renders: keys off their DOM
 subscribe(renderCrate);       // after the stage map and the round end: a new game's crate over them (B-237)
 subscribe(armCrate);          // a game just unlocked: its crate starts
+subscribe(renderMenuRobot);   // after the theme cards, the stage map, the round end and the crate: the robot on the menu screens, placed by them (B-243)
 subscribe(renderMute);
 subscribe(renderSound);       // the robot's clips (character.js's table) and the mute
 
@@ -1706,6 +1708,9 @@ subscribe(renderSound);       // the robot's clips (character.js's table) and th
 // analyser samples of the clip he is saying, or null, to character.js.
 // Render input only, never state.
 gsap.ticker.add(() => renderTalk(voiceWave()));
+// The same wave to the robot on the menu screens (menurobot.js, BACKLOG
+// B-243): his greeting, his round-end and key lines, his theme-open line.
+gsap.ticker.add(() => renderMenuTalk(voiceWave()));
 // Every frame on the boss screen, the thief's place from his clock (BACKLOG
 // B-232: a pure function of time, boss.js thiefAt; never a setState), the
 // lamps behind him and his ticking (audio.js bossTick).
@@ -1785,7 +1790,12 @@ window.addEventListener('resize', () => {
     resetCoach();
     renderCoach(state, onDemoTap);
     renderBoost(state, BOOST_TAPS);
+    renderMenuRobot(state);
 });
+// The robot on the menu screens stands in a fixed layer (menurobot.js,
+// BACKLOG B-243): on a phone short enough that a menu screen scrolls, he
+// moves with what he stands by.
+window.addEventListener('scroll', () => renderMenuRobot(state), { passive: true, capture: true });
 
 // The picture's life (picture.js, BACKLOG B-221) and its win (B-222,
 // B-228) stop while the page is hidden; the life starts again when it

@@ -1909,6 +1909,131 @@ body.dragging-active {
 .robot-hands .shape-ball { width: calc(100% * 72 / 505); }
 .robot-hands .shape-palm { width: calc(100% * 103 / 505); }
 
+/* --- The robot on the menu screens (BACKLOG B-243, menurobot.js) --- */
+
+/* On the theme screen, the stage map and the round end he is one puppet,
+   whole and hovering, in a host the three screens share: fixed over the
+   scene's column (as a new game's crate), overflow hidden, so nothing of
+   him ever adds to the page's scroll size; z-index 0, after the screens,
+   so over them, and under the screen fade's veil (1), the header (2), the
+   boost layer (15), a new game's crate (16) and the frame (20). Neither
+   he nor the host takes a tap. menurobot.js places his canvas (.mr, 505
+   puppet px at 84px from his cap to his base ring) and plays him with
+   Web Animations; every part is a canvas-sized layer, as on the play
+   screen, so his moves are in % of the canvas (puppet px) and his turning
+   points are character.js PIVOT's and REST's. One contact shadow. While a
+   new game's crate plays he is away (is-away; the crate's robot is him). */
+.menu-robot {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: var(--scene-w);
+    margin: 0 auto;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.menu-robot[hidden] {
+    display: none;
+}
+
+.menu-robot .mr {
+    position: absolute;
+    filter: drop-shadow(2px 3px 3px var(--shadow-contact));
+}
+
+.menu-robot .mr.is-away {
+    visibility: hidden;
+}
+
+.mr .mr-part,
+.mr .mr-clock {
+    position: absolute;
+    inset: 0;
+}
+
+.mr img,
+.mr .mr-visor {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+.mr .mr-body {
+    transform-origin: calc(100% * 241 / 505) calc(100% * 420 / 505);
+}
+
+.mr .mr-head {
+    transform-origin: calc(100% * 241 / 505) calc(100% * 262 / 505);
+}
+
+.mr .mr-brow-L,
+.mr .mr-brow-L img {
+    transform-origin: calc(100% * 230 / 505) calc(100% * 126 / 505);
+}
+
+.mr .mr-brow-R,
+.mr .mr-brow-R img {
+    transform-origin: calc(100% * 308 / 505) calc(100% * 136 / 505);
+}
+
+/* his eyes blink and pulse about their own middles */
+.mr .mr-blink,
+.mr .mr-visor .ball {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+/* each mitten's layers turn about its rest point; every shape stacked
+   there, centred, at its width, the left mitten's mirrored except rest;
+   class `on` shows one */
+.mr .mr-hand-L {
+    --hx: calc(100% * 134 / 505);
+    --hy: calc(100% * 338 / 505);
+}
+
+.mr .mr-hand-R {
+    --hx: calc(100% * 350 / 505);
+    --hy: calc(100% * 346 / 505);
+}
+
+.mr .mr-hand,
+.mr .mr-drift,
+.mr .mr-flip {
+    transform-origin: var(--hx) var(--hy);
+}
+
+.mr .mr-shape {
+    left: var(--hx);
+    top: var(--hy);
+    right: auto;
+    bottom: auto;
+    height: auto;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+}
+
+.mr .mr-shape.mirror {
+    transform: translate(-50%, -50%) scaleX(-1);
+}
+
+.mr .mr-shape.on {
+    opacity: 1;
+}
+
+.mr .mr-shape-rest { width: calc(100% * 86 / 505); }
+.mr .mr-shape-wave { width: calc(100% * 83 / 505); }
+.mr .mr-shape-point { width: calc(100% * 101 / 505); }
+.mr .mr-shape-ball { width: calc(100% * 72 / 505); }
+.mr .mr-shape-palm { width: calc(100% * 103 / 505); }
+
 /* --- Gear counter (BACKLOG B-218, cogs.js) --- */
 
 /* A brass cog drawn in code (inline SVG from cogs.js) and the count in
@@ -2412,9 +2537,25 @@ body[data-screen="theme"] .header-gears {
 
 /* The spare bulb a perfect round earned (BACKLOG B-231; main.js shows it,
    celebrate.js pops it in after the stars): a lit TV bulb (.bulb) right of
-   the stars, which stay centred. */
+   the stars. */
 #round-stars {
     position: relative;
+}
+
+/* The robot stands left of the stars (BACKLOG B-243, menurobot.js): the
+   stars and the stage bulbs under them start 86px in from the safe area's
+   left edge instead of centred (the spare bulb and the key still right of
+   them), and the stars are 56px, so the spare bulb and the key stay in the
+   safe area. */
+#round-stars,
+#screen-round-end .round-stage-row {
+    align-self: flex-start;
+    margin-left: 86px;
+}
+
+#round-stars svg {
+    width: 56px;
+    height: 56px;
 }
 
 #round-spare {
@@ -3080,8 +3221,8 @@ body[data-screen="theme"] .header-gears {
 }
 
 /* The round end: the key a round earned, right of the stage bulbs (the
-   bulbs stay centred); celebrate.js pops it in after the stars and the
-   bulb. */
+   row starts 86px in, the robot left of it, BACKLOG B-243); celebrate.js
+   pops it in after the stars and the bulb. */
 .round-stage-row {
     position: relative;
     display: flex;
