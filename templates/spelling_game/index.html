@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=47">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=48">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -520,6 +520,14 @@
         </div>
         <div id="gallery-themes" class="gallery-themes"></div>
     </div>
+
+    <!-- The screen fade (BACKLOG B-242, screens.js): a veil of the lab's
+         dark over the screens, under the header, the boost tray, a new
+         game's crate and the frame. On every screen change it jumps to
+         opaque and fades away (200 ms) while the new screen shows at once
+         under it. It never takes a tap; until the first render it is
+         opaque, so the page comes up out of the dark. -->
+    <div id="screen-veil" class="screen-veil" aria-hidden="true"></div>
 
     <!-- The boost tray (BACKLOG B-219, boosttray.js; PROGRESSION.md
          "Boosts"), hidden until the boost button is tapped on the play

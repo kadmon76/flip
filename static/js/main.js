@@ -1750,6 +1750,8 @@ document.addEventListener('keydown', (e) => {
     tap('swipe', e.key === 'ArrowUp' ? -1 : 1);
 });
 
+// The first render: the start screen comes up out of the dark (screens.js's
+// veil fades away, BACKLOG B-242).
 renderScreens(state);
 // The players on this device, for the start screen's cards (players.js),
 // first: the start screen's first render already shows them, so a

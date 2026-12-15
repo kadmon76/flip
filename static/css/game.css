@@ -207,13 +207,14 @@ h3 {
    (y 0-77 with the toggle), over the top of the screens' content, so it
    is click-through and only the toggle (and, on the play screen, the
    back button, B-201) takes taps (the sticker book's back button and
-   scrolled content stay tappable under it). */
+   scrolled content stay tappable under it). z-index 2: over the screen
+   fade's veil (1, BACKLOG B-242), which stays under the machine's body. */
 .app-header {
     position: absolute;
     top: 0;
     left: 0;
     right: 0;
-    z-index: 1;
+    z-index: 2;
     width: 100%;
     max-width: var(--scene-w);
     margin: 0 auto;
@@ -397,6 +398,33 @@ body[data-screen="play"] .play-back-btn {
     align-items: center;
     justify-content: flex-start;
     gap: 12px;
+}
+
+/* --- The screen fade (BACKLOG B-242, screens.js) --- */
+
+/* A screen change fades through the lab's dark: screens.js shows the new
+   screen at once and fades this veil of the bench's darkest brown from
+   opaque to clear (FADE, Web Animations; the same under reduced motion,
+   it is an opacity fade). Fixed over the whole window (on a phone the
+   scene's column; on a desktop also the dark around it, where the
+   backdrop's blurred edge shows), so it never adds to the page's scroll
+   size; over the screens (z auto, #screen-play's isolated context) and
+   under the header (2), the one-shot layers (the sparks, the cogs, the
+   puffs: 10), the boost layer (15), a new game's crate (16) and the
+   frame (20). It never takes a tap. Clear at rest;
+   opaque until screens.js first writes <body data-screen>, so the page
+   comes up out of the dark and not half drawn. */
+.screen-veil {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    background: var(--bench-deep);
+    opacity: 0;
+    pointer-events: none;
+}
+
+body:not([data-screen]) .screen-veil {
+    opacity: 1;
 }
 
 /* --- Interim screens: cream panels with a brass border --- */
