@@ -20,8 +20,11 @@
 // icons (BACKLOG B-237, #game-shelf): one icon per game the player has
 // (newgame.js shelfOf: classic, then each game whose new-game moment has
 // played), drawn in code (gameicons.js); the slot of the game whose crate
-// plays now (state.crate, crate.js) stays empty until its icon lands. No
-// text: the stage is only in aria-label.
+// plays now (state.crate, crate.js) stays empty until its icon lands. What
+// comes next (BACKLOG B-244): while the start station's boss waits and
+// beating him will open a stage that brings a new game (newgame.js
+// nextGame), a small sealed crate (crate.js sealedCrate, still) sits on
+// the next station's dark bulb. No text: the stage is only in aria-label.
 //
 // Renders from state.theme (the theme whose map shows), state.themes (its
 // picture and `stages`), state.progress (its cleared stages, through
@@ -32,8 +35,9 @@
 import { stations } from './progress.js';
 import { renderFlaps } from './flaps.js';
 import { thiefFace, partIcon } from './thief.js';
-import { shelfOf } from './newgame.js';
+import { shelfOf, nextGame } from './newgame.js';
 import { gameIcon } from './gameicons.js';
+import { sealedCrate } from './crate.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -151,4 +155,22 @@ export function renderStageMap(state, onPick) {
         btn.lastElementChild.className = s.cleared || current ? 'bulb' : 'bulb off';
     });
     el.setAttribute('aria-label', `stages cleared: ${list.filter((s) => s.cleared).length} / ${list.length}`);
+    // what comes next (BACKLOG B-244): the station after the one whose
+    // boss waits, while beating him brings a new game
+    const at = list.findIndex((s) => s.boss);
+    const game = at === -1 ? null : nextGame(state.progress, state.themes, theme.name, list[at].stage, state.newgame);
+    list.forEach((s, i) => nextCrate(el.children[i].lastElementChild, game && i === at + 1 ? game : null));
+}
+
+// The sealed crate on a station's bulb (BACKLOG B-244): there while `game`
+// is the new game the next boss brings, made again only when that changes
+// (`data-game`; a DOM cache).
+export function nextCrate(bulb, game) {
+    const el = bulb.children ? [...bulb.children].find((c) => /\bcrate-mini\b/.test(c.className)) || null : null;
+    if ((el ? el.dataset.game : null) === game) return;
+    if (el) bulb.removeChild(el);
+    if (!game) return;
+    const crate = sealedCrate();
+    crate.dataset.game = game;
+    bulb.appendChild(crate);
 }
