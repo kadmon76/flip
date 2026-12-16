@@ -964,6 +964,71 @@ Planned by Claude on 2026-12-15 (ROADMAP.md). M9, the music machine, comes first
   - **Docs**: DESIGN.md "Sound" (the new effects; the prototype clips gone); CHARACTER.md, the moment map's Sound column (swipe → clack; the error, correct and hmm no clips gone); CLAUDE.md, "Project-specific rules" (the sound files line) and the audio.js bullet.
   - **Screenshots**: sound only, so none new beyond the checklist's `play-empty.png`, unchanged. The PR body lists each new sound with its moment and its schedule on a stand-in context. Checklist passes.
 
+## M11 — Playtest fixes (2026-12-16)
+Decided by the human on 2026-12-16, after he and his kid played the preview. Three changes: the boss gets tuned and its clock made simpler; the screw puzzle gets a new concept (it replaces M8a's rules); and the part a boss wins now goes into its machine. Values marked "starting value" go in DECISIONS; the human tunes them after playtests.
+
+### B-247 Boss: fewer swaps, less time, a clock a kid reads at a glance
+- why: the boss works, but in play the thief's swaps were a bit too much, the time too long, and the human (not only the kid) couldn't tell how much time was left from the lit track and its lamps (human, 2026-12-16).
+- acceptance:
+  - **Fewer swaps.** The thief swaps on every second miss, not on every miss (`SWAP_EVERY: 2`, a starting value). A swap still moves 2 face-down cards. A miss without a swap: he only laughs.
+  - **Less time.** Every stage's "seconds to the vent" in the boss table drops by about 20% (starting values): 1: 60, 2: 56, 3: 68, 4: 64, 5: 60, long: 76. B-232's slower walk after losses stays.
+  - **A simpler clock.** The track with lamps, the turning lamps and the vent's alarm lamp are removed. In their place, one thick fuse bar runs across the top of the table, full width, like a burning fuse:
+    - It drains smoothly from full to empty as time passes (the thief's position, as today, is the bar's value: still a pure function of time, knock-backs and pushes).
+    - Its colour shifts green → amber → red by what's left (thresholds 50% and 25%, starting values).
+    - The thief rides at the bar's burning end, so he is still the clock: a knock-back refills the bar a little with a flash, a push drains it a step.
+    - In the last 5 s the bar shakes slightly and ticks (audio.js, made in code; his ticking already exists).
+    - No numbers, no words. At the start he points along the bar and laughs, and the bar fills once from empty to full, so the kid sees what it is before it runs.
+  - **Reduced motion.** No shake; the colour and the ticking stay.
+  - Tests through `node`: `SWAP_EVERY` (a swap on misses 2, 4, …), the new table, the bar's value from the clock, its colour thresholds.
+  - Docs: PROGRESSION.md "Bosses" (the swap rule, the table); DESIGN.md (the boss screen's clock).
+  - Screenshots at 360x740: the start (bar filling), mid-boss (amber), the last 5 s (red), a knock-back's flash, a miss with no swap. Checklist passes.
+
+### B-248 Screw puzzle, new concept: one board, the round's words, a tray
+- why: the per-word panel plays like the classic game with a different look. The human wants a real puzzle where the kid's choices matter, not one that guides his hand (human, 2026-12-16). This replaces M8a's rules (B-235, B-236); the new-game moment and demo (B-237) stay, with the demo redone for the new rules.
+- acceptance:
+  - **One board for the round.** A screw round plays one board that holds the letters of all the round's words. The game serves the words one at a time, in an order it picks (the kid doesn't pick). The TV shows the current word's picture with its tune-in, the rail shows its empty slots, and the speaker says it as in classic. There are no levels inside the round.
+  - **The board.** Layered plates (3–5 layers, a starting value) held by bolts, as M8a draws them: letter bolts and plain bolts. A bolt under a higher plate is covered and can't be tapped. A plate falls once its bolts are all out.
+  - **In order.** A tap on a free letter bolt:
+    - If it is the **next** letter of the current word, it flies into the next slot.
+    - Anything else goes into the **tray**: a letter later in this word, a letter of a later word, or a spare. It takes the first free tray slot.
+    - A plain bolt goes to the cup, free, as in M8a.
+  - **The tray snaps.** After every move, and when a new word starts, if the tray holds the current word's next letter, that letter flies from the tray into its slot and its tray slot is freed. Repeat until nothing more snaps (chains happen).
+  - **The tray is the bulbs.** The tray has as many slots as the round's bulbs (B-231: 3, or 4 with the spare). The tray slots are drawn as the round's bulbs, on the plate where the bulbs sit: a letter in a slot turns that bulb off, and a slot freed turns it back on. In this game a wrong tap costs no bulb any other way.
+  - **Fail.** A letter needs a tray slot and the tray is full (and nothing can snap): the round is over, through the existing round-over path (as when the bulbs run out). The words not finished are missed (missed.js).
+  - **No help.** No hints, no robot letter on a second miss, no reveal, and nothing highlights the right bolt. Boosts stay off in this game. The robot reacts (a letter to the tray: his "hmm" look at random; a snap from the tray: a small cheer; a plate falling: rarely his excited look) but never points at a bolt.
+  - **A word's result.** A word is done when its slots are full: the TV's win and the robot's correct moment, as in classic, then the next word. It is clean (a sticker) if no letter went into the tray while it was the current word. A word finished counts toward clearing the stage (spelling game, as today).
+  - **More than one way to win.** `makeBoard(words, stage, rand)` in screw.js builds a board, then a solver (DFS over taps, the state memoised as the bolts out, the word and slot, and the tray) checks that it can be won with the round's tray size. Keep only boards with **2 or more ways to win**, where a "way" is a different order in which the plates fall in a winning run (count up to 10). Cap the tries (starting value 200); if none passes, drop a layer and try again. Log the number of ways in debug output so the human can tune the difficulty.
+  - **The letters on the board.** Every letter all the round's words need, plus 0–2 spare copies of common letters (`spareLetters`, a starting value). For now no letter that is in none of the words: with a tray the size of the bulbs, that would be too hard.
+  - **Letters must be easy to see.**
+    - Bolt heads are light cream with the letter big and dark (Andika Bold, lowercase or uppercase by the setting).
+    - Plates are see-through tinted acrylic: a covered bolt's letter can be read through its plate, dimmed, and can't be tapped.
+    - No plate edge may cross a letter. Overlaps are kept as small as the puzzle allows.
+    - Tap targets ≥48px. At most about 12 free bolts at a time (starting value), so the board isn't a crowd. If a round's 5 words don't fit on the bench at that size, the round uses 4 words (DECISIONS).
+  - **Motion and sound.** As M8a: a bolt unscrews, a letter flies to its slot or to the tray, a plain bolt drops into the cup, a plate falls with a clang. New: a letter landing in the tray clinks into its slot as the bulb goes off; a snap from the tray lifts the letter out with a bright click as its bulb comes back on. The tray's last free slot pulses gently when 1 is left. Reduced motion: fades only.
+  - **The first time (B-237's demo, redone).** On the first word of a player's first screw round, the ghost mitten taps a plain bolt, then the word's first letter bolt (it flies to the slot), then a later letter of the word (it goes into the tray), then the next letter (it goes in, and the tray's letter snaps). The tray costs nothing during the demo.
+  - Remove the old per-word panel, its wrong check, `hintBolt` and `revealAll`.
+  - Tests through `node`:
+    - `makeBoard`: every theme's words, on every stage, over 50 seeds. Always winnable with the tray size. At least 2 ways. No bolt or plate outside the box. A letter is never under a plate edge. The same seed makes the same board.
+    - The tap rules: next letter, the tray, chain snaps, a snap when a new word starts, the tray size from the bulbs (3 and 4), fail when full, a clean word, missed words on a fail.
+  - Docs: PROGRESSION.md "Games" (the new rules, in place of M8a's); CLAUDE.md (screw.js's, screwview.js's, screwfx.js's and coach.js's bullets, and "Product rules": the screw puzzle's tray is its bulbs, no hint or reveal); DESIGN.md (the board and the tray).
+  - Screenshots at 360x740: `screw-start.png` (the board, see-through plates), `screw-tray.png` (2 letters in the tray, 2 bulbs off), `screw-snap.png` (a letter snapping from the tray), `screw-plate-falling.png`, `screw-last-slot.png` (one tray slot left, pulsing), `screw-fail.png`, `screw-demo.png`. Checklist passes; `play-empty.png` (classic) unchanged.
+
+### B-249 The part goes into its machine
+- why: on the boss's win card, the part is a small brass shape nobody recognises, and nothing ties it to a machine (human, 2026-12-16: "show the machine and the part fill the machine"). The machine stays still until all its parts are in.
+- acceptance:
+  - **The parts.** Each stage's part is a clear, recognisable object with its own big silhouette, drawn in code (inline SVG, lit from the upper left, the lab's brass and cream): stage 1 motor, 2 drum, 3 bellows, 4 organ pipes, 5 horn, long: a big bulb (the Parade Organ's six, for every theme until each theme's machine is designed; DECISIONS). Each is readable at 64px.
+  - **The machine.** For each theme, a machine drawn in code with six sockets, one per stage. It's a simple, still placeholder until M9's machines; in DECISIONS. A socket with its part shows the part in place. An empty socket shows the part's outline, dashed and dim, so the kid sees what's missing.
+  - **The moment.** On a boss win, the win card's part is replaced. After the thief bursts and the part drops (B-232's ending):
+    - The machine slides up into view with its sockets.
+    - The new part flies from the drop into its own socket, turns to fit, and clicks in with a clunk and a puff of dust. The socket's outline lights once.
+    - The stars and the gears stay on the card, under the machine.
+    - About 1.5 s; a tap skips to the end. Where a new game also opens, this comes first, then B-237's moment.
+  - **Still until it's whole.** The machine doesn't move or make sound while it has empty sockets. With its last part in, it powers on: its lights come on and its parts move once (about 2 s, made in code). The playable music machine is M9's.
+  - **Where else.** The stage map shows the theme's machine small under the theme picture, with its parts so far. B-244's thief pops up holding this stage's part (the new drawing).
+  - Tests through `node`: the part of each stage, which sockets are filled from progress.js `bosses`, and "whole" only with all six.
+  - Docs: DESIGN.md (the parts, the machine, the moment); PROGRESSION.md "Bosses" (the part goes into its machine).
+  - Screenshots at 360x740: `machine-1.png` (the first part clicking in), `machine-3.png` (three in, three outlines), `machine-whole.png` (powered on), `stage-map-machine.png`, `machine-reduced.png`. Checklist passes.
+
 ## Later / not now
 - Boss: show the kid once that a second tap calls a fake (the robot's ghost mitten taps a word card twice the first time a boss deals fakes); B-234 ships without it.
 - Robot says the chunks of a broken word ("heli… copter!") while the brass joint glows; needs the new voice clips (B-213 ships without it).
