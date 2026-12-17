@@ -224,7 +224,9 @@ function wiggleWrong(current) {
 
 // The round's bulb at `index` (the one just lost, the last lit from the
 // left; card.js has already rendered it dark) lights up and goes out
-// m.flashes times, then stays dark. Driven
+// m.flashes times, then stays dark; its fizzle is audio.js's, on the same
+// transition, a burst of buzz while it is lit (BACKLOG B-246:
+// fizzleBursts reads the same motion.js `flicker`). Driven
 // through the bulb's `--lit` custom property (game.css), so the render's
 // `lost` class stays the truth once the inline value is removed. Reduced
 // motion: one fade from lit to dark.
@@ -439,7 +441,9 @@ function puffAway(ids) {
 
 // A boost the kid can't afford: the console's gear counter (the boost
 // button) flickers, off and on m.flashes times within m.duration, the
-// TV bulb's flicker. Reduced motion: one opacity dip.
+// TV bulb's flicker, with the dud latch's two clicks (audio.js, on the
+// same transition: the robot's speakerLocked; BACKLOG B-246). Reduced
+// motion: one opacity dip.
 function flickerGears() {
     const host = document.getElementById('console-gears');
     if (!host) return;

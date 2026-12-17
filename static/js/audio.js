@@ -2,30 +2,36 @@
 // BACKLOG B-108, B-114). Its sounds:
 //   - the target word: the per-word `audio` file from the content JSON,
 //     played when the kid taps the speaker on the console (speakWord);
-//   - the robot's voice and the block swipe: pools of the existing clips
-//     under static/sounds/, downloaded a few at a time (see "Fetching"
-//     below), decoded into Web Audio buffers on the first gesture and
-//     played by renderSound, a state subscriber, for the moments
-//     character.js's table (MOMENTS[moment].sound) gives a state change.
-//     There is no second trigger list here;
-//   - his new voice (BACKLOG M4b): the clips tools/voices.py makes into
-//     static/voice/ (read-only content, never written here), listed in
-//     static/voice/manifest.json, fetched once the page is idle. On each moment he
-//     says a line of the pool the table names (MOMENTS[moment].lines,
-//     B-224; the picture's: the word's Hebrew guess, else his look's
-//     pool), else the moment's prototype clip; after his letter lands, its
-//     name (`letters/`). On a correct check (the moments with
+//   - the robot's voice (BACKLOG M4b): the clips tools/voices.py makes
+//     into static/voice/ (read-only content, never written here), listed
+//     in static/voice/manifest.json, downloaded a few at a time once the
+//     page is idle (see "Fetching" below), decoded into Web Audio buffers
+//     on the first gesture and played by renderSound, a state subscriber,
+//     for the moments character.js's table gives a state change. There is
+//     no second trigger list here. On each moment he says a line of the
+//     pool the table names (MOMENTS[moment].lines, B-224; the picture's:
+//     the word's Hebrew guess, else his look's pool), else nothing of his
+//     voice (BACKLOG B-246: the prototype character's clips under
+//     static/sounds/correct/, error/ and swipe/ stay on disk, unused, as
+//     celebration/tada.mp3 since B-230); after his letter lands, its name
+//     (`letters/`). On a correct check (the moments with
 //     MOMENTS[moment].word, B-223) he says the word himself first, from
 //     the word's `audio` decoded when the word started (sayPlan, speak),
 //     once the TV's win has played (B-227: character.js waitFor); the
 //     word's gag only after it (B-225: with the word not ready, a shared
-//     line or the prototype clip plays alone).
+//     line plays alone).
 //     His idle peeks whisper too (peekLine, told by character.js).
 //     How often (BACKLOG B-226): per moment character.js saysLine, from
 //     its CHATTER table: always, or sometimes / rare at a chance and never
 //     within its TALK_GAP after his voice went quiet (`hushedAt`); a line
-//     dropped drops only his voice (no prototype clip in its place), the
-//     effects play;
+//     dropped drops only his voice, the effects play;
+//   - the lab's own sounds (BACKLOG B-246): effects made in code
+//     (LAB_SFX), through one gain of LAB_GAIN, quieter than his voice: the
+//     clack of a block into a slot (the moments' MOMENTS[moment].sound,
+//     its pitch a little different each time), the dud latch of a boost
+//     the kid can't afford (the same), the fizzle of a bulb going off
+//     (bulbOut, in time with feedback.js's flicker) and the clink of each
+//     cog landing in the gear counter (celebrate.js calls cogSound);
 //   - the TV's tune-in hiss and channel click (BACKLOG B-214): made in
 //     code, no sound file (hiss), played when tv.js starts a tune-in;
 //   - the win's chime (BACKLOG B-227): two bright notes made in code, no
@@ -67,12 +73,13 @@
 //     tap skips it (stopCrateSound);
 //   - the runner's sounds (BACKLOG B-240): effects made in code
 //     (RUNNER_SFX: a short whoosh on a lane change, a bright click as a
-//     right sign flips up, a hollow clang and a low buzz on a wrong bump,
-//     a dull thud on a bump nobody steered, a rising whirr as the reveal
-//     steers him), through one gain of RUNNER_GAIN, quieter than his
-//     voice; runnerfx.js plays each transition's at the times its motion
-//     has (runnerSound, its schedule: fxPlan's `sounds`). The win's chime
-//     still comes with the TV's win (winSound);
+//     right sign flips up, a hollow clang on a wrong bump (its bulb's
+//     fizzle is the lab's, B-246), a dull thud on a bump nobody steered, a
+//     rising whirr as the reveal steers him), through one gain of
+//     RUNNER_GAIN, quieter than his voice; runnerfx.js plays each
+//     transition's at the times its motion has (runnerSound, its schedule:
+//     fxPlan's `sounds`). The win's chime still comes with the TV's win
+//     (winSound);
 //   - a stage cleared (BACKLOG B-244): effects made in code (STAGE_SFX: a
 //     rising power-up, a triangle sweeping up an octave over 0.3 s into a
 //     bright ding, as the cleared stage's bulb flares on the round end, and
@@ -103,10 +110,11 @@
 // through loadMuted / saveMuted) means no sound plays at all (the silent
 // loop pauses too).
 // Fetching (BACKLOG B-229: the game opens and plays without waiting for
-// its sounds): nothing of his voice or the game sounds is fetched before
-// the page has loaded and gone idle (afterIdle). Then the manifest, and
-// one clip of each pool his moments use and of each prototype pool
-// (firstFetches); a pool gets one more clip, not fetched yet, each time
+// its sounds): nothing of his voice is fetched before the page has loaded
+// and gone idle (afterIdle); the game's own sounds are all made in code
+// (B-246: no prototype clip is fetched). Then the manifest, and one clip
+// of each pool his moments use (firstFetches); a pool gets one more clip,
+// not fetched yet, each time
 // one of its clips plays (newClip), so variety builds up while the kid
 // plays. A word's own clips (its clip, Hebrew guess, gags, letters'
 // names; wordFetches) are fetched as the word starts, before any pool
@@ -126,8 +134,8 @@
 import { state } from './state.js';
 import { snapshot, momentsFor, NONE, MOMENTS, PEEK, linesOf, letterGiven, picksFor, waitFor, startsOf, chatterOf, saysLine } from './character.js';
 import { BEAT, ENTRANCE, zapMs, fakeMs } from './boss.js';
+import { MOTION } from './motion.js';
 
-export const SOUND_BASE = '/static/sounds/';
 export const MUTED_KEY = 'flip.muted';
 // His new voice (BACKLOG B-223): the folder tools/voices.py writes and the
 // manifest listing every clip in it, { voice_id, model_id, output_format,
@@ -135,74 +143,27 @@ export const MUTED_KEY = 'flip.muted';
 export const VOICE_BASE = '/static/voice/';
 export const MANIFEST_URL = `${VOICE_BASE}manifest.json`;
 
-// The clips of each pool (DESIGN "Sound": correct -> correct/, wrong ->
-// error/, block into slot -> swipe/); his voice's prototype clips where
-// his new voice has no line yet. The round end has no clip since B-230
-// (its fanfare is made in code; celebration/tada.mp3 stays on disk,
-// unused).
-// The browser cannot list a directory, so they are spelled out; a test
-// checks this list against the files on disk. Read-only content in M1.
-export const FILES = {
-    correct: {
-        dir: 'correct',
-        names: [
-            'bingo.mp3',
-            'congratulations.mp3',
-            'correct your brain deserve a high five.mp3',
-            'correct1.mp3',
-            'correct2.mp3',
-            'correct3.mp3',
-            'ding ding ding your on fire.mp3',
-            'holy cow you got it right.mp3',
-            'you are on fire.mp3',
-            'you have a spelling superpower.mp3',
-        ],
-    },
-    error: {
-        dir: 'error',
-        names: [
-            'actually that is cleverly wrong.mp3',
-            'correct amm nope.mp3',
-            'error1.mp3',
-            'error2.mp3',
-            'hmm no.mp3',
-            'in one word no way.mp3',
-            'no no no.mp3',
-            'so close but not really.mp3',
-            'that one way to spell it.mp3',
-            'you can do better.mp3',
-        ],
-    },
-    swipe: { dir: 'swipe', names: ['swipe1.mp3', 'swipe2.mp3', 'swipe3.mp3', 'swipe4.mp3'] },
-    // His "not yet" (moment speakerLocked, on a change of `lockedTaps`;
-    // BACKLOG B-203; since B-219 a boost the kid can't afford, as the
-    // speaker no longer holds the word back, B-215): the one "hmm no"
-    // clip, a placeholder while his new voice has no `no-gears` line
-    // (B-224). The file is also in the
-    // error pool; it is downloaded and decoded once (one record per URL,
-    // soundClips).
-    locked: { dir: 'error', names: ['hmm no.mp3'] },
-};
-
-// The robot's voice (correct, error, locked; on a correct check, B-223,
-// the word he says, `word`; and his new voice's lines, `line`, B-223,
-// B-224: his shared lines, the gags, the Hebrew guess, the letter names):
-// one clip at a time, a new one cuts the one playing (but a moment that
-// comes on its own never cuts it, MOMENTS[moment].ifQuiet, and since
-// B-226 a sometimes or rare line is dropped while he talks and for the
-// quiet gap after, so only an always moment cuts him), and none
-// starts over the target word, the speaker's or the one he says (DESIGN
-// "Sound", CHARACTER "Rules"). The swipe is an effect, not his voice: it
-// plays whenever a block goes into a slot and may overlap anything. So
-// are the TV's hiss (B-214; made in code, not a pool), the win's chime
-// (B-227; made in code too), a word's own win's sounds (B-228, `sfx`;
-// made in code), the round end's fanfare (B-230; made in code, before
-// his end line, not under it), the screw puzzle's sounds (B-236; made
-// in code), a new game's crate (B-237; made in code) and a stage
-// cleared's power-up and the thief's cackle (B-244; made in code). The
-// music (B-245; made in code) is no voice either: it plays under
-// everything, ducking under his voice and the word.
-export const CHANNEL = { correct: 'voice', error: 'voice', swipe: 'fx', locked: 'voice', hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', stage: 'fx', music: 'fx', word: 'voice', line: 'voice' };
+// The robot's voice (on a correct check, B-223, the word he says, `word`;
+// and his new voice's lines, `line`, B-223, B-224: his shared lines, the
+// gags, the Hebrew guess, the letter names): one clip at a time, a new one
+// cuts the one playing (but a moment that comes on its own never cuts it,
+// MOMENTS[moment].ifQuiet, and since B-226 a sometimes or rare line is
+// dropped while he talks and for the quiet gap after, so only an always
+// moment cuts him), and none starts over the target word, the speaker's or
+// the one he says (DESIGN "Sound", CHARACTER "Rules"). Every other sound
+// is an effect, made in code, and may overlap anything: the TV's hiss
+// (B-214), the win's chime (B-227), a word's own win's sounds (B-228,
+// `sfx`), the round end's fanfare (B-230; before his end line, not under
+// it), the boss's (B-232), the screw puzzle's (B-236), a new game's crate
+// (B-237), the runner's (B-240), a stage cleared's power-up and the
+// thief's cackle (B-244), and the lab's (B-246, `lab`: the clack of a
+// block into a slot, the dud latch, a bulb's fizzle; `cogs`: the clinks of
+// the cogs landing in the gear counter). `clack`, `latch` and `fanfare`
+// are also the moments' sounds (MOMENTS[moment].sound), all of them
+// effects since B-246 (the prototype clips are gone). The music (B-245;
+// made in code) is no voice either: it plays under everything, ducking
+// under his voice and the word.
+export const CHANNEL = { hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', stage: 'fx', music: 'fx', lab: 'fx', cogs: 'fx', clack: 'fx', latch: 'fx', word: 'voice', line: 'voice' };
 
 // The TV's tune-in hiss (BACKLOG B-214, design/reference/tv-motion.html
 // hiss()): white noise `tail` s longer than the hiss, its first samples
@@ -634,8 +595,8 @@ export const CRATE_SFX = {
 //   click   a right sign flipping up: a tick of bright noise and a short
 //           triangle ping gliding up
 //   clang   a wrong bump: a hollow ring of three low metal partials and a
-//           knock
-//   buzz    then the low buzz: the boss's buzz (two sawtooths 7 Hz apart)
+//           knock (its low buzz, the boss's, is gone since B-246: the bulb
+//           it costs fizzles, LAB_SFX)
 //   thud    a bump nobody steered: a dull low knock, no ring
 //   whirr   the reveal steering him: the word wins' whirr (a sawtooth and a
 //           sine gliding up), `dur` s
@@ -652,7 +613,6 @@ export const RUNNER_SFX = {
         for (const [f, p] of [[196, 0.22], [415, 0.12], [740, 0.06]]) k.tone(t, { type: 'sine', f0: f, f1: f * 0.96, dur: 0.42, peak: p, a: 0.003 });
         k.noise(t, { dur: 0.05, peak: 0.25, type: 'lowpass', f: 1200 });
     },
-    buzz(k, t) { BOSS_SFX.buzz(k, t); },
     thud(k, t) {
         k.tone(t, { type: 'sine', f0: 110, f1: 55, dur: 0.15, peak: 0.4, a: 0.004 });
         k.noise(t, { dur: 0.05, peak: 0.12, type: 'lowpass', f: 500 });
@@ -680,6 +640,115 @@ export const STAGE_SFX = {
     },
     cackle(k, t) { BOSS_SFX.cackle(k, t); },
 };
+
+// --- The lab's own sounds (BACKLOG B-246) ---
+
+// The game's sounds that were the prototype's clips or silent, made in
+// code so they belong to the lab: name -> (kit, t, ...args), started at
+// context time `t` with sfxKit's tone and noise, through one gain of
+// LAB_GAIN (starting values, DECISIONS 2026-12-17):
+//   clack   a block into a slot (the swipe's moments: blockPlaced,
+//           filledEarly, filled, tutorialPress; not a block back to the
+//           bench, nor the lever): a clay block dropping into a brass slot,
+//           a short low-passed noise knock (25 ms) over a sine thump falling
+//           from 170 to 110 Hz (60 ms), with a quiet brass tick (a 2.4 kHz
+//           sine, 40 ms); every frequency times `pitch` (labCue: 1 ± LAB_PITCH
+//           at random), so a run of blocks never sounds the same
+//   fizzle  a bulb going off (bulbOut; in every game, as feedback.js
+//           flickers it; nothing when no bulb goes off): a low buzz (two
+//           sawtooths a few Hz apart), band-passed, stuttering in time with
+//           the bulb's three flickers (fizzleBursts, from motion.js's
+//           `flicker`: it sounds while the bulb is lit), a crackle as each
+//           flicker catches, 300 ms in all, each burst weaker than the one
+//           before
+//   latch   a boost the kid can't afford (speakerLocked, with the gear
+//           counter's flicker): a dud latch, two low clicks 60 ms apart (a
+//           knock of band-passed noise over a short falling sine), the
+//           second lower
+//   clink   a cog landing in the gear counter (celebrate.js cogSounds, as
+//           its digit flips): two sine pings, about 1.9 and 2.9 kHz, 80 ms
+// LAB_GAIN is under SFX_GAIN (0.55), as the screw puzzle's and the
+// runner's, so they stay quiet next to his voice.
+export const LAB_GAIN = 0.35;
+export const LAB_PITCH = 0.04;
+
+// The fizzle's bursts (pure), in seconds from the bulb's first flicker:
+// one per flash of motion.js's `flicker` (feedback.js flickerBulb: lit at
+// the start of each 2 * step, dark `step` later; step = duration / (2 *
+// flashes)), each `step` long while the bulb is lit, the last one fading
+// out to the flicker's end, when the bulb stays dark.
+export function fizzleBursts(flicker = MOTION.flicker) {
+    const step = flicker.duration / (flicker.flashes * 2);
+    const r = (x) => Math.round(x * 1e6) / 1e6;
+    return Array.from({ length: flicker.flashes }, (_, i) => {
+        const at = r(2 * i * step);
+        return { at, dur: r(i < flicker.flashes - 1 ? step : flicker.duration - at) };
+    });
+}
+
+export const LAB_SFX = {
+    clack(k, t, pitch = 1) {
+        k.noise(t, { dur: 0.025, peak: 0.5, type: 'lowpass', f: 1600 * pitch, q: 0.7 });
+        k.tone(t, { type: 'sine', f0: 170 * pitch, f1: 110 * pitch, dur: 0.06, peak: 0.7, a: 0.002 });
+        k.tone(t, { type: 'sine', f0: 2400 * pitch, dur: 0.04, peak: 0.05, a: 0.001 });
+    },
+    fizzle(k, t) {
+        const c = k.ctx;
+        const bursts = fizzleBursts();
+        const end = bursts[bursts.length - 1];
+        const length = end.at + end.dur;
+        const hum = c.createOscillator(), rough = c.createOscillator(), band = c.createBiquadFilter(), g = c.createGain();
+        hum.type = 'sawtooth'; hum.frequency.setValueAtTime(100, t);
+        rough.type = 'sawtooth'; rough.frequency.setValueAtTime(106, t);
+        band.type = 'bandpass'; band.frequency.value = 620; band.Q.value = 1.2;
+        g.gain.setValueAtTime(0.0001, t);
+        bursts.forEach((b, i) => {
+            const peak = 0.5 * (1 - 0.2 * i);
+            g.gain.setValueAtTime(0.0001, t + b.at);
+            g.gain.exponentialRampToValueAtTime(peak, t + b.at + 0.004);
+            g.gain.setValueAtTime(peak, t + b.at + b.dur * 0.6);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + b.at + b.dur);
+            k.noise(t + b.at, { dur: 0.02, peak: 0.12, type: 'bandpass', f: 3200, q: 1.5 });
+        });
+        hum.connect(band); rough.connect(band); band.connect(g); g.connect(k.out);
+        hum.start(t); rough.start(t); hum.stop(t + length + 0.05); rough.stop(t + length + 0.05);
+        k.keep(hum, rough);
+    },
+    latch(k, t) {
+        for (const [d, f] of [[0, 1], [0.06, 0.8]]) {
+            k.noise(t + d, { dur: 0.018, peak: 0.45, type: 'bandpass', f: 1100 * f, q: 2.5 });
+            k.tone(t + d, { type: 'sine', f0: 240 * f, f1: 150 * f, dur: 0.035, peak: 0.35, a: 0.001 });
+        }
+    },
+    clink(k, t) {
+        k.tone(t, { type: 'sine', f0: 1900, dur: 0.08, peak: 0.22, a: 0.002 });
+        k.tone(t, { type: 'sine', f0: 2900, dur: 0.08, peak: 0.12, a: 0.002 });
+    },
+};
+
+// A pitch for the clack (pure): 1 ± LAB_PITCH, at random (`rand` is
+// Math.random unless a test passes its own).
+export function labPitch(rand = Math.random) {
+    return 1 + (rand() * 2 - 1) * LAB_PITCH;
+}
+
+// A moment's lab sound as a schedule entry from now (pure): [name, 0] and,
+// for the clack, its pitch (labPitch); null for a name LAB_SFX does not
+// have (the fanfare is fanfare()'s).
+export function labCue(name, rand = Math.random) {
+    if (!hasOwn(LAB_SFX, name)) return null;
+    return name === 'clack' ? [name, 0, labPitch(rand)] : [name, 0];
+}
+
+// Whether a bulb went off between two robot snapshots (pure; character.js
+// snapshot): the same word on the play screen (`key`) with fewer of the
+// round's bulbs lit (`lives`), feedback.js's flicker (BACKLOG B-231: any
+// wrong check but the tutorial word's and a new game's demo word's first,
+// in every game). Never on a new word or round, nor off the play screen.
+export function bulbOut(prev, now) {
+    return !!(prev && now && now.key && prev.key === now.key
+        && typeof prev.lives === 'number' && typeof now.lives === 'number' && now.lives < prev.lives);
+}
 
 // The clips a boss fetches as it starts (pure): its words' own clips (the
 // cards' `audio`, each once), which the robot reads; nothing else of his
@@ -723,17 +792,6 @@ export const ANALYSER = { fftSize: 1024, samples: 512 };
 // A user gesture unlocks playback (see unlock): events that count
 // as a user activation in Chrome and as a user gesture in Safari.
 export const UNLOCK_EVENTS = ['pointerup', 'touchend', 'click', 'keydown'];
-
-// URL of clip `name` of pool `kind`; names with spaces are URL-encoded.
-export function clipUrl(kind, name, base = SOUND_BASE) {
-    const pool = FILES[kind];
-    if (!pool) throw new Error(`audio: unknown kind "${kind}"`);
-    return `${base}${pool.dir}/${encodeURIComponent(name)}`;
-}
-
-export function poolUrls(kind, base = SOUND_BASE) {
-    return FILES[kind].names.map((name) => clipUrl(kind, name, base));
-}
 
 // A random index into a pool of `size` clips (-1 for an empty pool).
 // `rand` is Math.random unless a test passes its own.
@@ -841,51 +899,48 @@ export function pickLine(lines, clips = {}, ready = () => true, rand = Math.rand
 // guess URLs, pools: { pool: its clips' URLs }, letter: the URL of the
 // name of the letter he just placed, or null }; `how` picks the moment's
 // lines (character.js linesOf: { variant, stars, boostKind }). Returns
-// { fx, word, line, sound, letter }:
-//   - fx: the moment's sound when it is an effect (the swipe, the round
-//     end's fanfare, B-230), which plays whatever he says;
+// { fx, word, line, letter }:
+//   - fx: the moment's sound (MOMENTS[moment].sound), an effect (the round
+//     end's fanfare, B-230; the clack of a block into a slot and the dud
+//     latch, B-246), which plays whatever he says;
 //   - word: on a moment that says the word (MOMENTS[moment].word, B-223),
 //     the word's clip when it is ready;
 //   - line: a ready clip of the first of its lines with one (pickLine);
 //     the word's gag only when the plan says the word: with the word's
 //     clip not ready (or none), the gag is skipped too and the next of
 //     its lines plays alone (B-225, CHARACTER "Rules": a gag never plays
-//     without the word);
-//   - sound: with no line, the moment's sound when it is his voice (the
-//     prototype clip), else null;
+//     without the word); with none ready, null: nothing of his voice
+//     plays in its place (B-246: no prototype clip any more);
 //   - letter: on a moment with MOMENTS[moment].letter, the letter's name
 //     when it is ready.
-// He says them in that order: the word, his line (or the prototype clip),
-// the letter's name.
+// He says them in that order: the word, his line, the letter's name.
 // `say` false (BACKLOG B-226: character.js saysLine dropped the moment's
 // line, by its chance or the quiet gap): only the lines the moment says
-// every time (CHATTER's `always`: the picture's Hebrew guess) may play,
-// and no prototype clip plays in its place; its effect, the word and the
-// letter's name are as ever (the moments that have them always speak).
+// every time (CHATTER's `always`: the picture's Hebrew guess) may play;
+// its effect, the word and the letter's name are as ever (the moments
+// that have them always speak).
 export function sayPlan(moment, clips = {}, ready = () => true, rand = Math.random, how = {}, say = true) {
     const spec = MOMENTS[moment] || {};
-    const sound = spec.sound || null;
-    const fx = sound && CHANNEL[sound] === 'fx' ? sound : null;
+    const fx = spec.sound && CHANNEL[spec.sound] === 'fx' ? spec.sound : null;
     const word = spec.word && clips.word && ready(clips.word) ? clips.word : null;
     const always = chatterOf(moment).always;
     const lines = linesOf(moment, how).filter((name) => (word || name !== 'gag') && (say || always.includes(name)));
     const line = pickLine(lines, clips, ready, rand);
     const letter = spec.letter && clips.letter && ready(clips.letter) ? clips.letter : null;
-    return { fx, word, line, sound: (line || fx || !say) ? null : sound, letter };
+    return { fx, word, line, letter };
 }
 
 // The clips of his voice the plans of one state change say, one after the
-// other: per plan the word, his line or the prototype pool, the letter's
-// name; [{ url, kind: 'word' | 'line' }] or [{ pool }]. A plan's first
-// clip starts no sooner than `starts[i]` seconds from the change (its
-// moment's start, character.js startsOf, plus waitFor): `at`.
+// other: per plan the word, his line, the letter's name; [{ url, kind:
+// 'word' | 'line' }]. A plan's first clip starts no sooner than
+// `starts[i]` seconds from the change (its moment's start, character.js
+// startsOf, plus waitFor): `at`.
 export function voiceChain(plans, starts = []) {
     const out = [];
     plans.forEach((p, i) => {
         const items = [];
         if (p.word) items.push({ url: p.word, kind: 'word' });
         if (p.line) items.push({ url: p.line, kind: 'line' });
-        else if (p.sound) items.push({ pool: p.sound });
         if (p.letter) items.push({ url: p.letter, kind: 'line' });
         if (items.length && starts[i]) items[0].at = starts[i];
         out.push(...items);
@@ -936,25 +991,24 @@ export function newClip(urls, have = new Set(), rand = Math.random) {
 
 // The clips fetched first, in order, one random clip a pool (newClip):
 // { url, pool } for a pool of his shared lines (from `files`, the
-// manifest's list), { url, kind } for a prototype pool (FILES). First the
-// pools of a moment that waits for its clip (MOMENTS[m].waitReady: the
-// greeting, which comes with the first tap), then the prototype pools
-// (the swipe on every block, his fallbacks), then his other pools in the
-// moment table's order (linePools). A file two pools name is fetched
+// manifest's list). First the pools of a moment that waits for its clip
+// (MOMENTS[m].waitReady: the greeting, which comes with the first tap),
+// then his other pools in the moment table's order (linePools). Nothing
+// under static/sounds/ (BACKLOG B-246: the prototype pools are gone; the
+// game's own sounds are made in code). A file two pools name is fetched
 // once; a pool with no clip has none.
 export function firstFetches(files, rand = Math.random, moments = MOMENTS, peek = PEEK) {
     const early = linePools(Object.fromEntries(Object.entries(moments).filter(([, m]) => m && m.waitReady)), {});
     const later = linePools(moments, peek).filter((pool) => !early.includes(pool));
     const have = new Set();
     const out = [];
-    const add = (item) => {
-        if (!item.url) return;
-        have.add(item.url);
-        out.push(item);
+    const line = (pool) => {
+        const url = newClip(poolClips(files, pool).map((file) => voiceUrl(file)), have, rand);
+        if (!url) return;
+        have.add(url);
+        out.push({ url, pool });
     };
-    const line = (pool) => add({ url: newClip(poolClips(files, pool).map((file) => voiceUrl(file)), have, rand), pool });
     early.forEach(line);
-    for (const kind of Object.keys(FILES)) add({ url: newClip(poolUrls(kind), have, rand), kind });
     later.forEach(line);
     return out;
 }
@@ -1290,7 +1344,7 @@ export function saveMusic(on, storage = globalThis.localStorage) {
 
 // --- Playback ---
 
-// The robot's clips and the swipe play through the Web Audio API, not
+// The robot's clips play through the Web Audio API, not
 // <audio> elements. On a phone (every iOS browser is Safari underneath)
 // an <audio> element takes a few hundred ms from play() to sound, iOS
 // ignores `preload` so a clip's first play waits for its download, and
@@ -1299,7 +1353,7 @@ export function saveMusic(on, storage = globalThis.localStorage) {
 // page is idle, a clip a pool at first, more as they play; "Fetching"
 // above); the first user
 // gesture creates one AudioContext, opens its output and decodes the
-// clips into memory; play() then starts a decoded buffer at once.
+// clips into memory; start() then plays a decoded buffer at once.
 // The target word the speaker plays stays an <audio> element (speakWord):
 // one file per word, started by the kid's own tap on the speaker. It is
 // not routed through the AudioContext (no MediaElementSource), so it
@@ -1311,12 +1365,7 @@ export function saveMusic(on, storage = globalThis.localStorage) {
 // Audio engine handles, not game state (CLAUDE.md "audio.js"): no other
 // module reads them and nothing decides game logic from them.
 let ctx = null;             // the AudioContext, made on the first gesture
-// The prototype pools' clips (FILES), per clip URL a record as his new
-// voice's below ({ bytes, buffer, decoding }); only the ones asked for
-// (BACKLOG B-229: a clip a pool at first, one more after each play), and a
-// file two pools name ('hmm no' in error and locked) has one.
-const soundClips = new Map();
-const live = new Set();     // sources now playing (or due, B-224): the pooled clips, his new voice's (B-223, B-224), the TV's hiss (B-214), the win's chime (B-227), a word's own win's sounds (B-228), the round end's fanfare (B-230), the boss's sounds (B-232), the screw puzzle's (B-236), a new game's crate (B-237), the runner's (B-240), a stage cleared's (B-244) and the music's (B-245), { src, kind }; his voice's also with `at` and `end`, the context times it starts and ends (the music's duck)
+const live = new Set();     // sources now playing (or due, B-224): his voice's clips (B-223, B-224), the TV's hiss (B-214), the win's chime (B-227), a word's own win's sounds (B-228), the round end's fanfare (B-230), the boss's sounds (B-232), the screw puzzle's (B-236), a new game's crate (B-237), the runner's (B-240), a stage cleared's (B-244), the music's (B-245) and the lab's (B-246), { src, kind }; his voice's also with `at` and `end`, the context times it starts and ends (the music's duck)
 // When his voice last went quiet (BACKLOG B-226): the performance.now() ms
 // at which a clip of his voice last ended or was cut (-Infinity before he
 // ever spoke), for the quiet gap (character.js CHATTER.TALK_GAP, saysLine).
@@ -1341,8 +1390,8 @@ const wordClips = new Map();
 const net = { open: false, going: [], waiting: [], seq: 0 };
 // The robot's voice (the voice channel) plays through an AnalyserNode on
 // its way out, so he can show it (BACKLOG B-210: character.js
-// renderTalk, which main.js hands voiceWave() every frame). The swipe
-// goes straight out. `wave` is the scratch array the analyser's samples
+// renderTalk, which main.js hands voiceWave() every frame). The effects
+// go straight out. `wave` is the scratch array the analyser's samples
 // are copied into.
 let analyser = null;
 const wave = new Uint8Array(ANALYSER.samples);
@@ -1440,15 +1489,8 @@ function moreLine(pool, rank = RANK.more) {
     if (url) lineClips.set(url, fetchClip(url, rank, () => moreLine(pool, rank), { pool }));
 }
 
-// One clip more of prototype pool `kind` (FILES), as moreLine.
-function moreSound(kind, rank = RANK.more) {
-    const url = newClip(poolUrls(kind), new Set(soundClips.keys()));
-    if (url) soundClips.set(url, fetchClip(url, rank, () => moreSound(kind, rank)));
-}
-
-// Decode a clip once (his new voice's, a prototype pool's); one that
-// fails to download or decode stays without a buffer (never ready:
-// skipped).
+// Decode a clip of his voice once; one that fails to download or decode
+// stays without a buffer (never ready: skipped).
 function decodeClip(clip) {
     if (!ctx || clip.decoding) return;
     clip.decoding = true;
@@ -1485,9 +1527,9 @@ function bufferOf(url) {
 
 // The manifest, fetched once, as the page goes idle (open; BACKLOG B-223,
 // B-229): then the word showing, if any, gets its own clips, and one clip
-// of each pool is asked for (firstFetches: his line pools' and the
-// prototype pools'). A missing or broken manifest counts as an empty one,
-// with no console error (the prototype pools still get theirs).
+// of each of his line pools is asked for (firstFetches). A missing or
+// broken manifest counts as an empty one, with no console error (nothing
+// more is fetched).
 function loadManifest() {
     let got;
     try {
@@ -1499,11 +1541,7 @@ function loadManifest() {
         listed = listedClips(manifest);
         loadWord(state);
         for (const item of firstFetches(listed)) {
-            if (item.pool) {
-                if (!lineClips.has(item.url)) lineClips.set(item.url, fetchClip(item.url, RANK.first, () => moreLine(item.pool, RANK.first), { pool: item.pool }));
-            } else if (!soundClips.has(item.url)) {
-                soundClips.set(item.url, fetchClip(item.url, RANK.first, () => moreSound(item.kind, RANK.first)));
-            }
+            if (!lineClips.has(item.url)) lineClips.set(item.url, fetchClip(item.url, RANK.first, () => moreLine(item.pool, RANK.first), { pool: item.pool }));
         }
     }).catch(() => {});
 }
@@ -1626,7 +1664,7 @@ function unlock() {
 // once (decodeAudioData takes over the bytes it is given; a file two
 // pools name has one record). An undecodable clip is left out of its pool.
 function decodeAll() {
-    for (const clip of [...soundClips.values(), ...lineClips.values(), ...wordClips.values()]) decodeClip(clip);
+    for (const clip of [...lineClips.values(), ...wordClips.values()]) decodeClip(clip);
 }
 
 // A source leaves `live`: one of his voice notes when he went quiet
@@ -1698,50 +1736,18 @@ function start(buffer, kind, then = null, wait = 0) {
     }
 }
 
-// A random decoded clip of pool `kind`, started (`then`, `wait` as for
-// start); false while none is decoded. The pool asks for one clip more
-// (BACKLOG B-229).
-function startPool(kind, then = null, wait = 0) {
-    const ready = poolUrls(kind).map((url) => soundClips.get(url)).filter((clip) => clip && clip.buffer);
-    if (!ready.length) return false;
-    start(ready[pickIndex(ready.length)].buffer, kind, then, wait);
-    moreSound(kind);
-    return true;
-}
-
-// Play a random clip of pool `kind` ('correct', 'error', 'swipe',
-// 'locked').
-// Muted, before the first gesture, or while the pool is still decoding:
-// nothing. A voice clip cuts the voice clip playing, and does not start
-// while the target word plays (`state.speaking`, or the word he says on a
-// correct check, B-223): the word is spoken clean and is never cut. The
-// effect (the swipe) may overlap anything.
-export function play(kind) {
-    if (state.muted || !ctx || !FILES[kind]) return;
-    if (CHANNEL[kind] === 'voice') {
-        if (state.speaking || saying()) return;
-        stopVoice();
-    }
-    startPool(kind);
-}
-
-// Say `items` (voiceChain: his new voice's clips and prototype pools) one
-// after the other, each when the one before has played to its end, and
-// one with `at` no sooner than `at` s after `t0` (the context's time at
-// the state change). A clip no longer decoded is skipped. Nothing more
-// once muted or while the speaker's word plays: the rest is dropped. A
-// clip of his line pools that starts has its pool ask for one more
-// (BACKLOG B-229).
+// Say `items` (voiceChain: his new voice's clips) one after the other,
+// each when the one before has played to its end, and one with `at` no
+// sooner than `at` s after `t0` (the context's time at the state change).
+// A clip no longer decoded is skipped. Nothing more once muted or while
+// the speaker's word plays: the rest is dropped. A clip of his line pools
+// that starts has its pool ask for one more (BACKLOG B-229).
 function chain(items, t0) {
     if (!items.length || state.muted || state.speaking || !ctx) return;
     const [item, ...rest] = items;
     const wait = item.at ? Math.max(0, t0 + item.at - (ctx.currentTime || 0)) : 0;
     const next = () => chain(rest, t0);
     const then = rest.length ? next : null;
-    if (item.pool) {
-        if (!startPool(item.pool, then, wait)) next();
-        return;
-    }
     const buf = bufferOf(item.url);
     if (!buf) {
         next();
@@ -1793,11 +1799,11 @@ function reducedMotion() {
 // What he says on the moments of one state change (`moments`, from
 // snapshot `prev` to `now`, read from state `s`): per moment its plan
 // (sayPlan, from the clips decoded now: a clip not ready is skipped, never
-// waited for): its effect at once (the swipe; the round end's fanfare,
-// B-230; the win's chime and a word's own win's sounds are not here:
-// picture.js starts them with the TV's win, winSound, B-228); his voice,
-// the word (B-223), his line or the prototype clip, and the name of the
-// letter he placed (B-224), one after the other, each moment's no sooner
+// waited for): its effect at once (the round end's fanfare, B-230; the
+// lab's clack and dud latch, B-246, labCue; the win's chime and a word's
+// own win's sounds are not here: picture.js starts them with the TV's win,
+// winSound, B-228); his voice, the word (B-223), his line, and the name of
+// the letter he placed (B-224), one after the other, each moment's no sooner
 // than the moment starts in his script (waitFor: a boost's when its letter
 // lands, a correct check's when the TV's win ends, B-227; fanfareWait: the
 // round end's when its fanfare ends, B-230; startsOf: the second miss's
@@ -1817,7 +1823,7 @@ function speak(moments, s, prev, now) {
         { variant: picks[m], stars: now.stars, boostKind: now.boostKind }, saysLine(m, now, quiet, Math.random)));
     for (const p of plans) {
         if (p.fx === 'fanfare') fanfare();
-        else if (p.fx) play(p.fx);
+        else if (p.fx) labSound([labCue(p.fx)].filter(Boolean));
     }
     const wait = waitFor(moments, prev, now, reducedMotion()) + fanfareWait(moments);
     const starts = startsOf(moments, picks).map((t) => wait + t);
@@ -2228,6 +2234,68 @@ export function stopStageSound() {
     }
 }
 
+// --- The lab's own sounds (BACKLOG B-246) ---
+
+// Play `schedule` ([[name, at s from now, ...args]]) of LAB_SFX, each at
+// its time through one gain of LAB_GAIN, every source joining the playing
+// ones as `kind` until it ends, so the mute stops it: 'lab' (the clack, the
+// latch, the fizzle) or 'cogs' (the clinks, which stop when the word is
+// left, stopCogSound). Effects: they may overlap anything, his voice too,
+// and cut nothing. Muted or before the first gesture: nothing. They play
+// under reduced motion too.
+function labPlay(schedule, kind) {
+    if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;
+    try {
+        if (ctx.state !== 'running') {
+            const p = ctx.resume();
+            if (p && p.catch) p.catch(() => {});
+        }
+        const t0 = ctx.currentTime || 0;
+        const keep = (...sources) => {
+            for (const src of sources) {
+                const entry = { src, kind };
+                live.add(entry);
+                src.onended = () => live.delete(entry);
+            }
+        };
+        let kit = null;
+        for (const [name, at, ...args] of schedule) {
+            if (!hasOwn(LAB_SFX, name) || typeof at !== 'number') continue;
+            if (!kit) {
+                const out = ctx.createGain();
+                out.gain.value = LAB_GAIN;
+                out.connect(ctx.destination);
+                kit = sfxKit(ctx, out, keep);
+            }
+            LAB_SFX[name](kit, t0 + at, ...args);
+        }
+    } catch (e) {
+        // no sound here; the game plays on
+    }
+}
+
+// The lab's sounds of a state change (renderSound, speak): the clack and
+// the dud latch of its moments (labCue), the fizzle of a bulb gone off.
+function labSound(schedule) {
+    labPlay(schedule, 'lab');
+}
+
+// The clinks of the cogs that fly into the gear counter on a correct word
+// (celebrate.js calls it as the word is checked, with cogSounds: one as
+// each cog lands, its digit flipping; at the same times under reduced
+// motion, where the count just changes).
+export function cogSound(schedule) {
+    labPlay(schedule, 'cogs');
+}
+
+// The clinks still due stop (the word left before its cogs landed:
+// celebrate.js settleGears drops the cogs).
+export function stopCogSound() {
+    for (const entry of [...live]) {
+        if (entry.kind === 'cogs') stopSource(entry);
+    }
+}
+
 // --- The music (BACKLOG B-245) ---
 
 // The music's engine: audio engine handles, not game state (CLAUDE.md
@@ -2629,8 +2697,8 @@ export function stopWord() {
     el.pause();
 }
 
-// Everything stops: the word, every pooled clip and the made sounds, and
-// the silent loop pauses (B-227).
+// Everything stops: the word, every clip of his voice and the made
+// sounds, and the silent loop pauses (B-227).
 function silence() {
     stopWord();
     [...live].forEach(stopSource);
@@ -2657,7 +2725,8 @@ let last = { snap: NONE, muted: false, boss: null };
 // stops and the silent loop pauses; while muted nothing plays; on unmute
 // the silent loop plays again (B-227). The music (BACKLOG B-245) follows
 // the screen, its toggle and the mute on every state change, and its duck
-// the word (state.speaking).
+// the word (state.speaking). A bulb that went off (BACKLOG B-246, bulbOut)
+// fizzles, whatever the moments.
 export function renderSound(state) {
     const snap = snapshot(state);
     const prev = last;
@@ -2684,6 +2753,8 @@ export function renderSound(state) {
         bossSay(state.boss.beat.say);
     }
     const moments = momentsFor(prev.snap, snap);
+    // a bulb gone off (BACKLOG B-246): its fizzle, as feedback.js flickers it
+    if (bulbOut(prev.snap, snap)) labSound([['fizzle', 0]]);
     if (!moments.length) return;
     // A moment the table marks `waitReady` (the greeting) comes with the
     // very tap that unlocks the sound, before his clips are decoded: it

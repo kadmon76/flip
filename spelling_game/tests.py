@@ -1588,20 +1588,22 @@ class CharacterTests(TestCase):
              ['blockReturned'], ['filledEarly'], True, False, False, True, False])
 
     def test_which_moments_sound_which_clip(self):
-        # BACKLOG B-108: the robot's clips are MOMENTS[moment].sound, read
-        # through soundsFor (audio.js plays them): swipe when a block goes
-        # into a slot, the last one too; error on a wrong check and on the
-        # reveal; correct on a correct check (and a streak); the fanfare,
-        # made in code, when the round-end screen is shown (B-230, in place
-        # of the tada); nothing else.
+        # BACKLOG B-108: a moment's sound is MOMENTS[moment].sound, read
+        # through soundsFor (audio.js plays it); since B-246 every one is an
+        # effect made in code: the clack when a block goes into a slot, the
+        # last one too (the swipe's moments); the dud latch on a boost the
+        # kid can't afford (speakerLocked, in place of "hmm no"); the
+        # fanfare when the round-end screen is shown (B-230, in place of
+        # the tada); nothing else (the prototype's error and correct clips
+        # are gone: his voice is his lines alone).
         sounds = self.run_node("out(Object.fromEntries(Object.keys(c.MOMENTS).map((m) => [m, c.soundsFor([m])])));")
         self.assertEqual(sounds, {
-            'roundStart': [], 'picture': [], 'blockPlaced': ['swipe'], 'blockReturned': [],
-            'filledEarly': ['swipe'], 'filled': ['swipe'], 'filledNudge': [], 'kidIdle': [], 'wake': [],
-            'tutorialWave': [], 'tutorialDrag': [], 'tutorialPress': ['swipe'], 'tutorialDone': ['correct'], 'greet': [],
-            'wrong': ['error'], 'wrongPeek': ['error'], 'thirdMiss': ['error'],
-            'correct': ['correct'], 'streak': ['correct'], 'roundEndGood': ['fanfare'], 'roundEnd': ['fanfare'], 'stageCleared': ['fanfare'],
-            'keyEarned': [], 'themeOpen': [], 'speakerLocked': ['locked'], 'hintGiven': [], 'boostGiven': [], 'domeNudge': [],
+            'roundStart': [], 'picture': [], 'blockPlaced': ['clack'], 'blockReturned': [],
+            'filledEarly': ['clack'], 'filled': ['clack'], 'filledNudge': [], 'kidIdle': [], 'wake': [],
+            'tutorialWave': [], 'tutorialDrag': [], 'tutorialPress': ['clack'], 'tutorialDone': [], 'greet': [],
+            'wrong': [], 'wrongPeek': [], 'thirdMiss': [],
+            'correct': [], 'streak': [], 'roundEndGood': ['fanfare'], 'roundEnd': ['fanfare'], 'stageCleared': ['fanfare'],
+            'keyEarned': [], 'themeOpen': [], 'speakerLocked': ['latch'], 'hintGiven': [], 'boostGiven': [], 'domeNudge': [],
             # the boss's (B-232): its sounds are made in code by its beats
             # (audio.js bossSounds), none of his clips
             'bossIn': [], 'bossReady': [], 'bossPair': [], 'bossFix': [], 'bossOops': [], 'bossWon': [], 'bossLost': [],
@@ -1620,7 +1622,7 @@ class CharacterTests(TestCase):
         self.assertEqual(self.run_node("out([c.soundsFor(['roundStart', 'picture']), c.soundsFor([])]);"), [[], []])
         self.assertEqual(self.run_node(
             "const used = new Set(Object.values(c.MOMENTS).map((m) => m.sound).filter(Boolean)); out([...used].sort());"),
-            ['correct', 'error', 'fanfare', 'locked', 'swipe'])
+            ['clack', 'fanfare', 'latch'])
 
     def test_wrong_check_confused_and_a_peek_on_the_words_second_miss(self):
         # since BACKLOG B-231 the bulbs are the round's: he peeks on the
@@ -1697,7 +1699,7 @@ class CharacterTests(TestCase):
         # BACKLOG B-203: main.js counts each tap on the speaker while it
         # holds the word back (state.lockedTaps); every change of the count
         # on the word is the moment speakerLocked (confused, a small
-        # head-shake, the 'locked' clip), the second tap too; a re-render
+        # head-shake, the dud latch since B-246), the second tap too; a re-render
         # is none. A sunk robot first wakes (the tap's pointerdown), then
         # shakes his head (its click).
         self.assertEqual(self.run_node(
@@ -1710,7 +1712,7 @@ class CharacterTests(TestCase):
             " c.stepsOf('speakerLocked').map((s) => [s.hands, !!s.shake]), c.soundsFor(['speakerLocked']),"
             " c.snapshot(st({ lockedTaps: 7 })).lockedTaps, c.snapshot(st()).lockedTaps, c.NONE.lockedTaps]);"),
             [['speakerLocked'], ['speakerLocked'], [], [], ['speakerLocked'], ['speakerLocked'],
-             ['wake'], ['speakerLocked'], [['shrug', True], ['rest', False]], ['locked'], 7, 0, 0])
+             ['wake'], ['speakerLocked'], [['shrug', True], ['rest', False]], ['latch'], 7, 0, 0])
 
     def test_a_new_word_or_round_wins_over_the_tap_count(self):
         # the count runs over the session; when the word changed the robot
@@ -2363,12 +2365,13 @@ class PuppetRenderTests(TestCase):
 
 class AudioTests(TestCase):
     """static/js/audio.js, the only place sounds play (BACKLOG B-108,
-    DESIGN "Sound"): pools of the existing clips, URL-encoded; a random
-    clip per play; one voice clip at a time, never over the target word;
-    the robot's clips come from character.js's moment table; clips play
-    through Web Audio, a gesture unlocks playback and nothing plays on
-    load; `state.muted` in
-    localStorage `flip.muted` means no sound at all."""
+    DESIGN "Sound"): his voice, one clip at a time, never over the target
+    word; the robot's clips come from character.js's moment table; clips
+    play through Web Audio, a gesture unlocks playback and nothing plays on
+    load; `state.muted` in localStorage `flip.muted` means no sound at all.
+    Since BACKLOG B-246 the prototype character's clips (static/sounds/
+    correct/, error/, swipe/) are neither fetched nor played: the game's own
+    sounds are made in code (LabSoundTests)."""
 
     ROOT = Path(__file__).resolve().parent.parent
     MODULE = ROOT / 'static' / 'js' / 'audio.js'
@@ -2382,30 +2385,33 @@ class AudioTests(TestCase):
     def run_node(self, body):
         # Fakes: Audio (the word clip; records play / pause on `log`; the
         # silent loop, B-227, an element with `loop` set, as loop / unloop),
-        # fetch (records URLs in `fetched`; URLs in `missing` answer 404),
-        # AudioContext (starts 'suspended'; decodeAudioData resolves; its
-        # buffer sources log play / stop and are listed in `sources`), and
-        # a document keeping its listeners in `listeners`, and an idle that
-        # comes at once (requestIdleCallback; B-229: nothing downloads
-        # before it). `a` is audio.js,
-        # `S` state.js. `played()` are the files started so far (the silent
-        # unlock sample left out), `kinds()` their pools, `sounding()` the pooled
-        # files playing now, `clear()` empties the log, `settle()` lets the
-        # downloads and decodes finish, `ready()` is init + one gesture +
-        # settle. `st(...)` builds a play-screen state on "cat" (round 1,
-        # three lives) with overrides; `put(ids)` its placed slots.
-        # performance.now() stands still unless `clockOn(s)` moves it on (his
-        # quiet gap, B-226, counts on it).
+        # fetch (records URLs in `fetched`; URLs in `missing` answer 404;
+        # the manifest answers `MAN`, null unless a test sets it, `man(...)`
+        # building one), AudioContext (starts 'suspended'; decodeAudioData
+        # resolves; its buffer sources log play / stop and are listed in
+        # `sources`; no oscillators or gains, so the sounds made in code
+        # stay silent here, LabSoundTests hears them), and a document
+        # keeping its listeners in `listeners`, and an idle that comes at
+        # once (requestIdleCallback; B-229: nothing downloads before it).
+        # `a` is audio.js, `S` state.js. `played()` are the files started
+        # so far (the silent unlock sample left out; paths under
+        # static/sounds/ or static/voice/), `sounding()` the ones playing
+        # now, `clear()` empties the log, `settle()` lets the downloads and
+        # decodes finish, `ready()` is init + one gesture + settle. `st(...)`
+        # builds a play-screen state on "cat" (round 1, three lives) with
+        # overrides; `put(ids)` its placed slots; `wrong` its word checked
+        # wrong. performance.now() stands still unless `clockOn(s)` moves it
+        # on (his quiet gap, B-226, counts on it).
         script = (
             "const log = []; const listeners = {}; const made = []; const fetched = []; const missing = new Set();"
-            "const ctxs = []; const sources = [];"
+            "const ctxs = []; const sources = []; let MAN = null;"
             "let NOW = 1000; performance.now = () => NOW; const clockOn = (sec = 60) => { NOW += sec * 1000; };"
             "globalThis.Audio = class { constructor(src) { this.src = src; this.paused = true; this.on = {}; made.push(this); }"
             " addEventListener(t, fn) { this.on[t] = fn; }"
             " play() { this.paused = false; log.push({ op: this.loop ? 'loop' : 'play', src: this.src }); return Promise.resolve(); }"
             " pause() { this.paused = true; log.push({ op: this.loop ? 'unloop' : 'pause', src: this.src }); } };"
             "globalThis.fetch = (url) => { fetched.push(url);"
-            " return Promise.resolve({ ok: !missing.has(url), arrayBuffer: () => Promise.resolve({ url }) }); };"
+            " return Promise.resolve({ ok: !missing.has(url), json: () => Promise.resolve(MAN), arrayBuffer: () => Promise.resolve({ url }) }); };"
             "globalThis.AudioContext = class { constructor() { this.state = 'suspended'; this.destination = {}; this.resumes = 0; ctxs.push(this); }"
             " resume() { this.resumes++; this.state = 'running'; return Promise.resolve(); }"
             " createBuffer() { return { url: 'silence' }; }"
@@ -2422,15 +2428,16 @@ class AudioTests(TestCase):
             "const tick = () => new Promise((r) => setTimeout(r, 0));"
             "const settle = async () => { for (let i = 0; i < 6; i++) await tick(); };"
             "const ready = async () => { a.init(); listeners.pointerup(); await settle(); };"
-            "const short = (src) => decodeURIComponent(src.replace('/static/sounds/', ''));"
+            "const short = (src) => decodeURIComponent(src.replace('/static/sounds/', '').replace('/static/voice/', ''));"
             "const played = () => log.filter((e) => e.op === 'play' && e.src !== 'silence').map((e) => short(e.src));"
-            "const kinds = () => played().map((f) => f.split('/')[0]);"
-            "const sounding = () => sources.filter((s) => s.on && s.buffer.url !== 'silence').map((s) => short(s.buffer.url).split('/')[0]).sort();"
+            "const sounding = () => sources.filter((s) => s.on && s.buffer.url !== 'silence').map((s) => short(s.buffer.url)).sort();"
             "const clear = () => { log.length = 0; };"
+            "const man = (...files) => ({ clips: Object.fromEntries(files.map((f) => [f, { id: f, text: f, made: '2026-12-17' }])) });"
             "const put = (ids) => ids.map((id) => (id ? { letter: 'x', tileId: id } : null));"
             "const st = (o = {}) => ({ screen: 'play', roundsStarted: 1, idleBeat: null, lastInput: 0, lives: 3, speaking: false,"
             " muted: false, pressed: null, round: { index: 0, size: 5, results: [] },"
             " current: { word: 'cat', status: 'playing', placed: put([null, null, null]) }, ...o });"
+            "const wrong = { word: 'cat', status: 'wrong', misses: 1, placed: put(['t3', 't2', 't1']) };"
             f"{body}"
         )
         result = subprocess.run(
@@ -2440,36 +2447,22 @@ class AudioTests(TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
-    def test_pools_are_exactly_the_existing_clips(self):
-        # correct/*, error/*, swipe/*: every file on disk and nothing else
-        # (a renamed clip fails here, not on a phone)
-        files = self.run_node("out(a.FILES);")
-        self.assertEqual(set(files), {'correct', 'error', 'swipe', 'locked'})
-        for kind, dir_ in (('correct', 'correct'), ('error', 'error'), ('swipe', 'swipe')):
-            self.assertEqual(files[kind]['dir'], dir_)
-            on_disk = sorted(f.name for f in (self.SOUNDS / dir_).iterdir() if f.is_file())
-            self.assertEqual(sorted(files[kind]['names']), on_disk, kind)
-        # BACKLOG B-230: the round end's tada, a clip of the prototype
-        # character's voice, stays on disk, in no pool (its fanfare is made
-        # in code)
-        self.assertTrue((self.SOUNDS / 'celebration' / 'tada.mp3').exists())
-        self.assertNotIn('celebration', [f['dir'] for f in files.values()])
-        # BACKLOG B-203: the held-back speaker's "hmm no", the existing clip
-        self.assertEqual(files['locked'], {'dir': 'error', 'names': ['hmm no.mp3']})
+    def test_the_prototype_clips_stay_on_disk_unused(self):
+        # BACKLOG B-246: correct/*, error/*, swipe/* (the prototype
+        # character's clips, also "hmm no") stay in the repo, read-only
+        # content, as the round end's tada since B-230; no code names them
+        # or static/sounds/, and audio.js has no pool of them any more
+        for dir_ in ('correct', 'error', 'swipe'):
+            self.assertTrue(any(f.is_file() for f in (self.SOUNDS / dir_).iterdir()), dir_)
         self.assertTrue((self.SOUNDS / 'error' / 'hmm no.mp3').exists())
-
-    def test_urls_are_encoded(self):
-        urls = self.run_node(
-            "out([a.clipUrl('error', 'hmm no.mp3'), a.clipUrl('correct', 'bingo.mp3'), a.poolUrls('swipe'),"
-            " a.poolUrls('correct').filter((u) => / /.test(u)).length, a.clipUrl('correct', 'a b.mp3', '/x/')]);")
-        self.assertEqual(urls, [
-            '/static/sounds/error/hmm%20no.mp3', '/static/sounds/correct/bingo.mp3',
-            [f'/static/sounds/swipe/swipe{i}.mp3' for i in range(1, 5)], 0, '/x/correct/a%20b.mp3'])
-        self.assertIn('unknown kind', self.run_node(
-            "try { a.clipUrl('music', 'x.mp3'); out('no error'); } catch (e) { out(e.message); }"))
-        # no pool of the tada since B-230
-        self.assertIn('unknown kind', self.run_node(
-            "try { a.clipUrl('tada', 'tada.mp3'); out('no error'); } catch (e) { out(e.message); }"))
+        self.assertTrue((self.SOUNDS / 'celebration' / 'tada.mp3').exists())
+        for f in sorted((self.ROOT / 'static' / 'js').rglob('*.js')):
+            code = re.sub(r'/\*.*?\*/|//[^\n]*', '', f.read_text(), flags=re.S)
+            for name in ('static/sounds', 'sounds/', 'correct/', 'error/', 'swipe/', 'hmm no', 'swipe1', 'bingo'):
+                self.assertNotIn(name, code, f'{f.name}: {name}')
+        exported = self.run_node("out(Object.keys(a));")
+        for name in ('FILES', 'SOUND_BASE', 'clipUrl', 'poolUrls', 'play'):
+            self.assertNotIn(name, exported, name)
 
     def test_pick_is_random_within_the_pool(self):
         self.assertEqual(self.run_node(
@@ -2478,18 +2471,20 @@ class AudioTests(TestCase):
             [0, 5, 9, 9, 0, -1])
 
     def test_channels(self):
-        # the TV's tune-in hiss (B-214) is an effect, like the swipe, and
-        # so are the win's chime (B-227), a word's own win's sounds (B-228)
-        # and the round end's fanfare (B-230, in place of the tada); the
-        # word he says on a correct check and his lines (B-223, B-224) are
-        # his voice; the boss's sounds (B-232) are effects too, and so are
-        # the screw puzzle's (B-236), a new game's crate's (B-237) and the
-        # runner's (B-240) and a stage cleared's (B-244); the music (B-245)
-        # is no voice either
+        # the TV's tune-in hiss (B-214) is an effect, and so are the win's
+        # chime (B-227), a word's own win's sounds (B-228) and the round
+        # end's fanfare (B-230, in place of the tada); the word he says on a
+        # correct check and his lines (B-223, B-224) are his voice; the
+        # boss's sounds (B-232) are effects too, and so are the screw
+        # puzzle's (B-236), a new game's crate's (B-237) and the runner's
+        # (B-240) and a stage cleared's (B-244); the music (B-245) is no
+        # voice either; the lab's (B-246: `lab`, the clack, the latch and
+        # the fizzle; `cogs`, the clinks; `clack` and `latch` the moments'
+        # sounds) are effects, and his voice has no prototype pool any more
         self.assertEqual(self.run_node("out(a.CHANNEL);"),
-                         {'correct': 'voice', 'error': 'voice', 'swipe': 'fx', 'locked': 'voice', 'hiss': 'fx',
-                          'chime': 'fx', 'sfx': 'fx', 'fanfare': 'fx', 'boss': 'fx', 'screw': 'fx', 'crate': 'fx', 'runner': 'fx',
-                          'stage': 'fx', 'music': 'fx', 'word': 'voice', 'line': 'voice'})
+                         {'hiss': 'fx', 'chime': 'fx', 'sfx': 'fx', 'fanfare': 'fx', 'boss': 'fx', 'screw': 'fx',
+                          'crate': 'fx', 'runner': 'fx', 'stage': 'fx', 'music': 'fx', 'lab': 'fx', 'cogs': 'fx',
+                          'clack': 'fx', 'latch': 'fx', 'word': 'voice', 'line': 'voice'})
 
     def test_mute_flag_is_remembered_in_flip_muted(self):
         self.assertEqual(self.run_node(
@@ -2506,153 +2501,161 @@ class AudioTests(TestCase):
     def test_nothing_plays_on_load_and_a_gesture_unlocks(self):
         # init() plays nothing, with no AudioContext yet; once the page is
         # idle (B-229, here at once) it fetches his new voice's manifest
-        # (B-223) and then one clip of each pool (here, with no manifest
-        # lines, the four prototype pools'; no tada since B-230); the first
+        # (B-223) and then one clip of each of his line pools (since B-246
+        # nothing under static/sounds/: no prototype pool, no tada); a state
+        # change before the first gesture plays nothing; the first
         # pointerup / touchend / click / keydown makes one context, resumes
         # it and plays one silent sample (iOS opens the output on that),
-        # then the clips decode. The listeners stay: a later gesture finding the context
-        # suspended (the phone switched apps) resumes it again; one
-        # finding it running does nothing. Since B-245 it also listens for
-        # the page hidden or shown (the music holds while it is hidden).
+        # then the clips decode and his lines play. The listeners stay: a
+        # later gesture finding the context suspended (the phone switched
+        # apps) resumes it again; one finding it running does nothing.
+        # Since B-245 it also listens for the page hidden or shown (the
+        # music holds while it is hidden).
         self.assertEqual(self.run_node(
-            "Math.random = () => 0;"
+            "MAN = man('robot/greet-01.mp3', 'robot/wrong-01.mp3'); Math.random = () => 0;"
             "a.init(); const before = [fetched.length, new Set(fetched).size, fetched.filter((u) => u === '/static/voice/manifest.json').length,"
             " ctxs.length, log.length, Object.keys(listeners).sort()];"
-            "a.play('swipe'); const early = log.length;"
+            # (the picture has locked: B-229 holds the pools' clips while it tunes in)
+            "S.subscribe(a.renderSound); S.setState(st({ tuned: true })); S.setState(st({ tuned: true, current: { ...wrong, status: 'playing', misses: 0 } }));"
+            "S.setState(st({ tuned: true, current: wrong, lives: 2 })); const early = log.length;"
             "listeners.touchend(); const c = ctxs[0]; const first = [ctxs.length, c.state, c.resumes, log.filter((e) => e.op !== 'loop').map((e) => e.src)];"
-            "await settle(); const pools = fetched.slice(1).map(short); clear(); a.play('swipe'); const after = kinds();"
+            "await settle(); const pools = fetched.slice(1).map(short); clear();"
+            "S.setState(st({ tuned: true })); clockOn(); S.setState(st({ tuned: true, current: wrong, lives: 2 })); const after = played();"
             "listeners.click(); const quiet = [ctxs.length, c.resumes];"
             "c.state = 'interrupted'; listeners.pointerup();"
             "out([before, early, first, pools, after, quiet, [c.state, c.resumes], Object.keys(listeners).length]);"),
             [[1, 1, 1, 0, 0, ['click', 'keydown', 'pointerup', 'touchend', 'visibilitychange']], 0,
              [1, 'running', 1, ['silence']],
-             ['correct/bingo.mp3', 'error/actually that is cleverly wrong.mp3', 'swipe/swipe1.mp3', 'error/hmm no.mp3'],
-             ['swipe'], [1, 1], ['running', 2], 5])
+             ['robot/greet-01.mp3', 'robot/wrong-01.mp3'],
+             ['robot/wrong-01.mp3'], [1, 1], ['running', 2], 5])
 
     def test_no_web_audio_means_silent_not_broken(self):
         self.assertEqual(self.run_node(
-            "delete globalThis.AudioContext; a.init(); listeners.pointerup(); await settle();"
-            "['correct', 'error', 'swipe', 'locked'].forEach(a.play); out([ctxs.length, played()]);"),
+            "delete globalThis.AudioContext; MAN = man('robot/wrong-01.mp3', 'robot/no-gears-01.mp3');"
+            "a.init(); listeners.pointerup(); await settle(); S.subscribe(a.renderSound);"
+            "S.setState(st()); S.setState(st({ current: { word: 'cat', status: 'playing', placed: put(['t1', null, null]) } }));"
+            "S.setState(st({ current: wrong, lives: 2 })); S.setState(st({ current: wrong, lives: 2, lockedTaps: 1 }));"
+            "a.cogSound([['clink', 0]]); a.stopCogSound();"
+            "out([ctxs.length, played()]);"),
             [0, []])
 
     def test_a_clip_that_fails_to_download_is_left_out(self):
+        # his pool asks for another clip in its place (B-229), so the one
+        # that downloads is the one he says
         self.assertEqual(self.run_node(
-            "['swipe1', 'swipe2', 'swipe3'].forEach((n) => missing.add(`/static/sounds/swipe/${n}.mp3`));"
-            "await ready(); for (let i = 0; i < 6; i++) a.play('swipe');"
+            "['01', '02', '03'].forEach((n) => missing.add(`/static/voice/robot/wrong-${n}.mp3`));"
+            "MAN = man('robot/wrong-01.mp3', 'robot/wrong-02.mp3', 'robot/wrong-03.mp3', 'robot/wrong-04.mp3');"
+            "Math.random = () => 0; await ready(); S.subscribe(a.renderSound); S.setState(st());"
+            "S.setState(st({ current: wrong, lives: 2 }));"
             "out([...new Set(played())]);"),
-            ['swipe/swipe4.mp3'])
+            ['robot/wrong-04.mp3'])
 
-    def test_play_picks_from_the_pool_and_voice_clips_take_turns(self):
+    def test_his_voice_clips_take_turns(self):
+        # a clip of his voice cuts the one playing (here his `no-gears`
+        # line, an always moment, cuts his wrong line)
         self.assertEqual(self.run_node(
-            "await ready(); S.setState({ muted: false, speaking: false });"
-            "a.play('error'); const first = played();"
-            "a.play('swipe'); const both = sounding();"            # the swipe does not cut the voice
-            "a.play('correct'); const after = sounding();"         # a voice clip cuts the voice clip
-            "out([first.length, first[0].split('/')[0], kinds(), both, after]);"),
-            [1, 'error', ['error', 'swipe', 'correct'], ['error', 'swipe'], ['correct', 'swipe']])
+            "MAN = man('robot/wrong-01.mp3', 'robot/no-gears-01.mp3'); Math.random = () => 0;"
+            "await ready(); S.subscribe(a.renderSound); S.setState(st());"
+            "S.setState(st({ current: wrong, lives: 2 })); const first = sounding();"
+            "S.setState(st({ current: wrong, lives: 2, lockedTaps: 1 })); const after = sounding();"
+            "out([first, after, played()]);"),
+            [['robot/wrong-01.mp3'], ['robot/no-gears-01.mp3'], ['robot/wrong-01.mp3', 'robot/no-gears-01.mp3']])
 
     def test_no_voice_clip_over_the_target_word_and_the_word_cuts_the_voice(self):
+        # (the effects, made in code, may overlap it: LabSoundTests)
         self.assertEqual(self.run_node(
-            "await ready(); S.setState({ muted: false, speaking: false });"
-            "a.play('error'); S.setState({ speaking: true }); let ended = 0;"
-            "a.speakWord('/static/sounds/themes/animals/cat.mp3', () => ended++);"
+            "MAN = man('robot/wrong-01.mp3', 'robot/no-gears-01.mp3'); Math.random = () => 0;"
+            "await ready(); S.subscribe(a.renderSound); S.setState(st());"
+            "S.setState(st({ current: wrong, lives: 2 })); S.setState({ speaking: true }); let ended = 0;"
+            "a.speakWord('/static/voice/words/animals/cat.mp3', () => ended++);"
             "const word = made[made.length - 1]; const voiceCut = sounding();"
-            "clear(); a.play('correct'); a.play('swipe');"
-            "out([voiceCut, kinds(), word.paused, ended]);"),
-            # the effect (the swipe) may overlap it
-            [[], ['swipe'], False, 0])
+            "clear(); S.setState({ lockedTaps: 1 });"
+            "out([voiceCut, played(), word.paused, ended]);"),
+            [[], [], False, 0])
 
     def test_muted_means_no_sound_at_all(self):
         self.assertEqual(self.run_node(
-            "await ready(); S.setState({ muted: true, speaking: false }); const n = made.length;"
-            "['correct', 'error', 'swipe', 'locked'].forEach(a.play);"
-            "let ended = 0; a.speakWord('/static/sounds/themes/animals/cat.mp3', () => ended++);"
+            "MAN = man('robot/wrong-01.mp3', 'robot/no-gears-01.mp3'); Math.random = () => 0;"
+            "await ready(); S.subscribe(a.renderSound); S.setState(st({ muted: true })); const n = made.length;"
+            "S.setState(st({ muted: true, current: wrong, lives: 2 })); S.setState(st({ muted: true, current: wrong, lives: 2, lockedTaps: 1 }));"
+            "a.cogSound([['clink', 0]]);"
+            "let ended = 0; a.speakWord('/static/voice/words/animals/cat.mp3', () => ended++);"
             "out([played(), made.length - n, ended]);"),
             [[], 0, 1])
 
-    def test_sounds_follow_the_moment_table(self):
-        # renderSound (a state subscriber) plays MOMENTS[moment].sound for
-        # each state change: swipe for a block into a slot (the last one
-        # too), nothing for a block back to the bench or the lever, error
-        # on a wrong check (B-226: a "sometimes" moment, here at a draw
-        # under its chance) and the reveal, correct on a correct check, no
-        # clip when the round-end screen shows (B-230: its fanfare is made
-        # in code, RoundEndFanfareTests); and nothing at all while muted.
+    def test_his_voice_follows_the_moment_table(self):
+        # renderSound plays his lines for each state change's moments: none
+        # for a block into a slot, back to the bench or the lever (the clack
+        # is an effect made in code, BACKLOG B-246), his wrong line on a
+        # wrong check (B-226: a "sometimes" moment, here at a draw under its
+        # chance) and his reveal line on the reveal; on a correct check with
+        # no clip of his ready, nothing of his voice (B-246: no prototype
+        # clip in its place); the round end's fanfare is made in code
+        # (B-230, RoundEndFanfareTests); nothing of static/sounds/ ever
         steps = self.run_node(
+            "MAN = man('robot/wrong-01.mp3', 'robot/reveal-open-01.mp3');"
             "await ready(); S.subscribe(a.renderSound); Math.random = () => 0;"
-            "const go = (o) => { clear(); S.setState(st(o)); return kinds(); };"
-            "const cur = (ids, status = 'playing') => ({ current: { word: 'cat', status, placed: put(ids) } });"
+            "const go = (o) => { clear(); S.setState(st(o)); return played(); };"
+            "const cur = (ids, status = 'playing', misses = 0) => ({ current: { word: 'cat', status, misses, placed: put(ids) } });"
             "const res = (n) => ({ round: { index: 4, size: 5, results: [0, 1, 2, 3, 4].map((i) => ({ correct: i < n })) } });"
             "out([go({ screen: 'theme', current: { word: null, placed: [] } }), go({}),"
             " go(cur(['t1', null, null])), go(cur([null, null, null])), go(cur(['t2', 't1', null])),"
             " go({ ...cur([null, null, null]), pressed: 'lever' }), go({ ...cur(['t2', 't1', null]), pressed: null }),"
-            " go(cur(['t2', 't1', 't3'])), go({ ...cur(['t2', 't1', 't3'], 'wrong'), lives: 2 }),"
-            " go({ ...cur(['t2', null, 't3']), lives: 2 }), go({ ...cur(['t2', 't1', 't3']), lives: 2 }),"
-            " go({ ...cur(['t1', 't2', 't3'], 'revealed'), lives: 0 }),"
+            " go(cur(['t2', 't1', 't3'])), go({ ...cur(['t2', 't1', 't3'], 'wrong', 1), lives: 2 }),"
+            " go({ ...cur(['t2', null, 't3'], 'wrong', 1), lives: 2 }), go({ ...cur(['t2', 't1', 't3'], 'wrong', 1), lives: 2 }),"
+            " go({ ...cur(['t1', 't2', 't3'], 'revealed', 1), lives: 0 }),"
             " go({ ...cur([null, null, null]), lives: 3, round: { index: 1, size: 5, results: [{ correct: false }] } }),"
             " go({ ...cur(['t3', 't1', 't2'], 'correct'), lives: 3, round: { index: 1, size: 5, results: [{ correct: false }, { correct: true }] } }),"
             " go({ ...cur(['t1', 't2', 't3'], 'correct'), screen: 'round-end', ...res(4) }),"
-            " go({ ...cur(['t1', 't2', 't3'], 'correct'), screen: 'round-end', ...res(4) })]);")
+            " go({ ...cur(['t1', 't2', 't3'], 'correct'), screen: 'round-end', ...res(4) }),"
+            " fetched.filter((u) => u.startsWith('/static/sounds/'))]);")
         self.assertEqual(steps, [
-            [], [],                         # theme screen, then a round starts: silent
-            ['swipe'], [], ['swipe'],       # into a slot / back to the bench / two in again (one new)
-            [], ['swipe'],                  # the lever / a block in again
-            ['swipe'],                      # the block that fills the last slot
-            ['error'],                      # wrong check
-            [], ['swipe'],                  # a block out, then in again (fills the rail)
-            ['error'],                      # the third miss reveals
+            [], [],                         # theme screen, then a round starts: no line of his here
+            [], [], [],                     # into a slot / back to the bench / two in again (one new): the clack only
+            [], [],                         # the lever / a block in again
+            [],                             # the block that fills the last slot
+            ['robot/wrong-01.mp3'],         # wrong check: his wrong line
+            [], [],                         # a block out, then in again (fills the rail)
+            ['robot/reveal-open-01.mp3'],   # the third miss reveals
             [],                             # the next word
-            ['correct'],                    # correct check
+            [],                             # correct check: no clip of his ready, nothing (no prototype clip)
             [], [],                         # round-end shown: no clip (B-230)
+            [],                             # nothing fetched from static/sounds/
         ])
 
     def test_mute_stops_everything_and_keeps_it_silent(self):
         self.assertEqual(self.run_node(
+            "MAN = man('robot/wrong-01.mp3'); Math.random = () => 0;"
             "await ready(); S.subscribe(a.renderSound); S.setState(st());"
-            "S.setState(st({ current: { word: 'cat', status: 'playing', placed: put(['t1', null, null]) } }));"
-            "a.speakWord('/static/sounds/themes/animals/cat.mp3', () => {}); const word = made[made.length - 1];"
-            "const swipeOn = sounding().includes('swipe');"
+            "S.setState(st({ current: wrong, lives: 2 }));"
+            "const lineOn = sounding().includes('robot/wrong-01.mp3');"
+            "a.speakWord('/static/voice/words/animals/cat.mp3', () => {}); const word = made[made.length - 1];"
             "S.setState({ muted: true, speaking: false }); const allStopped = sounding().length === 0 && word.paused;"
             "clear(); S.setState(st({ muted: true, current: { word: 'cat', status: 'playing', placed: put(['t1', 't2', null]) } }));"
             "S.setState(st({ muted: true, screen: 'round-end' }));"
-            "out([swipeOn, word.paused, allStopped, played()]);"),
+            "out([lineOn, word.paused, allStopped, played()]);"),
             [True, True, True, []])
 
-    def test_hmm_no_is_downloaded_and_decoded_once_for_both_pools(self):
-        # BACKLOG B-203: the 'locked' pool is the error pool's "hmm no";
-        # the file is fetched once and decoded once (decodeAudioData takes
-        # over its bytes), and both pools play it. Since B-229 one clip a
-        # pool is fetched at first: here the error pool's is "hmm no"
-        # (index 4 of its ten), so the locked pool asks for nothing more
-        # (three decodes: the correct, error and swipe pools'; no tada
-        # since B-230)
-        self.assertEqual(self.run_node(
-            "const decodes = []; const dec = AudioContext.prototype.decodeAudioData;"
-            "AudioContext.prototype.decodeAudioData = function (d) { decodes.push(d.url); return dec.call(this, d); };"
-            "Math.random = () => 0.45; await ready(); S.setState({ muted: false, speaking: false });"
-            "const url = '/static/sounds/error/hmm%20no.mp3';"
-            "a.play('locked'); a.play('locked'); const locked = played(); clear();"
-            "a.play('error');"
-            "out([fetched.filter((u) => u === url).length, decodes.filter((u) => u === url).length, decodes.length,"
-            " new Set(decodes).size, locked, played(), sounding()]);"),
-            [1, 1, 3, 3, ['error/hmm no.mp3', 'error/hmm no.mp3'], ['error/hmm no.mp3'], ['error']])
-
-    def test_a_tap_on_the_held_back_speaker_says_hmm_no(self):
-        # renderSound plays MOMENTS.speakerLocked.sound ('locked') on each
-        # change of state.lockedTaps: "hmm no" every tap, a new one cutting
+    def test_a_boost_he_cant_afford_says_his_no_gears_line(self):
+        # renderSound plays MOMENTS.speakerLocked on each change of
+        # state.lockedTaps (since B-219 a boost the kid can't afford): his
+        # `no-gears` line every tap (an always moment), a new one cutting
         # the last (one voice clip at a time); nothing on a re-render, and
         # nothing while muted (the count still changes: the robot shakes
-        # his head silently)
+        # his head silently). Never "hmm no" (BACKLOG B-246: its dud latch
+        # is an effect made in code, LabSoundTests)
         self.assertEqual(self.run_node(
+            "MAN = man('robot/no-gears-01.mp3', 'robot/wrong-01.mp3'); Math.random = () => 0;"
             "await ready(); S.subscribe(a.renderSound);"
             "const go = (o) => { clear(); S.setState(st(o)); return played(); };"
             "out([go({ lockedTaps: 0 }), go({ lockedTaps: 1 }), go({ lockedTaps: 2 }), sounding(),"
             " go({ lockedTaps: 2 }), go({ lockedTaps: 3, muted: true }), go({ lockedTaps: 3, muted: false }),"
-            # after a wrong check (its error clip: a draw under its chance,
-            # past the quiet gap, B-226), a tap still says hmm no
-            " (clockOn(), Math.random = () => 0, go({ lockedTaps: 3, current: { word: 'cat', status: 'wrong', placed: put(['t3', 't2', 't1']) }, lives: 2 }), kinds()),"
-            " go({ lockedTaps: 4, current: { word: 'cat', status: 'wrong', placed: put(['t3', 't2', 't1']) }, lives: 2 })]);"),
-            [[], ['error/hmm no.mp3'], ['error/hmm no.mp3'], ['error'], [], [], [], ['error'], ['error/hmm no.mp3']])
+            # after a wrong check (his wrong line: a draw under its chance,
+            # past the quiet gap, B-226), a tap still says his line
+            " (clockOn(), go({ lockedTaps: 3, current: wrong, lives: 2 })),"
+            " go({ lockedTaps: 4, current: wrong, lives: 2 }), fetched.filter((u) => u.startsWith('/static/sounds/'))]);"),
+            [[], ['robot/no-gears-01.mp3'], ['robot/no-gears-01.mp3'], ['robot/no-gears-01.mp3'], [], [], [],
+             ['robot/wrong-01.mp3'], ['robot/no-gears-01.mp3'], []])
 
     def test_back_to_themes_stops_the_word_and_plays_nothing(self):
         # BACKLOG B-201: the play screen's back button (main.js onPlayBack
@@ -2680,13 +2683,13 @@ class AudioTests(TestCase):
             "out(res);"),
             [[True, 0, []]] * 4)
 
-    def test_his_voice_passes_an_analyser_and_the_swipe_does_not(self):
+    def test_his_voice_passes_an_analyser_and_the_effects_do_not(self):
         # BACKLOG B-210: on the first gesture the context gets one
         # AnalyserNode (FFT 1024) on its way out; his clips (the voice
-        # channel) play into it, the swipe straight out. voiceWave() is
-        # the analyser's 512 samples while one of his clips plays, null
-        # otherwise: before the gesture, with only the swipe, after the
-        # clip, and while muted (nothing plays).
+        # channel) play into it (the effects, made in code, go straight
+        # out: LabSoundTests). voiceWave() is the analyser's 512 samples
+        # while one of his clips plays, null otherwise: before the gesture,
+        # after the clip, and while muted (nothing plays).
         res = self.run_node(
             "const analysers = [];"
             "AudioContext.prototype.createAnalyser = function () { const n = { kind: 'analyser', fftSize: 2048, to: null,"
@@ -2694,19 +2697,19 @@ class AudioTests(TestCase):
             "const cbs = AudioContext.prototype.createBufferSource;"
             "AudioContext.prototype.createBufferSource = function () { const s = cbs.call(this); s.connect = (t) => { s.to = t; }; return s; };"
             "const before = a.voiceWave();"
-            "await ready(); S.setState({ muted: false, speaking: false });"
+            "MAN = man('robot/wrong-01.mp3', 'robot/no-gears-01.mp3'); Math.random = () => 0;"
+            "await ready(); S.subscribe(a.renderSound); S.setState(st());"
             "const an = analysers[0], ctx = ctxs[0];"
             "const silent = a.voiceWave();"
-            "a.play('swipe'); const swipe = sources[sources.length - 1]; const swipeOnly = a.voiceWave();"
-            "a.play('error'); const err = sources[sources.length - 1]; const w = a.voiceWave();"
+            "S.setState(st({ current: wrong, lives: 2 })); const err = sources[sources.length - 1]; const w = a.voiceWave();"
             "const during = [w && w.length, w && w[0], w && w[511]];"
             "err.onended(); const after = a.voiceWave();"
-            "a.play('locked'); const locked = sources[sources.length - 1].to === an;"
+            "S.setState(st({ current: wrong, lives: 2, lockedTaps: 1 })); const locked = sources[sources.length - 1].to === an;"
             "S.setState({ muted: true }); [...sources].forEach((x) => x.onended && x.onended());"
-            "a.play('correct'); const muted = a.voiceWave();"
-            "out([before, analysers.length, an.fftSize, an.to === ctx.destination, swipe.to === ctx.destination, err.to === an,"
-            " silent, swipeOnly, during, after, locked, muted, a.ANALYSER]);")
-        self.assertEqual(res, [None, 1, 1024, True, True, True, None, None, [512, 200, 200], None, True, None,
+            "S.setState({ lockedTaps: 2 }); const muted = a.voiceWave();"
+            "out([before, analysers.length, an.fftSize, an.to === ctx.destination, short(err.buffer.url), err.to === an,"
+            " silent, during, after, locked, muted, a.ANALYSER]);")
+        self.assertEqual(res, [None, 1, 1024, True, 'robot/wrong-01.mp3', True, None, [512, 200, 200], None, True, None,
                                {'fftSize': 1024, 'samples': 512}])
 
     def test_without_an_analyser_he_still_speaks(self):
@@ -2715,10 +2718,11 @@ class AudioTests(TestCase):
         self.assertEqual(self.run_node(
             "const cbs = AudioContext.prototype.createBufferSource;"
             "AudioContext.prototype.createBufferSource = function () { const s = cbs.call(this); s.connect = (t) => { s.to = t; }; return s; };"
-            "await ready(); S.setState({ muted: false, speaking: false });"
-            "a.play('error'); const err = sources[sources.length - 1];"
-            "out([err.to === ctxs[0].destination, kinds(), a.voiceWave()]);"),
-            [True, ['error'], None])
+            "MAN = man('robot/wrong-01.mp3'); Math.random = () => 0;"
+            "await ready(); S.subscribe(a.renderSound); S.setState(st());"
+            "S.setState(st({ current: wrong, lives: 2 })); const err = sources[sources.length - 1];"
+            "out([err.to === ctxs[0].destination, played(), a.voiceWave()]);"),
+            [True, ['robot/wrong-01.mp3'], None])
 
     def test_the_target_word_is_not_his_voice_clip(self):
         # the word stays an <audio> element straight out (never through
@@ -3520,14 +3524,18 @@ class SpeakerEveryStageTests(TestCase):
             self.assertIn('lockedTaps: state.lockedTaps + 1', self.main_function(name), name)
         self.assertNotIn('lockedTaps', self.main_function('onSpeak'))
 
-    def test_the_head_shake_and_its_hmm_no_stay(self):
-        # character.js still plays speakerLocked on a change of the count,
-        # with audio.js's "hmm no" (CHARACTER "Speaker locked")
+    def test_the_head_shake_stays_and_its_latch_replaces_hmm_no(self):
+        # character.js still plays speakerLocked on a change of the count
+        # (CHARACTER "Speaker locked"), with the dud latch made in code in
+        # place of "hmm no" (BACKLOG B-246; his `no-gears` line stays)
         character = self.code('character.js')
         self.assertIn("if (now.lockedTaps !== prev.lockedTaps) return ['speakerLocked'];", character)
         moment = character[character.index('    speakerLocked: {'):]
-        self.assertIn("sound: 'locked',", moment[:moment.index('\n    },')])
-        self.assertIn("locked: { dir: 'error', names: ['hmm no.mp3'] },", self.code('audio.js'))
+        self.assertIn("sound: 'latch',", moment[:moment.index('\n    },')])
+        self.assertIn("lines: ['no-gears']", moment[:moment.index('\n    },')])
+        audio = self.code('audio.js')
+        self.assertIn('latch(k, t) {', audio)
+        self.assertNotIn('hmm no', audio)
 
     def test_the_speaker_is_disabled_only_when_capped_and_has_no_lock(self):
         # renderControls disables only the capped speaker (no audio file);
@@ -4448,7 +4456,10 @@ class HintTests(TestCase):
         self.assertEqual(res, [
             ['wrongPeek', 'hintGiven'], [], ['wrong'], ['filled'], ['thirdMiss'], 0, -1, -1,
             # confused, ducked to his eyes; then happy, up with a small pop
-            [[0, 'confused', 104, None], [2.5, 'happy', 0, 'small'], [3.7, 'idle', None, None]], ['error'],
+            [[0, 'confused', 104, None], [2.5, 'happy', 0, 'small'], [3.7, 'idle', None, None]],
+            # no sound of the moments' own: the prototype's error clip is
+            # gone (BACKLOG B-246); the bulb lost fizzles in audio.js
+            [],
         ])
 
     def test_his_pop_waits_for_the_peek_and_is_small(self):
@@ -4897,8 +4908,10 @@ class ExtrasTests(TestCase):
 
     def test_the_robot_hears_the_miss_then_nothing_more(self):
         # the miss's setState (status 'wrong', his letter in) is his
-        # confused peek, his happy pop and the error clip; the reopen right
-        # after it is no moment and no sound
+        # confused peek and his happy pop, with no sound of the moment's
+        # own (the prototype's error clip is gone, BACKLOG B-246: the bulb
+        # it costs fizzles in audio.js); the reopen right after it is no
+        # moment and no sound
         res = self.run_node(
             f"const before = {json.dumps(self.duck('duBk'))};"
             "const hinted = D.giveHint({ ...before, status: 'wrong' });"
@@ -4908,7 +4921,7 @@ class ExtrasTests(TestCase):
             " round: { index: 0, size: 5, results: [] }, current: { ...current, misses: 3 - lives } });"
             "const a = H.snapshot(st(2, before)), b = H.snapshot(st(1, hinted)), c = H.snapshot(st(1, D.afterHint(hinted)));"
             "out([H.momentsFor(a, b), H.soundsFor(H.momentsFor(a, b)), H.momentsFor(b, c)]);")
-        self.assertEqual(res, [['wrongPeek', 'hintGiven'], ['error'], []])
+        self.assertEqual(res, [['wrongPeek', 'hintGiven'], [], []])
 
     def test_the_robot_sees_an_extra_as_a_block(self):
         res = self.run_node(
@@ -9572,8 +9585,9 @@ class CorrectWordVoiceTests(TestCase):
     """BACKLOG B-223: on a correct check the robot says the word, clean and
     complete, from the word's own clip, then one line: on `correct` the
     word's gag, else a line of pool `correct`; on `streak` a line of pool
-    `streak`, else the gag, else pool `correct`; with none of them the
-    prototype correct clip, after the word. Both are his voice (the
+    `streak`, else the gag, else pool `correct`; with none of them nothing
+    after the word (BACKLOG B-246: the prototype correct clip is gone).
+    Both are his voice (the
     analyser). audio.js fetches static/voice/manifest.json once at init (a
     missing or broken one is empty); the word's clip and gags are fetched
     and decoded when the word starts; a clip not ready at the check is
@@ -9717,14 +9731,15 @@ class CorrectWordVoiceTests(TestCase):
 
     def test_the_moment_table_says_the_word_on_a_correct_check(self):
         # character.js MOMENTS: correct and streak say the word, then the
-        # first of their lines with a clip; the prototype clip stays as
-        # their sound; so does the tutorial's correct check (tutorialDone,
-        # 2026-10-24); no other moment says the word
+        # first of their lines with a clip; no sound of their own since
+        # B-246 (the prototype clip is gone; the chime is the TV's win's);
+        # so does the tutorial's correct check (tutorialDone, 2026-10-24);
+        # no other moment says the word
         self.assertEqual(self.run_node(
             "out([C.MOMENTS.correct.word, C.MOMENTS.correct.lines, C.MOMENTS.correct.sound,"
             " C.MOMENTS.streak.word, C.MOMENTS.streak.lines, C.MOMENTS.streak.sound,"
             " Object.keys(C.MOMENTS).filter((m) => C.MOMENTS[m].word)]);"),
-            [True, ['gag', 'correct'], 'correct', True, ['streak', 'gag', 'correct'], 'correct', ['tutorialDone', 'correct', 'streak']])
+            [True, ['gag', 'correct'], None, True, ['streak', 'gag', 'correct'], None, ['tutorialDone', 'correct', 'streak']])
 
     def test_say_plan_order_and_fallbacks(self):
         res = self.run_node(
@@ -9734,29 +9749,31 @@ class CorrectWordVoiceTests(TestCase):
             "out(["
             # correct: the word, then a gag at random
             " a.sayPlan('correct', { word: W, gags: G, pools: P }, all, r0), a.sayPlan('correct', { word: W, gags: G, pools: P }, all, r9),"
-            # no gag: a correct line; nor a correct line: the prototype clip
+            # no gag: a correct line; nor a correct line: nothing (B-246)
             " a.sayPlan('correct', { word: W, gags: [], pools: P }, all, r9), a.sayPlan('correct', { word: W, gags: [], pools: { streak: ['s1'] } }, all, r0),"
             " a.sayPlan('correct', { word: W }, all), a.sayPlan('correct', {}, all),"
-            # streak: a streak line, else the gag, else a correct line, else the prototype
+            # streak: a streak line, else the gag, else a correct line, else nothing
             " a.sayPlan('streak', { word: W, gags: G, pools: P }, all, r9), a.sayPlan('streak', { word: W, gags: G, pools: { correct: ['c1'] } }, all, r0),"
             " a.sayPlan('streak', { word: W, gags: [], pools: { correct: ['c1'] } }, all, r0), a.sayPlan('streak', { word: W, gags: [], pools: {} }, all),"
             # a clip not ready is skipped: the word (and with it the gags,
             # B-225: a gag never plays without the word), a gag, a whole group
             " a.sayPlan('correct', { word: W, gags: G, pools: P }, not('w', 'g1'), r0), a.sayPlan('correct', { word: W, gags: G, pools: P }, not('g1', 'g2'), r0),"
             " a.sayPlan('streak', { word: W, gags: G, pools: P }, not('s1', 's2', 'g1', 'g2', 'c1', 'c2', 'c3', 'w')),"
-            # a moment that does not say the word: no word, its own sound
+            # a moment that does not say the word: no word, and with no line
+            # of his ready nothing (B-246: no prototype clip)
             " a.sayPlan('wrong', { word: W, gags: G, pools: P }, all), a.sayPlan('nope', { word: W }, all)]);")
-        # (B-224 adds fx and letter, none on these)
-        plan = lambda word, line, sound: {'fx': None, 'word': word, 'line': line, 'sound': sound, 'letter': None}
+        # (B-224 adds fx and letter, none on these; B-246 drops the
+        # prototype clip, `sound`)
+        plan = lambda word, line: {'fx': None, 'word': word, 'line': line, 'letter': None}
         self.assertEqual(res, [
-            plan('w', 'g1', None), plan('w', 'g2', None),
-            plan('w', 'c3', None), plan('w', None, 'correct'),
-            plan('w', None, 'correct'), plan(None, None, 'correct'),
-            plan('w', 's2', None), plan('w', 'g1', None),
-            plan('w', 'c1', None), plan('w', None, 'correct'),
-            plan(None, 'c1', None), plan('w', 'c1', None),
-            plan(None, None, 'correct'),
-            plan(None, None, 'error'), plan(None, None, None)])
+            plan('w', 'g1'), plan('w', 'g2'),
+            plan('w', 'c3'), plan('w', None),
+            plan('w', None), plan(None, None),
+            plan('w', 's2'), plan('w', 'g1'),
+            plan('w', 'c1'), plan('w', None),
+            plan(None, 'c1'), plan('w', 'c1'),
+            plan(None, None),
+            plan(None, None), plan(None, None)])
 
     # --- the manifest at init ---
 
@@ -9782,7 +9799,8 @@ class CorrectWordVoiceTests(TestCase):
     def test_a_missing_or_broken_manifest_is_empty_with_no_error(self):
         # 404, JSON that fails, a response without json(), a fetch that
         # throws, the wrong shape: nothing listed, nothing thrown or logged;
-        # a correct check still says the word, then the prototype clip
+        # a correct check still says the word, and nothing after it (B-246:
+        # no prototype clip)
         res = self.run_node(
             # each case a fresh audio.js (B-229: one page fetches the
             # manifest once, as it goes idle)
@@ -9797,13 +9815,13 @@ class CorrectWordVoiceTests(TestCase):
             "S.subscribe(b.renderSound); await check(); const atCheck = played(); await end('words/animals/cat.mp3');"
             "out([res, atCheck, played(), errors]);")
         self.assertEqual(res, [[['/static/voice/manifest.json']] * 5, ['words/animals/cat.mp3'],
-                               ['words/animals/cat.mp3', 'correct/bingo.mp3'], []])
+                               ['words/animals/cat.mp3'], []])
 
     def test_the_real_manifest_today(self):
         # static/voice/manifest.json's words and letters only (the first
         # batch, #82): the 130 words and 26 letters, no gag and no shared
-        # line, so a correct check says the word, then the prototype
-        # correct clip, as before B-223. Later batches add gags and shared
+        # line, so a correct check says the word and nothing after it
+        # (B-246: no prototype correct clip). Later batches add gags and shared
         # lines to the real manifest; they are left out here so this case
         # stays tested.
         real = json.loads(self.MANIFEST.read_text())
@@ -9815,7 +9833,7 @@ class CorrectWordVoiceTests(TestCase):
             "out([listed.length, listed.filter((f) => f.startsWith('words/')).length, a.linePools().map((p) => a.poolClips(listed, p).length),"
             " a.gagClips(listed, 'animals', 'cat'), listed.includes('words/animals/cat.mp3'), atCheck, played()]);")
         self.assertEqual(res[:5], [156, 130, [0] * 28, [], True])
-        self.assertEqual(res[5:], [['words/animals/cat.mp3'], ['words/animals/cat.mp3', 'correct/you have a spelling superpower.mp3']])
+        self.assertEqual(res[5:], [['words/animals/cat.mp3'], ['words/animals/cat.mp3']])
 
     # --- a new word ---
 
@@ -9891,7 +9909,7 @@ class CorrectWordVoiceTests(TestCase):
              ['words/animals/cat.mp3', 'gags/animals/cat-2.mp3'], ['v', 'v'], ['gags/animals/cat-2.mp3'], 200],
             [[], None]])
 
-    def test_correct_without_a_gag_says_a_correct_line_else_the_prototype(self):
+    def test_correct_without_a_gag_says_a_correct_line_else_nothing_more(self):
         res = self.run_node(
             "MAN = man('robot/correct-01.mp3', 'robot/correct-02.mp3', 'robot/streak-01.mp3', 'gags/animals/dog.mp3');"
             "Math.random = () => 0.6; await ready(); S.subscribe(a.renderSound);"
@@ -9903,8 +9921,8 @@ class CorrectWordVoiceTests(TestCase):
             "Math.random = () => 0; await ready(); S.subscribe(a.renderSound);"
             "await check(); const atCheck = played(); await end('words/animals/cat.mp3');"
             "out([atCheck, played(), kinds()]);")
-        # no gag, no correct line: the prototype correct clip, after the word
-        self.assertEqual(res, [['words/animals/cat.mp3'], ['words/animals/cat.mp3', 'correct/bingo.mp3'], ['v', 'v']])
+        # no gag, no correct line: the word alone (B-246: no prototype clip)
+        self.assertEqual(res, [['words/animals/cat.mp3'], ['words/animals/cat.mp3'], ['v']])
 
     def test_streak_says_the_word_then_a_streak_line_else_the_gag_else_a_correct_line(self):
         files = ['robot/streak-01.mp3', 'gags/animals/cat.mp3', 'robot/correct-01.mp3']
@@ -9916,7 +9934,7 @@ class CorrectWordVoiceTests(TestCase):
             [['words/animals/cat.mp3'], ['words/animals/cat.mp3', 'robot/streak-01.mp3'], ['v', 'v']],
             [['words/animals/cat.mp3'], ['words/animals/cat.mp3', 'gags/animals/cat.mp3'], ['v', 'v']],
             [['words/animals/cat.mp3'], ['words/animals/cat.mp3', 'robot/correct-01.mp3'], ['v', 'v']],
-            [['words/animals/cat.mp3'], ['words/animals/cat.mp3', 'correct/bingo.mp3'], ['v', 'v']]])
+            [['words/animals/cat.mp3'], ['words/animals/cat.mp3'], ['v']]])
         # the streak is momentsFor's: the third correct in a row
         self.assertEqual(self.run_node(
             "out([C.momentsFor(C.snapshot(streak()), C.snapshot(streakDone())), C.momentsFor(C.snapshot(st()), C.snapshot(correct()))]);"),
@@ -9947,31 +9965,29 @@ class CorrectWordVoiceTests(TestCase):
 
     def test_nothing_of_his_starts_over_the_word(self):
         # while he says the word: his clips due are dropped (the word
-        # plays on, whole), effects still play; the line comes only when
-        # the word has ended
+        # plays on, whole; here his `no-gears` line on a boost he can't
+        # afford); the line comes only when the word has ended. (The
+        # effects, made in code, still play over it: LabSoundTests.)
         res = self.run_node(
-            "MAN = man('gags/animals/cat.mp3'); await ready(); S.subscribe(a.renderSound);"
-            "await check(); ['error', 'locked', 'correct'].forEach(a.play);"
-            "S.setState({ lockedTaps: 1 }); await settle(); const dropped = [played(), on()];"
-            "a.play('swipe'); const fx = on();"
+            "MAN = man('gags/animals/cat.mp3', 'robot/no-gears-01.mp3'); await ready(); S.subscribe(a.renderSound);"
+            "await check(); S.setState({ lockedTaps: 1 }); await settle(); const dropped = [played(), on()];"
             "await end('words/animals/cat.mp3'); const after = on();"
-            "out([dropped, fx, after, log.filter((e) => e.op === 'stop').map((e) => short(e.src))]);")
+            "out([dropped, after, log.filter((e) => e.op === 'stop').map((e) => short(e.src))]);")
         # (only his voice is dropped)
         self.assertEqual(res[0], [['words/animals/cat.mp3'], ['words/animals/cat.mp3']])
-        # the swipe, an effect, plays over the word
-        self.assertEqual([res[1][0], res[1][1].split('/')[0], len(res[1])], ['words/animals/cat.mp3', 'swipe', 2])
-        self.assertIn('gags/animals/cat.mp3', res[2])
-        self.assertEqual(res[3], [])       # nothing was stopped
+        self.assertIn('gags/animals/cat.mp3', res[1])
+        self.assertEqual(res[2], [])       # nothing was stopped
 
     def test_the_line_is_his_voice_clip_like_any_other(self):
         # cut by the next voice clip, by a speaker tap, by leaving the word
         # (the next word, the round end, the back arrow)
         res = self.run_node(
-            "MAN = man('gags/animals/cat.mp3'); await ready(); S.subscribe(a.renderSound);"
+            "MAN = man('gags/animals/cat.mp3', 'robot/no-gears-01.mp3'); await ready(); S.subscribe(a.renderSound);"
             "const res = []; let n = 1;"
             "const say = async () => { S.setState({ screen: 'theme', current: { word: null, placed: [] }, round: { index: 0, size: 5, results: [] } });"
             " await check({ roundsStarted: ++n }); await end('words/animals/cat.mp3'); };"
-            "await say(); a.play('error'); res.push(on().map((f) => f.split('/')[0]));"
+            # the next clip of his voice: his `no-gears` line, a boost he can't afford
+            "await say(); S.setState({ lockedTaps: 1 }); res.push(on());"
             "await say(); S.setState({ speaking: true }); a.speakWord(CAT, () => {}); res.push([on(), made[made.length - 1].paused]);"
             "S.setState({ speaking: false });"
             "await say(); S.setState(st({ roundsStarted: n, round: { index: 1, size: 5, results: [{ correct: true }] },"
@@ -9984,7 +10000,7 @@ class CorrectWordVoiceTests(TestCase):
             "out(res);")
         # (the round end plays no clip since B-230: its fanfare is made in
         # code, and this manifest has no end line)
-        self.assertEqual(res, [['error'], [[], False], [], [], []])
+        self.assertEqual(res, [['robot/no-gears-01.mp3'], [[], False], [], [], []])
 
     def test_a_speaker_tap_or_leaving_while_he_says_the_word_drops_the_line(self):
         # a tap on the speaker while he says the word: the word starts again
@@ -10048,8 +10064,9 @@ class GagNeedsTheWordTests(TestCase):
     (CHARACTER.md "Rules"). On a correct check (correct, streak, the
     tutorial's tutorialDone), with the word's clip not ready, the word's gag
     is skipped too: his line is a ready clip of the first of the moment's
-    other lines that has one (tutorial-done, streak, correct), else the
-    prototype correct clip. With the word ready, nothing changes. Run
+    other lines that has one (tutorial-done, streak, correct), else
+    nothing of his voice (BACKLOG B-246: the prototype correct clip is
+    gone). With the word ready, nothing changes. Run
     through node with CorrectWordVoiceTests' stand-ins and stand-in
     manifests."""
 
@@ -10090,17 +10107,17 @@ class GagNeedsTheWordTests(TestCase):
             r = res[m]
             # not ready, or no clip: the first of its other lines with a
             # ready clip (correct's first other line is pool correct), else
-            # nothing, and so the prototype correct clip
+            # nothing (no prototype clip in its place since BACKLOG B-246)
             for case in ('held', 'noClip'):
                 self.assertEqual(r[case], [[first[m] or 'c1'] * 4, ['c1'] * 4, [None] * 4], (m, case))
                 self.assertFalse({'g1', 'g2'} & {x for row in r[case] for x in row}, (m, case))
-            self.assertEqual(r['heldPlan'], {'fx': None, 'word': None, 'line': None, 'sound': 'correct', 'letter': None}, m)
+            self.assertEqual(r['heldPlan'], {'fx': None, 'word': None, 'line': None, 'letter': None}, m)
             # ready: unchanged, the word, then its lines as B-223 and B-224
             # built them (the gag where it comes first among the ready)
             self.assertEqual(r['ready'], [[first[m]] * 4 if first[m] else gags, gags, gags], m)
-            self.assertEqual(r['readyPlan'], {'fx': None, 'word': 'w', 'line': 'g1', 'sound': None, 'letter': None}, m)
+            self.assertEqual(r['readyPlan'], {'fx': None, 'word': 'w', 'line': 'g1', 'letter': None}, m)
             # the word ready, its gags not: the next line, as before
-            self.assertEqual(r['gagHeld'], {'fx': None, 'word': 'w', 'line': 'c1', 'sound': None, 'letter': None}, m)
+            self.assertEqual(r['gagHeld'], {'fx': None, 'word': 'w', 'line': 'c1', 'letter': None}, m)
 
     def test_other_moments_keep_their_lines(self):
         # the rule takes only 'gag' out, and only from a plan with no word:
@@ -10117,8 +10134,8 @@ class GagNeedsTheWordTests(TestCase):
     def test_a_correct_check_with_the_word_held_back_never_says_a_gag(self):
         # through renderSound, the word's clip held back (its decode not
         # done at the check): correct, streak and tutorialDone each say the
-        # first of their other lines with a clip, else the prototype clip,
-        # and nothing more when the word's decode ends later; with the word
+        # first of their other lines with a clip, else nothing (BACKLOG
+        # B-246), and nothing more when the word's decode ends later; with the word
         # ready, the word and then the gag, as B-223
         manifests = [['gags/animals/cat.mp3', 'gags/animals/cat-2.mp3', 'robot/correct-01.mp3'],
                      ['gags/animals/cat.mp3', 'robot/correct-01.mp3', 'robot/streak-01.mp3', 'robot/tutorial-done-01.mp3'],
@@ -10149,15 +10166,17 @@ class GagNeedsTheWordTests(TestCase):
             'correct': [said('robot/correct-01.mp3'), after(gag)],
             'streak': [said('robot/streak-01.mp3'), after('robot/streak-01.mp3')],
             'tutorialDone': [said('robot/tutorial-done-01.mp3'), after('robot/tutorial-done-01.mp3')]})
-        # only a gag: held, the prototype correct clip alone; ready, the
-        # word then the gag
-        self.assertEqual(res[2], {m: [said('correct/bingo.mp3'), after(gag)] for m in self.MOMENTS})
+        # only a gag: held, nothing of his voice (the prototype correct
+        # clip is gone, BACKLOG B-246); ready, the word then the gag
+        self.assertEqual(res[2], {m: [[[], [], []], after(gag)] for m in self.MOMENTS})
 
 
 class MomentLinesTests(TestCase):
     """BACKLOG B-224: character.js's moment table names, per moment, the
     pool of his new lines (`lines`); audio.js plays a random clip of it that
-    the manifest lists, else the moment's prototype clip (or nothing). The
+    the manifest lists, else nothing of his voice (BACKLOG B-246: the
+    prototype clips are gone; the moment's effect, made in code, still
+    plays). The
     picture: the word's Hebrew guess, else his look's pool; the round end by
     its stars, after its fanfare (B-230; the tada is gone); a boost by its kind. After
     his letter lands (hintGiven, boostGiven) its name, after his line or
@@ -10283,13 +10302,14 @@ class MomentLinesTests(TestCase):
         self.assertEqual(res['ifQuiet'], ['picture', 'filledNudge', 'kidIdle', 'domeNudge'])
         self.assertTrue(res['peekQuiet'])
         self.assertEqual(res['letter'], [['hintGiven', 'hint'], ['boostGiven', 'boost']])
-        # the prototype column is as it was (the round end's fanfare, made
-        # in code, an effect, in place of the tada since B-230)
+        # the sound column: effects made in code only (BACKLOG B-246: the
+        # clack in the swipe's place, the dud latch in 'hmm no''s, no
+        # prototype clip; the round end's fanfare in the tada's, B-230)
         self.assertEqual(res['sounds'], {
-            'roundStart': None, 'picture': None, 'blockPlaced': 'swipe', 'blockReturned': None, 'filledEarly': 'swipe',
-            'filled': 'swipe', 'filledNudge': None, 'kidIdle': None, 'wake': None, 'tutorialWave': None, 'tutorialDrag': None,
-            'tutorialPress': 'swipe', 'tutorialDone': 'correct', 'greet': None, 'wrong': 'error', 'wrongPeek': 'error', 'thirdMiss': 'error',
-            'correct': 'correct', 'streak': 'correct', 'roundEndGood': 'fanfare', 'roundEnd': 'fanfare', 'stageCleared': 'fanfare', 'keyEarned': None, 'themeOpen': None, 'speakerLocked': 'locked',
+            'roundStart': None, 'picture': None, 'blockPlaced': 'clack', 'blockReturned': None, 'filledEarly': 'clack',
+            'filled': 'clack', 'filledNudge': None, 'kidIdle': None, 'wake': None, 'tutorialWave': None, 'tutorialDrag': None,
+            'tutorialPress': 'clack', 'tutorialDone': None, 'greet': None, 'wrong': None, 'wrongPeek': None, 'thirdMiss': None,
+            'correct': None, 'streak': None, 'roundEndGood': 'fanfare', 'roundEnd': 'fanfare', 'stageCleared': 'fanfare', 'keyEarned': None, 'themeOpen': None, 'speakerLocked': 'latch',
             'hintGiven': None, 'boostGiven': None, 'domeNudge': None,
             # the boss's (B-232): no clip and no line, his voice there is only the words
             'bossIn': None, 'bossReady': None, 'bossPair': None, 'bossFix': None, 'bossOops': None, 'bossWon': None, 'bossLost': None,
@@ -10365,36 +10385,39 @@ class MomentLinesTests(TestCase):
             " startsAt: a.voiceChain([plan('wrongPeek', { pools: {} }), plan('hintGiven', { letter: 'L', pools: {} })], [0, 2.5]),"
             " starts: [C.startsOf(['wrongPeek', 'hintGiven']), C.startsOf(['roundStart', 'picture'], { picture: 'giggle' }),"
             "  C.startsOf(['wrong']), C.startsOf([])] });")
-        p = lambda fx=None, word=None, line=None, sound=None, letter=None: {
-            'fx': fx, 'word': word, 'line': line, 'sound': sound, 'letter': letter}
+        p = lambda fx=None, word=None, line=None, letter=None: {
+            'fx': fx, 'word': word, 'line': line, 'letter': letter}
         # the picture: the word's Hebrew guess, else his look's pool, else nothing
         self.assertEqual(res['pictureHe'], p(line='he'))
         self.assertEqual(res['picture'], p(line='pg'))
         self.assertEqual(res['pictureNone'], p())
         self.assertEqual(res['pictureNotReady'], p(line='pg'))
-        # the swipe is an effect: it plays alone (B-226: no line as the
-        # last slot fills; his press line is the press nudge's)
-        self.assertEqual(res['filledEarly'], p(fx='swipe'))
-        self.assertEqual(res['filledNone'], p(fx='swipe'))
+        # the clack is an effect (BACKLOG B-246, in the swipe's place): it
+        # plays alone (B-226: no line as the last slot fills; his press
+        # line is the press nudge's)
+        self.assertEqual(res['filledEarly'], p(fx='clack'))
+        self.assertEqual(res['filledNone'], p(fx='clack'))
         self.assertEqual(res['filledNudge'], p(line='pr'))
-        # wrong, else mumble, else the prototype clip
-        self.assertEqual([res['wrong'], res['wrongMumble'], res['wrongNone']], [p(line='w'), p(line='m'), p(sound='error')])
+        # wrong, else mumble, else nothing (no prototype clip, B-246)
+        self.assertEqual([res['wrong'], res['wrongMumble'], res['wrongNone']], [p(line='w'), p(line='m'), p()])
         # his letter: its name after his line, or alone; not ready: none
         self.assertEqual([res['hint'], res['hintAlone'], res['hintNoLetter']], [p(line='hi', letter='L'), p(letter='L'), p(line='hi')])
         # the round end by its stars; the fanfare an effect with it (B-230)
         self.assertEqual([res['end3'], res['end2'], res['end0']], [p(fx='fanfare', line='eh'), p(fx='fanfare'), p(fx='fanfare', line='el')])
         self.assertEqual([res['boostFirst'], res['boostSlot']], [p(line='bf', letter='L'), p(letter='L')])
-        self.assertEqual([res['locked'], res['roundStart'], res['placed']], [p(sound='locked'), p(), p(fx='swipe')])
-        # one after the other: the line (or prototype), then the letter
+        # the dud latch and the clack, effects (B-246)
+        self.assertEqual([res['locked'], res['roundStart'], res['placed']], [p(fx='latch'), p(), p(fx='clack')])
+        # one after the other: the line, then the letter; with no line,
+        # the letter alone
         self.assertEqual(res['chain'], [{'url': 'm', 'kind': 'line'}, {'url': 'hi', 'kind': 'line'}, {'url': 'L', 'kind': 'line'}])
-        self.assertEqual(res['chainProto'], [{'pool': 'error'}, {'url': 'L', 'kind': 'line'}])
+        self.assertEqual(res['chainProto'], [{'url': 'L', 'kind': 'line'}])
         self.assertEqual(res['chainWord'], [{'url': 'W', 'kind': 'word'}, {'url': 'g', 'kind': 'line'}])
         self.assertEqual(res['chainFx'], [])
         # each moment's first clip no sooner than the moment starts in his
         # script (character.js startsOf: his letter when his peek is over)
         self.assertEqual(res['chainAt'], [{'url': 'm', 'kind': 'line', 'at': 0.6}, {'url': 'hi', 'kind': 'line', 'at': 3.1},
                                           {'url': 'L', 'kind': 'line'}])
-        self.assertEqual(res['startsAt'], [{'pool': 'error'}, {'url': 'L', 'kind': 'line', 'at': 2.5}])
+        self.assertEqual(res['startsAt'], [{'url': 'L', 'kind': 'line', 'at': 2.5}])
         self.assertEqual(res['starts'], [[0, 2.5], [0, 0.6], [0], []])
 
     def test_the_letter_he_placed_and_his_look_on_a_picture(self):
@@ -10439,9 +10462,9 @@ class MomentLinesTests(TestCase):
         line = lambda pool: [[f'robot/{pool}-01.mp3'], ['v']]
         expect = {
             'roundStart': line('start'), 'picture': line(f'picture-{look}'),
-            # B-226: the swipe alone as the last slot fills; his press
-            # line with the press nudge
-            'filledEarly': [['swipe/swipe1.mp3'], ['o']], 'filledNudge': line('press'),
+            # B-226: no line as the last slot fills (its clack is made in
+            # code, B-246: LabSoundTests); his press line with the press nudge
+            'filledEarly': [[], []], 'filledNudge': line('press'),
             'domeNudge': line('press'), 'kidIdle': line('idle'), 'wake': line('wake'), 'wrong': line('wrong'),
             'secondMiss': line('mumble'), 'thirdMiss': line('reveal-open'),
             # the round end: his line by its stars, alone (its fanfare is
@@ -10452,34 +10475,34 @@ class MomentLinesTests(TestCase):
         }
         self.assertEqual(res, expect)
 
-    def test_with_no_clip_in_the_pool_the_prototype_sound_or_nothing(self):
+    def test_with_no_clip_in_the_pool_nothing_of_his_voice(self):
         # static/voice/manifest.json's words and letters only (the first
-        # batch, #82): no shared line, so every moment plays what it played
-        # before B-224 (nothing where it had nothing; the round end no clip
-        # at all: its fanfare is made in code, B-230, and no prototype clip
-        # plays in its line's place); only the letter names are new. Later batches add shared
-        # lines to the real manifest; they are left out here so this case
-        # stays tested.
+        # batch, #82): no shared line, so no moment says anything of his
+        # voice but his letters' names (no prototype clip in a line's
+        # place since BACKLOG B-246; the effects, the clack, the latch and
+        # the fanfare, are made in code). Later batches add shared lines
+        # to the real manifest; they are left out here so this case stays
+        # tested.
         real = json.loads(self.MANIFEST.read_text())
         manifest = dict(real, clips={k: v for k, v in real['clips'].items() if k.startswith(('words/', 'letters/'))})
         res = self.run_node(
             f"MAN = {json.dumps(manifest)}; Math.random = () => 0; await ready(); S.subscribe(a.renderSound);"
             "const res = {};"
             "for (const [k, [from, to]] of Object.entries(T)) res[k] = [await go(from, to), kinds()];"
-            "await go(...MISS2); await end('error/actually that is cleverly wrong.mp3'); const miss = [played(), kinds(), when('letters/a.mp3')];"
+            "await go(...MISS2); const miss = [played(), kinds(), when('letters/a.mp3')];"
             "const boost = []; for (const k of ['remember', 'first', 'cleanup']) { await go(...BOOST[k]); boost.push([played(), on().map(when)]); }"
             "out([res, miss, boost]);")
         res, miss, boost = res
-        err = [['error/actually that is cleverly wrong.mp3'], ['v']]
+        none = [[], []]
         self.assertEqual(res, {
-            'roundStart': [[], []], 'picture': [[], []], 'filledEarly': [['swipe/swipe1.mp3'], ['o']], 'filledNudge': [[], []],
-            'domeNudge': [[], []], 'kidIdle': [[], []], 'wake': [[], []], 'wrong': err, 'secondMiss': err, 'thirdMiss': err,
-            'end3': [[], []], 'end2': [[], []], 'end1': [[], []], 'end0': [[], []],
-            'speakerLocked': [['error/hmm no.mp3'], ['v']],
+            'roundStart': none, 'picture': none, 'filledEarly': none, 'filledNudge': none,
+            'domeNudge': none, 'kidIdle': none, 'wake': none, 'wrong': none, 'secondMiss': [['letters/a.mp3'], ['v']], 'thirdMiss': none,
+            'end3': none, 'end2': none, 'end1': none, 'end0': none,
+            'speakerLocked': none,
             # his letter's name alone, as it lands (below); the clean-up: nothing
             'boostRemember': [['letters/t.mp3'], ['v']], 'boostFirst': [['letters/c.mp3'], ['v']], 'boostCleanup': [[], []]})
-        # the second miss: the error clip, then his letter's name
-        self.assertEqual(miss[:2], [['error/actually that is cleverly wrong.mp3', 'letters/a.mp3'], ['v', 'v']])
+        # the second miss: his letter's name alone
+        self.assertEqual(miss[:2], [['letters/a.mp3'], ['v']])
         self.assertAlmostEqual(miss[2], 102.5)      # when his peek is over
         # a boost's letter: its name when it lands (the hop and the fly-in,
         # 0.6s, boostLands), the context's clock at 100
@@ -10627,9 +10650,10 @@ class MomentLinesTests(TestCase):
         self.assertEqual(set(muted), {0})
 
     def test_a_line_that_cannot_play_now_is_dropped_not_queued(self):
-        # not decoded yet: the next of its pools (wrong -> mumble), else the
-        # prototype clip; nothing starts when it decodes later. His letter's
-        # name not decoded: dropped from the chain.
+        # not decoded yet: the next of its pools (wrong -> mumble), else
+        # nothing (no prototype clip, BACKLOG B-246); nothing starts when it
+        # decodes later. His letter's name not decoded: dropped from the
+        # chain.
         res = self.run_node(
             "['wrong-01', 'mumble-01', 'hint-01'].forEach((id) => hold.add(`/static/voice/robot/${id}.mp3`));"
             "hold.add('/static/voice/letters/a.mp3');"
@@ -10640,8 +10664,7 @@ class MomentLinesTests(TestCase):
             "await release('/static/voice/robot/wrong-01.mp3'); await release('/static/voice/robot/hint-01.mp3');"
             "await release('/static/voice/letters/a.mp3'); const after = played();"
             "out([wrong, mumble, missAll, after]);")
-        self.assertEqual(res, [['error/actually that is cleverly wrong.mp3'], ['robot/mumble-01.mp3'],
-                               ['robot/mumble-01.mp3'], ['robot/mumble-01.mp3']])
+        self.assertEqual(res, [[], ['robot/mumble-01.mp3'], ['robot/mumble-01.mp3'], ['robot/mumble-01.mp3']])
 
     def test_the_round_end_s_line_starts_when_its_fanfare_ends(self):
         # BACKLOG B-230: no tada under his end line; his line alone, due
@@ -10935,18 +10958,18 @@ class QuietRobotTests(TestCase):
             " filledNudge: plan('filledNudge', {}, {}, false), filledNudgeSaid: plan('filledNudge', {}),"
             " placed: plan('blockPlaced', {}, {}, false), end: plan('roundEndGood', {}, { stars: 3 }, false),"
             " correct: plan('correct', {}, {}, false), hint: plan('hintGiven', { letter: 'L' }, {}, false), default: a.sayPlan.length });")
-        p = lambda fx=None, word=None, line=None, sound=None, letter=None: {
-            'fx': fx, 'word': word, 'line': line, 'sound': sound, 'letter': letter}
+        p = lambda fx=None, word=None, line=None, letter=None: {
+            'fx': fx, 'word': word, 'line': line, 'letter': letter}
         # the picture's Hebrew guess plays whatever the draw; his look's line not
         self.assertEqual(res['pictureHe'], p(line='he'))
         self.assertEqual(res['pictureHeNotReady'], p())
         self.assertEqual([res['picture'], res['pictureSaid']], [p(), p(line='pg')])
-        # no prototype clip in a dropped line's place (the error clip is his
-        # voice); said, the prototype as before
-        self.assertEqual([res['wrong'], res['wrongNone'], res['wrongNoneSaid']], [p(), p(), p(sound='error')])
+        # nothing in a dropped line's place; said with no clip, nothing
+        # either (the prototype's error clip is gone, BACKLOG B-246)
+        self.assertEqual([res['wrong'], res['wrongNone'], res['wrongNoneSaid']], [p(), p(), p()])
         self.assertEqual([res['filledNudge'], res['filledNudgeSaid']], [p(), p(line='pr')])
         # the effects, the word and his letter's name are as ever
-        self.assertEqual([res['placed'], res['end']], [p(fx='swipe'), p(fx='fanfare')])
+        self.assertEqual([res['placed'], res['end']], [p(fx='clack'), p(fx='fanfare')])
         self.assertEqual([res['correct'], res['hint']], [p(word='W'), p(letter='L')])
 
     def test_the_last_slot_filled_says_nothing_and_his_press_line_is_rare(self):
@@ -10962,9 +10985,9 @@ class QuietRobotTests(TestCase):
             "Math.random = () => 0; const later = [await go(nudge(1), nudge(2)), await go(nudge(2), nudge(3)), await go(nudge(5), nudge(6))];"
             "out([filled, press, again, dome, later]);")
         filled, press, again, dome, later = res
-        # the swipe alone, never his press line, whatever the draw (B-229:
-        # its pool's second clip was fetched after the first played)
-        self.assertEqual(filled, [[['swipe/swipe1.mp3'], ['o']], [['swipe/swipe2.mp3'], ['o']]])
+        # never his press line, whatever the draw (its clack is made in
+        # code, BACKLOG B-246: LabSoundTests)
+        self.assertEqual(filled, [[[], []], [[], []]])
         self.assertEqual(press, {'0': [['robot/press-01.mp3'], ['v']], '0.33': [['robot/press-01.mp3'], ['v']],
                                  '0.34': [[], []], '0.99': [[], []]})
         self.assertEqual(again, [])
@@ -11004,25 +11027,20 @@ class QuietRobotTests(TestCase):
         self.assertEqual(a['boostFirst'], ['robot/boost-first-01.mp3'])
 
     def test_a_dropped_line_plays_no_prototype_clip_in_its_place(self):
-        # a manifest with no shared line (the prototype clips fill in): a
-        # wrong check under its chance says the error clip as before; over
-        # it, nothing (the error clip is his voice, not an effect); the
-        # reveal and the head-shake always; the swipe as ever; the round
-        # end no clip (its fanfare is made in code, B-230)
+        # a manifest with no shared line: whatever the draw, a wrong check,
+        # the reveal, the head-shake, the last slot filled and the round
+        # end say nothing of his voice (BACKLOG B-246: the prototype clips
+        # that filled in are gone; the clack, the latch and the fanfare are
+        # made in code, LabSoundTests and RoundEndFanfareTests)
         real = json.loads(self.MANIFEST.read_text())
         manifest = dict(real, clips={k: v for k, v in real['clips'].items() if k.startswith(('words/', 'letters/'))})
         res = self.run_sound(
             f"MAN = {json.dumps(manifest)}; Math.random = () => 0; await ready(); S.subscribe(a.renderSound);"
             "const at = async (r, from, to) => { Math.random = () => r; return [await go(from, to), kinds()]; };"
             "out([await at(0, ...T.wrong), await at(0.5, ...T.wrong), await at(0.99, ...T.thirdMiss),"
-            " await at(0.99, ...T.speakerLocked), await at(0.99, ...T.filledEarly), await at(0.99, ...T.end0)]);")
-        # (B-229: a clip a pool at first, one more after each of its plays;
-        # the error pool also has the locked pool's "hmm no", the last of
-        # its clips decoded here)
-        self.assertEqual(res, [
-            [['error/actually that is cleverly wrong.mp3'], ['v']], [[], []],
-            [['error/hmm no.mp3'], ['v']], [['error/hmm no.mp3'], ['v']],
-            [['swipe/swipe1.mp3'], ['o']], [[], []]])
+            " await at(0.99, ...T.speakerLocked), await at(0.99, ...T.filledEarly), await at(0.99, ...T.end0),"
+            " fetched.filter((u) => u.startsWith('/static/sounds/'))]);")
+        self.assertEqual(res, [[[], []]] * 6 + [[]])
 
     def test_the_quiet_gap(self):
         res = self.run_sound(
@@ -12295,11 +12313,12 @@ class WinFirstTests(TestCase):
             # the tutorial's word
             "oscs.length = 0; startsAt.length = 0; await check({ tutorial: true, roundsStarted: 2 }); const tutorial = [oscs.length, voiceStarts()];"
             "S.setState({ screen: 'theme', current: { word: null, placed: [] } }); await settle();"
-            # a wrong check: no chime
+            # a wrong check: no chime (the chime's notes are triangles; the
+            # bulb it costs fizzles, made in code, BACKLOG B-246)
             # (a minute on: past his quiet gap, B-226)
             "oscs.length = 0; startsAt.length = 0; S.setState(st({ roundsStarted: 3 })); await settle(); clockOn();"
             "S.setState(st({ roundsStarted: 3, lives: 2, current: { word: 'cat', audio: CAT, status: 'wrong', placed: put(['t1', 't3', 't2']) } })); await settle();"
-            "const wrong = [oscs.length, voiceStarts()];"
+            "const wrong = [oscs.filter((o) => o.type === 'triangle').length, voiceStarts()];"
             "out([third, quiet, tutorial, wrong]);")
         third, quiet, tutorial, wrong = res
         # renderSound starts no chime (B-228: picture.js tells winSound as
@@ -13283,9 +13302,10 @@ class KeysTests(TestCase):
 class FastStartTests(TestCase):
     """BACKLOG B-229: the game opens and plays without waiting for its
     sounds. The UI uses the WebP copies of its images (the PNG and JPG
-    originals stay, unused). audio.js fetches nothing of his voice or the
-    game sounds before the page has loaded and gone idle (afterIdle); then
-    the manifest and one clip of each pool (firstFetches), and one more of
+    originals stay, unused). audio.js fetches nothing of his voice before
+    the page has loaded and gone idle (afterIdle); then the manifest and
+    one clip of each of his line pools (firstFetches; nothing under
+    static/sounds/ since BACKLOG B-246), and one more of
     a pool after each of its plays (newClip); a word's own clips as it
     starts (wordFetches), ahead of the pools' (RANK, nextDownload), which
     wait while a round starts or a new word's picture tunes in
@@ -13439,21 +13459,15 @@ class FastStartTests(TestCase):
             "const files = ['robot/wrong-01.mp3', 'robot/wrong-02.mp3', 'robot/greet-01.mp3', 'robot/greet-02.mp3', 'robot/correct-01.mp3',"
             " 'robot/murmur-01.mp3', 'words/animals/cat.mp3', 'gags/animals/cat.mp3', 'hebrew/animals/cat.mp3', 'letters/a.mp3'];"
             "const at = (r) => a.firstFetches(files, () => r).map((x) => [short(x.url), x.pool || x.kind]);"
-            # "hmm no" is the error pool's fifth: the locked pool then has its clip
-            "out([at(0), at(0.99), at(0.45).map((x) => x[1]), a.firstFetches([], () => 0).map((x) => x.kind)]);")
-        first, last, shared, none = res
-        self.assertEqual(first, [
-            ['robot/greet-01.mp3', 'greet'],
-            ['correct/bingo.mp3', 'correct'], ['error/actually that is cleverly wrong.mp3', 'error'],
-            ['swipe/swipe1.mp3', 'swipe'], ['error/hmm no.mp3', 'locked'],
-            ['robot/correct-01.mp3', 'correct'], ['robot/wrong-01.mp3', 'wrong']])
-        self.assertEqual([x[0] for x in last], [
-            'robot/greet-02.mp3', 'correct/you have a spelling superpower.mp3', 'error/you can do better.mp3',
-            'swipe/swipe4.mp3', 'error/hmm no.mp3', 'robot/correct-01.mp3', 'robot/wrong-02.mp3'])
-        self.assertEqual(shared, ['greet', 'correct', 'error', 'swipe', 'correct', 'wrong'])
-        # no manifest: the prototype pools still get theirs (no tada since
-        # B-230)
-        self.assertEqual(none, ['correct', 'error', 'swipe', 'locked'])
+            "out([at(0), at(0.99), at(0.45).map((x) => x[1]), a.firstFetches([], () => 0), a.firstFetches([], () => 0.99)]);")
+        first, last, shared, none, none_too = res
+        # his line pools only, the greeting's first: nothing of the
+        # prototype's correct/, error/ or swipe/ (BACKLOG B-246)
+        self.assertEqual(first, [['robot/greet-01.mp3', 'greet'], ['robot/correct-01.mp3', 'correct'], ['robot/wrong-01.mp3', 'wrong']])
+        self.assertEqual([x[0] for x in last], ['robot/greet-02.mp3', 'robot/correct-01.mp3', 'robot/wrong-02.mp3'])
+        self.assertEqual(shared, ['greet', 'correct', 'wrong'])
+        # no manifest: nothing at all
+        self.assertEqual([none, none_too], [[], []])
 
     def test_the_real_manifest_one_clip_a_pool(self):
         real = json.loads(self.MANIFEST.read_text())
@@ -13467,7 +13481,8 @@ class FastStartTests(TestCase):
         self.assertEqual(first_pools[0], 'greet')
         self.assertEqual(sorted(first_pools), sorted(pools))       # one clip each, of its own pool
         self.assertTrue(own)
-        self.assertIn(kinds, (3, 4))                               # "hmm no" may be the error pool's (no tada since B-230)
+        self.assertEqual(kinds, 0)                                 # no prototype pool (BACKLOG B-246)
+        self.assertEqual(n, len(first_pools))
         self.assertLess(n, all_lines)
 
     def test_a_words_own_clips_in_the_order_they_are_needed(self):
@@ -13513,10 +13528,9 @@ class FastStartTests(TestCase):
         before, at_idle, first, order = res
         self.assertEqual(before, [0, [{'timeout': 1000}]])
         self.assertEqual(at_idle, ['manifest.json'])
-        # two at a time, the greeting's first
-        self.assertEqual(first, ['robot/greet-01.mp3', 'correct/bingo.mp3'])
-        self.assertEqual(order, ['robot/greet-01.mp3', 'correct/bingo.mp3', 'error/actually that is cleverly wrong.mp3',
-                                 'swipe/swipe1.mp3', 'error/hmm no.mp3', 'robot/correct-01.mp3', 'robot/wrong-01.mp3'])
+        # two at a time, the greeting's first; his line pools only
+        self.assertEqual(first, ['robot/greet-01.mp3', 'robot/correct-01.mp3'])
+        self.assertEqual(order, ['robot/greet-01.mp3', 'robot/correct-01.mp3', 'robot/wrong-01.mp3'])
 
     def test_a_failed_clip_asks_for_another_of_its_pool(self):
         res = self.node(
@@ -13544,15 +13558,14 @@ class FastStartTests(TestCase):
             "const rest = []; while (pend.size) { const [u] = pend.keys(); rest.push(short(u)); await done(u); }"
             "out([busy, starting, tuning, next, locked, rest]);")
         busy, starting, tuning, nxt, locked, rest = res
-        self.assertEqual(busy, ['robot/greet-01.mp3', 'correct/bingo.mp3'])
+        self.assertEqual(busy, ['robot/greet-01.mp3', 'robot/correct-01.mp3'])
         self.assertEqual(starting, [])
         self.assertEqual(tuning, [['hebrew/animals/cat.mp3'], ['hebrew/animals/cat.mp3']])
         self.assertEqual(nxt, ['words/animals/cat.mp3'])
         self.assertEqual(locked, ['words/animals/cat.mp3', 'gags/animals/cat.mp3'])
         # the two stopped as the round started come back first of the pools'
         self.assertEqual(rest, ['words/animals/cat.mp3', 'gags/animals/cat.mp3', 'letters/c.mp3', 'letters/a.mp3', 'letters/t.mp3',
-                                'robot/greet-01.mp3', 'correct/bingo.mp3', 'error/actually that is cleverly wrong.mp3',
-                                'swipe/swipe1.mp3', 'error/hmm no.mp3', 'robot/correct-01.mp3'])
+                                'robot/greet-01.mp3', 'robot/correct-01.mp3'])
 
     def test_a_words_clips_not_started_leave_with_it(self):
         res = self.node(
@@ -13565,21 +13578,6 @@ class FastStartTests(TestCase):
             "out(since(n));")
         # the cat's Hebrew guess was on its way; its clip and gag never start
         self.assertEqual(res, ['hebrew/animals/cat.mp3', 'hebrew/animals/dog.mp3', 'words/animals/dog.mp3'])
-
-    def test_a_pool_gets_one_more_clip_after_each_play(self):
-        # the prototype pools (AudioTests' stand-ins: every download answers
-        # at once): one swipe at first, one more after each play, until
-        # the four are in
-        res = AudioTests.run_node(self, (
-            "Math.random = () => 0; await ready(); S.setState({ muted: false, speaking: false });"
-            "const swipes = () => fetched.filter((u) => u.includes('/swipe/')).map(short);"
-            "const seen = [swipes()];"
-            "for (let i = 0; i < 4; i++) { a.play('swipe'); await settle(); seen.push(swipes()); }"
-            "out(seen);"))
-        self.assertEqual(res, [['swipe/swipe1.mp3'], ['swipe/swipe1.mp3', 'swipe/swipe2.mp3'],
-                               ['swipe/swipe1.mp3', 'swipe/swipe2.mp3', 'swipe/swipe3.mp3'],
-                               ['swipe/swipe1.mp3', 'swipe/swipe2.mp3', 'swipe/swipe3.mp3', 'swipe/swipe4.mp3'],
-                               ['swipe/swipe1.mp3', 'swipe/swipe2.mp3', 'swipe/swipe3.mp3', 'swipe/swipe4.mp3']])
 
     def test_his_line_pool_gets_one_more_clip_after_each_line(self):
         # CorrectWordVoiceTests' stand-ins: a correct check says the word,
@@ -13613,7 +13611,8 @@ class FastStartTests(TestCase):
 
     def test_docs(self):
         # CLAUDE.md's audio.js bullets: what is fetched when, and the new
-        # engine handles (the old `bytes` and `buffers` gone)
+        # engine handles (the old `bytes` and `buffers` gone; `soundClips`,
+        # the prototype pools', gone since BACKLOG B-246)
         claude = (self.ROOT / 'CLAUDE.md').read_text()
 
         def bullet(start):
@@ -13623,7 +13622,7 @@ class FastStartTests(TestCase):
         for phrase in ('B-229', 'afterIdle', 'firstFetches', 'newClip', 'wordFetches', 'holdsPools', 'nextDownload', 'toStop', 'FETCH_AT_ONCE'):
             self.assertIn(phrase, main, phrase)
         handles = bullet('  - `audio.js` may hold audio engine handles:')
-        for phrase in ('`soundClips`', '`net`', '`lineClips`', '`wordClips`'):
+        for phrase in ('`net`', '`lineClips`', '`wordClips`'):
             self.assertIn(phrase, handles, phrase)
         self.assertNotIn('`bytes`, `buffers`', handles)
 
@@ -13768,7 +13767,7 @@ class RoundEndFanfareTests(TestCase):
             "out([w(['roundEndGood']), w(['roundEnd']), w(['roundEndGood', 'keyEarned']), w(['roundEnd', 'keyEarned']),"
             " ['correct', 'streak', 'tutorialDone', 'wrong', 'thirdMiss', 'picture', 'greet', 'keyEarned', 'themeOpen', 'blockPlaced'].map((m) => w([m])),"
             " w([]), Object.entries(C.MOMENTS).filter(([, m]) => m.sound === 'fanfare').map(([k]) => k),"
-            " Object.keys(A.FILES), A.CHANNEL.fanfare, A.CHANNEL.tada === undefined,"
+            " A.FILES === undefined, A.CHANNEL.fanfare, A.CHANNEL.tada === undefined,"
             " C.startsOf(['roundEndGood', 'keyEarned']), C.startsOf(['roundEnd', 'keyEarned']),"
             " w(['stageCleared']), w(['stageCleared', 'keyEarned']), C.startsOf(['stageCleared', 'keyEarned'])]);")
         (good, low, good_key, low_key, others, none, fanfare_moments, files, channel, no_tada,
@@ -13781,7 +13780,8 @@ class RoundEndFanfareTests(TestCase):
         self.assertEqual(fanfare_moments, ['roundEndGood', 'roundEnd', 'stageCleared'])
         self.assertEqual([stage, stage_key], [0.64] * 2)
         self.assertEqual(starts_stage, [0, 2.6])
-        self.assertEqual(files, ['correct', 'error', 'swipe', 'locked'])
+        # no prototype pool at all since BACKLOG B-246
+        self.assertEqual(files, True)
         self.assertEqual([channel, no_tada], ['fx', True])
         # the key line comes after the end line (character.js startsOf), so
         # both wait for the fanfare: 0.64 and 3.14 s, or 0.64 and 0.94 s
@@ -13901,33 +13901,34 @@ class RoundEndFanfareTests(TestCase):
         self.assertAlmostEqual(press['stopAt'], t2)
         self.assertEqual(self.assertOneVoiceAtTheRoundEnd(nudge, t2, p2), ['robot/end-high-01.mp3'])
 
-    def test_with_only_the_prototype_clips_nothing_of_them_over_the_round_end(self):
+    def test_with_no_line_of_his_nothing_over_the_round_end(self):
         # no line of his new voice (the words' clips only): the correct
-        # check's prototype correct clip after the word, the reveal's error
-        # clip; at the round end none of correct/, error/ or celebration/
-        # plays, and no clip in his line's place: the fanfare alone
+        # check says the word and nothing after it, the reveal nothing (no
+        # prototype clip in a line's place since BACKLOG B-246); at the
+        # round end none of correct/, error/ or celebration/ plays, and no
+        # clip in his line's place: the fanfare alone
         real = json.loads((self.ROOT / 'static' / 'voice' / 'manifest.json').read_text())
         manifest = dict(real, clips={k: v for k, v in real['clips'].items() if k.startswith('words/')})
         res = self.voice(
             f"MAN = {json.dumps(manifest)}; await ready(); S.subscribe(a.renderSound); Math.random = () => 0;"
             "const res = [];"
-            # right after the check, and once the correct clip after the word plays
+            # right after the check, and once the word has ended
             "for (const [n, at] of [[1, 10.3], [2, 12.2]]) {"
             " S.setState({ screen: 'theme', current: { word: null, placed: [] } }); await settle(); records.length = 0;"
             " CLOCK = 10 + 100 * n; S.setState(last({ roundsStarted: n })); await run(CLOCK); clockOn();"
             " S.setState(right({ roundsStarted: n })); await run(CLOCK + at - 10); oscs.length = 0;"
             " await roundEnd(END(false, { roundsStarted: n })); await run(CLOCK + 30); res.push([recs(), T, peak, oscs.length]); }"
-            # the reveal's error clip
+            # the reveal
             "S.setState({ screen: 'theme', current: { word: null, placed: [] } }); await settle(); records.length = 0;"
             "CLOCK = 400; S.setState(last({ roundsStarted: 3, lives: 1 })); await run(400); clockOn(); S.setState(shown({ roundsStarted: 3 })); await run(400.4);"
             "oscs.length = 0; await roundEnd(END(false, { roundsStarted: 3 })); await run(430); res.push([recs(), T, peak, oscs.length]);"
-            "out(res);")
-        (fast, t1, p1, o1), (late, t2, p2, o2), (reveal, t3, p3, o3) = res
+            "out([res, fetched.filter((u) => u.startsWith('/static/sounds/'))]);")
+        ((fast, t1, p1, o1), (late, t2, p2, o2), (reveal, t3, p3, o3)), proto = res
         self.assertEqual([o1, o2, o3], [3, 3, 3])                       # the fanfare each time
-        late_correct = [r for r in late if r['file'].startswith('correct/')]
-        self.assertEqual(len(late_correct), 1)                          # his correct clip was playing
-        self.assertAlmostEqual(late_correct[0]['stopAt'], t2)
-        self.assertTrue(any(r['file'].startswith('error/') for r in reveal))
+        self.assertEqual(proto, [])                                     # nothing of the prototype fetched
+        # the correct checks said the word and nothing more; the reveal nothing
+        self.assertEqual([[r['file'] for r in fast], [r['file'] for r in late], [r['file'] for r in reveal]],
+                         [['words/animals/cat.mp3'], ['words/animals/cat.mp3'], []])
         for records, t, p in ((fast, t1, p1), (late, t2, p2), (reveal, t3, p3)):
             self.assertEqual(self.assertOneVoiceAtTheRoundEnd(records, t, p), [])
             self.assertEqual([r['file'] for r in records if r['calledAt'] >= t], [])     # no clip started at all
@@ -18325,11 +18326,12 @@ class RunnerFeelTests(TestCase):
         self.assertEqual(sounds, [['click', 0.08]])
         self.assertEqual(tones, [None, 'teal', 'teal', 0])
         self.assertEqual([letters['stagger'], letters['ms'], letters['count'], letters['lane']], [120, 300, 3, 0])
-        # a wrong pass: he bumps the sign of his lane, which shakes; a clang,
-        # then the buzz
+        # a wrong pass: he bumps the sign of his lane, which shakes; a clang
+        # (its low buzz gone since BACKLOG B-246: the bulb it costs fizzles,
+        # audio.js)
         steps, sounds, shaken, bump = wrong
         self.assertEqual(steps, [['bump', 0], ['shake', 0]])
-        self.assertEqual(sounds, [['clang', 0], ['buzz', 0.05]])
+        self.assertEqual(sounds, [['clang', 0]])
         self.assertEqual(shaken, 2)
         self.assertEqual([bump['back'], bump['ms']], [14, 180])
         # nobody steered: a soft bump, no shake, a thud
@@ -18342,7 +18344,7 @@ class RunnerFeelTests(TestCase):
         # right pass, in amber
         steps, sounds, tones, lean, length = reveal
         self.assertEqual(steps, [['bump', 0], ['shake', 0], ['lean', 180], ['zip', 660], ['flash', 740], ['sparks', 740], ['letters', 740]])
-        self.assertEqual(sounds, [['clang', 0], ['buzz', 0.05], ['whirr', 0.18, 0.3], ['click', 0.74]])
+        self.assertEqual(sounds, [['clang', 0], ['whirr', 0.18, 0.3], ['click', 0.74]])
         self.assertEqual(tones, ['amber', 'amber'])
         self.assertEqual(lean, -1)
         self.assertEqual(length, 740 + 2 * 120 + 300)
@@ -18576,11 +18578,10 @@ class RunnerFeelTests(TestCase):
             "A.runnerSound([['click', 0]]);"
             "out([Object.keys(A.RUNNER_SFX), counts, A.RUNNER_GAIN, A.SFX_GAIN, made.every((t) => t >= 1)]);")
         names, counts, gain, sfx_gain, in_time = res
-        self.assertEqual(names, ['whoosh', 'click', 'clang', 'buzz', 'thud', 'whirr'])
+        # (no buzz since BACKLOG B-246: the bulb a wrong pass costs fizzles)
+        self.assertEqual(names, ['whoosh', 'click', 'clang', 'thud', 'whirr'])
         for name in names:
             self.assertGreater(counts[name], 0, name)
-        # the boss's buzz and the wins' whirr, as they are
-        self.assertEqual(counts['buzz'], 2)
         self.assertEqual(gain, 0.35)
         self.assertLess(gain, sfx_gain)
         self.assertTrue(in_time)
@@ -20117,7 +20118,7 @@ class StageClearTests(TestCase):
     def test_celebrate_wires_the_moment_and_its_sounds(self):
         code = self.code('celebrate.js')
         self.assertIn("import { thiefSvg } from './thief.js';", code)
-        self.assertIn("import { stageSound, stopStageSound } from './audio.js';", code)
+        self.assertIn("import { stageSound, stopStageSound, cogSound, stopCogSound } from './audio.js';", code)
         branch = code[code.index("if (screen === 'round-end' && prev.screen !== 'round-end') {"):]
         branch = branch[:branch.index('} else if')]
         for line in ('const at = stageClearAt(earnedStars(), spare, key);', 'flareBulb(state.round.stage, at.flare);',
@@ -20678,13 +20679,19 @@ class MusicTests(TestCase):
         self.assertEqual(same, back[0][2:])                              # menu to menu: no change
 
     def test_the_duck_under_his_voice_and_the_word(self):
+        # his voice: a clip of his peek pool, the one line the manifest
+        # lists (his idle-peek whisper, said on the play screen; the
+        # prototype clips are gone, BACKLOG B-246)
         res = self.run_node(
+            "globalThis.fetch = (url) => { fetched.push(url); return Promise.resolve({ ok: true,"
+            " json: () => Promise.resolve({ clips: { 'robot/peek-01.mp3': { id: 'p' } } }), arrayBuffer: () => Promise.resolve({ url }) }); };"
             "a.init(); await settle(); S.setState({ screen: 'theme' }); listeners.pointerup(); const c = ctxs[0]; c.state = 'running';"
             "await settle(); go(2); const d = musicDuck();"
             "S.setState({ speaking: true }); const word = [last(d.gain), c.currentTime];"
             "const n0 = d.gain.calls.length; go(0.5); const held = [n0, d.gain.calls.length];"
             "S.setState({ speaking: false }); const up = last(d.gain);"
-            "go(1); a.play('correct'); const voice = [last(d.gain), c.currentTime];"
+            "go(1); S.setState({ screen: 'play', tuned: true, current: { word: 'cat', status: 'playing', placed: [null, null, null] } }); await settle();"
+            "Math.random = () => 0; a.peekLine(); const voice = [last(d.gain), c.currentTime];"
             "go(0.5); const during = d.gain.calls.length; go(0.6); const after = [last(d.gain), c.currentTime];"
             "out([word, held, up, voice, during, after]);")
         word, held, up, voice, during, after = res
@@ -20842,3 +20849,371 @@ class MusicTests(TestCase):
         self.assertIn("const entry = { src, kind: 'music' };", audio)
         self.assertIn('music: \'fx\'', audio)
         self.assertNotIn('static/sounds/background', audio)
+
+
+class LabSoundTests(TestCase):
+    """BACKLOG B-246: sounds that belong to the lab. The prototype's clips
+    (static/sounds/correct/, error/, swipe/, and 'hmm no') are no longer
+    fetched or played; the game's own sounds are made in code in audio.js
+    (LAB_SFX), each an effect through one gain of LAB_GAIN (under
+    SFX_GAIN), kept in `live` so the mute stops it: the clack of a block
+    into a slot (the swipe's moments only, its pitch 1 +- LAB_PITCH at
+    random), the fizzle of a bulb going off (bulbOut, in time with
+    feedback.js's three flickers: fizzleBursts), the dud latch of a boost
+    the kid can't afford (speakerLocked) and the clink of each cog landing
+    in the gear counter (celebrate.js cogSounds, audio.js cogSound). Run
+    through node: the recipes with a recording kit and MusicTests' stand-in
+    context; what reaches the network with CorrectWordVoiceTests' and
+    FastStartTests' stand-in fetches."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+    MANIFEST = ROOT / 'static' / 'voice' / 'manifest.json'
+    # The clips the start screen fetched before B-246 on top of today's,
+    # with Math.random at 0 (the first of each prototype pool: correct,
+    # error, swipe, and the locked pool's 'hmm no'); the files stay on disk.
+    OLD_PICKS = ['/static/sounds/correct/bingo.mp3', '/static/sounds/error/actually%20that%20is%20cleverly%20wrong.mp3',
+                 '/static/sounds/swipe/swipe1.mp3', '/static/sounds/error/hmm%20no.mp3']
+
+    def setUp(self):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+
+    def pure(self, body):
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            f"const a = await import('{(self.JS / 'audio.js').as_uri()}');"
+            f"const C = await import('{(self.JS / 'character.js').as_uri()}');"
+            f"const M = await import('{(self.JS / 'motion.js').as_uri()}');"
+            f"const CE = await import('{(self.JS / 'celebrate.js').as_uri()}');"
+            f"const P = await import('{(self.JS / 'picture.js').as_uri()}');"
+            # a kit that records what a recipe asks of it
+            "const calls = []; const rec = { ctx: null, out: {}, keep() {},"
+            " tone(t, o) { calls.push(['tone', t, o]); }, noise(t, o) { calls.push(['noise', t, o]); } };"
+            "const take = () => calls.splice(0);"
+            f"{body}"
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    # On MusicTests' stand-in context (the music off): `labOut()` the lab's
+    # gains (LAB_GAIN, to the speakers), `lab(from)` the sources made since
+    # node `from` that reach one ({ kind, type, f, at, stops }), `W(placed,
+    # o)` a play-screen state on "cat" ('c-t': slot 1 empty), `step(state)`
+    # the lab's sources a state change started. The gesture has unlocked
+    # the sound and the clock stands at 1 s.
+    LAB = r"""
+        const dur = (x) => Math.round(x * 1e6) / 1e6;
+        const labOut = () => nodes.filter((n) => n.kind === 'gain' && n.to.includes(dest()) && n.gain.value === a.LAB_GAIN);
+        const isLab = (n) => (n.kind === 'osc' || n.kind === 'src') && labOut().some((g) => reaches(n, g));
+        const view = (n) => ({ kind: n.kind, type: n.type || null, f: n.frequency ? n.frequency.calls.map((c) => [c[0], dur(c[1]), dur(c[2])]) : null,
+            at: dur(n.at), stops: n.stops.map((s) => (s === 'now' ? s : dur(s))) });
+        const lab = (from = 0) => nodes.slice(from).filter(isLab);
+        const Pl = (s) => s.split('').map((ch, i) => (ch === '-' ? null : { letter: ch, tileId: 't' + i }));
+        const W = (placed, o = {}, cur = {}) => ({ screen: 'play', theme: 'animals', roundsStarted: 1, idleBeat: null, lastInput: 0, lives: 3,
+            speaking: false, muted: false, music: false, pressed: null, lockedTaps: 0, nudges: 0, tuned: true, startingRound: false, tutorial: false,
+            round: { index: 0, size: 5, results: [], game: 'classic' },
+            current: { word: 'cat', audio: '/static/voice/words/animals/cat.mp3', status: 'playing', placed: Pl(placed), misses: 0, ...cur }, ...o });
+        const step = async (st) => { const n0 = nodes.length; S.setState(st); await settle(); return lab(n0).map(view); };
+        const start = async (o = {}) => { a.init(); await settle(); S.setState(W('---', o)); listeners.pointerup(); ctxs[0].state = 'running'; await settle(); ctxs[0].currentTime = 1; };
+    """
+
+    def play(self, body, before=''):
+        me = SimpleNamespace(PRELUDE=MusicTests.PRELUDE, MODULE=self.JS / 'audio.js', STATE=self.JS / 'state.js',
+                             assertEqual=self.assertEqual)
+        return MusicTests.run_node(me, before + self.LAB + body)
+
+    # --- the recipes (audio.js LAB_SFX) ---
+
+    def test_the_numbers(self):
+        res = self.pure("out([a.LAB_GAIN, a.SFX_GAIN, a.LAB_PITCH, Object.keys(a.LAB_SFX), a.CHANNEL.lab, a.CHANNEL.cogs]);")
+        gain, sfx_gain, pitch, names, lab, cogs = res
+        self.assertEqual(gain, 0.35)
+        self.assertLess(gain, sfx_gain)                     # quietly next to his voice
+        self.assertEqual(pitch, 0.04)
+        self.assertEqual(names, ['clack', 'fizzle', 'latch', 'clink'])
+        self.assertEqual([lab, cogs], ['fx', 'fx'])          # effects, never his voice
+
+    def test_the_clack(self):
+        res = self.pure(
+            "a.LAB_SFX.clack(rec, 2, 1); const plain = take(); a.LAB_SFX.clack(rec, 2, 1.04); const high = take();"
+            "const pitches = Array.from({ length: 2000 }, () => a.labPitch());"
+            "out([plain, high, [0, 0.5, 1].map((r) => a.labPitch(() => r)), Math.min(...pitches), Math.max(...pitches),"
+            " new Set(pitches.map((p) => p.toFixed(3))).size, a.labCue('clack', () => 0), a.labCue('clack', () => 1)]);")
+        plain, high, edges, low, top, distinct, cue_low, cue_high = res
+        # a short low-passed noise knock (25 ms) over a sine thump falling
+        # from 170 to 110 Hz (60 ms), and a quiet 2.4 kHz sine tick (40 ms)
+        knock, thump, tick = plain
+        self.assertEqual(knock[:2], ['noise', 2])
+        self.assertEqual([knock[2]['type'], knock[2]['dur'], knock[2]['f']], ['lowpass', 0.025, 1600])
+        self.assertEqual(thump[:2], ['tone', 2])
+        self.assertEqual([thump[2][k] for k in ('type', 'f0', 'f1', 'dur')], ['sine', 170, 110, 0.06])
+        self.assertEqual(tick[:2], ['tone', 2])
+        self.assertEqual([tick[2][k] for k in ('type', 'f0', 'dur')], ['sine', 2400, 0.04])
+        self.assertNotIn('f1', tick[2])
+        self.assertLess(tick[2]['peak'], thump[2]['peak'] / 10)
+        # the pitch moves every frequency, not the times
+        self.assertAlmostEqual(high[0][2]['f'], 1664)
+        self.assertEqual([round(high[1][2]['f0'], 6), round(high[1][2]['f1'], 6), round(high[2][2]['f0'], 6)], [176.8, 114.4, 2496])
+        self.assertEqual([high[1][2]['dur'], high[2][2]['dur']], [0.06, 0.04])
+        # +-4 % at random, evenly
+        self.assertEqual([round(x, 6) for x in edges], [0.96, 1, 1.04])
+        self.assertGreaterEqual(low, 0.96)
+        self.assertLessEqual(top, 1.04)
+        self.assertLess(low, 0.965)
+        self.assertGreater(top, 1.035)
+        self.assertGreater(distinct, 50)
+        self.assertEqual([cue_low[:2], round(cue_low[2], 6), round(cue_high[2], 6)], [['clack', 0], 0.96, 1.04])
+
+    def test_the_latch_and_the_clink(self):
+        res = self.pure(
+            "a.LAB_SFX.latch(rec, 5); const latch = take(); a.LAB_SFX.clink(rec, 5); const clink = take();"
+            "out([latch, clink, a.labCue('latch'), a.labCue('clink'), a.labCue('fizzle'), a.labCue('fanfare'), a.labCue('swipe'), a.labCue(null)]);")
+        latch, clink, cue_latch, cue_clink, cue_fizzle, fanfare, swipe, none = res
+        # two low clicks 60 ms apart, each a knock over a short falling
+        # sine; the second lower
+        self.assertEqual([[c[0], round(c[1], 6)] for c in latch], [['noise', 5], ['tone', 5], ['noise', 5.06], ['tone', 5.06]])
+        self.assertEqual([round(latch[1][2]['f0'], 6), round(latch[3][2]['f0'], 6)], [240, 192])
+        self.assertLess(latch[3][2]['f0'], latch[1][2]['f0'])
+        self.assertTrue(all(c[2]['f0'] < 300 for c in latch if c[0] == 'tone'))
+        self.assertTrue(all(c[2]['dur'] < 0.06 for c in latch))
+        # two sine pings at about 1.9 and 2.9 kHz, 80 ms, at once
+        self.assertEqual([[c[0], c[1], c[2]['type'], c[2]['f0'], c[2]['dur']] for c in clink],
+                         [['tone', 5, 'sine', 1900, 0.08], ['tone', 5, 'sine', 2900, 0.08]])
+        self.assertEqual([cue_latch, cue_clink, cue_fizzle], [['latch', 0], ['clink', 0], ['fizzle', 0]])
+        # the fanfare is fanfare()'s (B-230); the swipe is gone
+        self.assertEqual([fanfare, swipe, none], [None, None, None])
+
+    def test_the_fizzle_follows_the_bulbs_flicker(self):
+        res = self.pure(
+            "out([M.MOTION.flicker, a.fizzleBursts(), a.fizzleBursts({ duration: 0.4, flashes: 2 })]);")
+        flicker, bursts, other = res
+        # feedback.js flickerBulb: three flashes over 300 ms, lit at 0, 0.1
+        # and 0.2 s, dark 50 ms after each, dark for good from 0.25 s
+        self.assertEqual([flicker['duration'], flicker['flashes']], [0.3, 3])
+        self.assertEqual(bursts, [{'at': 0, 'dur': 0.05}, {'at': 0.1, 'dur': 0.05}, {'at': 0.2, 'dur': 0.1}])
+        self.assertEqual(other, [{'at': 0, 'dur': 0.1}, {'at': 0.2, 'dur': 0.2}])
+        # on the stand-in context: a low buzz (two sawtooths a few Hz
+        # apart) through a band-pass, its gain stuttering burst by burst,
+        # each weaker, a crackle as each catches; 300 ms in all
+        out = self.play(
+            "await start(); const n0 = nodes.length; const c = ctxs[0];"
+            "const g = c.createGain(); g.connect(c.destination); const kit = a.sfxKit(c, g, () => {});"
+            "a.LAB_SFX.fizzle(kit, 2); const made = nodes.slice(n0 + 1);"
+            "const band = made.find((n) => n.kind === 'filter' && n.type === 'bandpass' && n.frequency.value === 620);"
+            "const amp = made.find((n) => n.kind === 'gain' && band.to.includes(n));"
+            "out([made.filter((n) => n.kind === 'osc').map(view), made.filter((n) => n.kind === 'src').map(view),"
+            " made.filter((n) => n.kind === 'filter' && n !== band).map((f) => [f.type, f.frequency.calls[0][1]]),"
+            " [band.Q.value, amp.to.includes(g)], amp.gain.calls.map((c) => [c[0], dur(c[1]), dur(c[2])])]);")
+        oscs, crackles, filters, (q, wired), gain = out
+        self.assertEqual([(o['type'], o['f'][0][1], o['at'], o['stops']) for o in oscs],
+                         [('sawtooth', 100, 2, [2.35]), ('sawtooth', 106, 2, [2.35])])
+        self.assertEqual([c['at'] for c in crackles], [2, 2.1, 2.2])
+        self.assertEqual(filters, [['bandpass', 3200]] * 3)
+        self.assertEqual([q, wired], [1.2, True])
+        self.assertEqual(gain, [
+            ['set', 0.0001, 2],
+            ['set', 0.0001, 2], ['exp', 0.5, 2.004], ['set', 0.5, 2.03], ['exp', 0.0001, 2.05],
+            ['set', 0.0001, 2.1], ['exp', 0.4, 2.104], ['set', 0.4, 2.13], ['exp', 0.0001, 2.15],
+            ['set', 0.0001, 2.2], ['exp', 0.3, 2.204], ['set', 0.3, 2.26], ['exp', 0.0001, 2.3]])
+
+    # --- the moments that play each ---
+
+    def test_the_moments_that_play_each(self):
+        res = self.pure(
+            "const fx = {}; for (const m of Object.keys(C.MOMENTS)) { const p = a.sayPlan(m, { pools: {} }, () => true, () => 0, {});"
+            " if (p.fx) (fx[p.fx] = fx[p.fx] || []).push(m); }"
+            "const snap = (o) => ({ key: '1:0:cat', lives: 3, ...o });"
+            "const st = (game, lives, o = {}) => ({ screen: 'play', roundsStarted: 1, idleBeat: null, lockedTaps: 0, lives, tuned: true,"
+            " round: { index: 0, size: 5, results: [], game }, current: { word: 'cat', status: 'wrong', placed: [null, null, null], misses: 1, ...o } });"
+            "const games = ['classic', 'screw', 'runner'].map((g) => a.bulbOut(C.snapshot(st(g, 3, { status: 'playing', misses: 0 })), C.snapshot(st(g, 2))));"
+            "out([fx, a.bulbOut(snap(), snap({ lives: 2 })), a.bulbOut(snap({ lives: 1 }), snap({ lives: 0 })),"
+            " a.bulbOut(snap(), snap()), a.bulbOut(snap({ lives: 2 }), snap({ lives: 3 })), a.bulbOut(snap(), snap({ key: '1:1:dog', lives: 2 })),"
+            " a.bulbOut(snap({ key: null }), snap({ key: null, lives: 2 })), a.bulbOut(null, snap()), a.bulbOut(snap(), snap({ lives: undefined })),"
+            " games, a.bulbOut(C.snapshot({ ...st('classic', 3), screen: 'round-end' }), C.snapshot({ ...st('classic', 2), screen: 'round-end' })),"
+            " [0, 1, 2, 3].map((n) => CE.cogSounds(n)), P.WIN_MS, M.MOTION.gearFly]);")
+        fx, lost, last, same, more, new_word, no_word, no_prev, no_lives, games, off_play, cogs, win_ms, fly = res
+        # the clack at the swipe's moments only (a block into a slot; not a
+        # block back to the bench, nor the lever: blockReturned); the dud
+        # latch with the gear counter's flicker; the fanfare as before
+        self.assertEqual(fx, {'clack': ['blockPlaced', 'filledEarly', 'filled', 'tutorialPress'], 'latch': ['speakerLocked'],
+                              'fanfare': ['roundEndGood', 'roundEnd', 'stageCleared']})
+        # the fizzle: a bulb gone off on the same word, in every game
+        self.assertEqual([lost, last], [True, True])
+        self.assertEqual([same, more, new_word, no_word, no_prev, no_lives, off_play], [False] * 7)
+        self.assertEqual(games, [True, True, True])
+        # a clink as each cog lands: WIN_MS, then one stagger apart, each a
+        # flight long (celebrate.js flyGears)
+        self.assertEqual(cogs, [[], [['clink', 1.36]], [['clink', 1.36], ['clink', 1.46]],
+                                [['clink', 1.36], ['clink', 1.46], ['clink', 1.56]]])
+        self.assertEqual([win_ms, fly['stagger'], fly['duration']], [1000, 0.1, 0.36])
+
+    def test_a_block_back_to_the_bench_and_the_lever_are_silent(self):
+        res = self.pure(
+            "const P2 = (s) => s.split('').map((ch, i) => (ch === '-' ? null : { letter: ch, tileId: 't' + i }));"
+            "const st = (placed) => C.snapshot({ screen: 'play', roundsStarted: 1, idleBeat: null, lockedTaps: 0, lives: 3, tuned: true,"
+            " round: { index: 0, size: 5, results: [] }, current: { word: 'cat', status: 'playing', placed: P2(placed), misses: 0 } });"
+            "const fxOf = (a1, b1) => C.momentsFor(st(a1), st(b1)).map((m) => a.sayPlan(m, { pools: {} }, () => true, () => 0, {}).fx);"
+            "out([fxOf('---', 'c--'), fxOf('c--', 'ca-'), fxOf('ca-', 'cat'), fxOf('cat', 'ca-'), fxOf('cat', '---'), fxOf('c--', '-c-')]);")
+        # placed, placed, the last slot filled; taken back, the lever; moved slot to slot
+        self.assertEqual(res, [['clack'], ['clack'], ['clack'], [None], [None], ['clack']])
+
+    # --- what plays (a stand-in context) ---
+
+    def test_each_sound_plays_through_the_lab_gain_at_its_moment(self):
+        res = self.play(
+            "Math.random = () => 0.5; await start();"
+            "const placed = await step(W('c--'));"
+            "Math.random = () => 1; const placedHigh = await step(W('ca-')); Math.random = () => 0.5;"
+            "const back = await step(W('c--'));"
+            "const filled = await step(W('cat'));"
+            "const lever = await step(W('---'));"
+            "await step(W('tac'));"
+            "const wrong = await step(W('tac', { lives: 2 }, { status: 'wrong', misses: 1 }));"
+            # a wrong check that costs no bulb (the tutorial word's, a demo
+            # word's first: B-231, B-237): no fizzle
+            "await step(W('tac', { lives: 2 }, { status: 'playing', misses: 1 }));"
+            "const free = await step(W('tac', { lives: 2 }, { status: 'wrong', misses: 2 }));"
+            "await step(W('tac', { lives: 2 }, { status: 'playing', misses: 2 }));"
+            "const locked = await step(W('tac', { lives: 2, lockedTaps: 1 }, { misses: 2 }));"
+            "const outs = labOut(); const an = nodes.find((n) => n.kind === 'analyser');"
+            "out([placed, placedHigh, back, filled, lever, wrong, free, locked, outs.length, outs.every((g) => g.gain.value === 0.35),"
+            " lab().every((n) => !an || !reaches(n, an)), [...new Set(lab().map((n) => n.at))].every((t) => t >= 1)]);")
+        placed, high, back, filled, lever, wrong, free, locked, outs, gains, no_analyser, in_time = res
+        shape = lambda xs: [(x['kind'], x['type'], x['f'][0][1] if x['f'] else None, x['at']) for x in xs]
+        # a block into a slot: the clack, at once (its pitch from Math.random)
+        self.assertEqual(shape(placed), [('src', None, None, 1), ('osc', 'sine', 170, 1), ('osc', 'sine', 2400, 1)])
+        self.assertEqual(placed[1]['f'][1], ['exp', 110, 1.06])
+        self.assertEqual([x['f'][0][1] for x in high if x['kind'] == 'osc'], [176.8, 2496])
+        # back to the bench, the lever: nothing; the last slot: the clack
+        self.assertEqual([back, lever], [[], []])
+        self.assertEqual(shape(filled), shape(placed))
+        # a bulb gone off: the fizzle (the two sawtooths and three crackles)
+        self.assertEqual(sorted(shape(wrong)), sorted([('src', None, None, 1), ('src', None, None, 1.1), ('src', None, None, 1.2),
+                                                       ('osc', 'sawtooth', 100, 1), ('osc', 'sawtooth', 106, 1)]))
+        self.assertEqual(free, [])
+        # a boost he can't afford: the latch's two clicks, 60 ms apart
+        self.assertEqual(shape(locked), [('src', None, None, 1), ('osc', 'sine', 240, 1), ('src', None, None, 1.06), ('osc', 'sine', 192, 1.06)])
+        # each sound its own gain of LAB_GAIN to the speakers; never
+        # through his voice's analyser
+        self.assertEqual([outs, gains, no_analyser, in_time], [6, True, True, True])
+
+    def test_the_clinks_the_mute_and_reduced_motion(self):
+        res = self.play(
+            f"const CE = await import('{(self.JS / 'celebrate.js').as_uri()}');"
+            "Math.random = () => 0.5; await start();"
+            "let n0 = nodes.length; a.cogSound(CE.cogSounds(2)); const clinks = lab(n0).map(view);"
+            # the word left before they landed: they stop
+            "a.stopCogSound(); const dropped = lab(n0).map((n) => n.stops.includes('now'));"
+            # the mute stops every lab sound still playing or due
+            "n0 = nodes.length; a.cogSound(CE.cogSounds(1)); await step(W('c--')); await step(W('c--', { lives: 2 }, { status: 'wrong', misses: 1 }));"
+            "const going = lab(n0); S.setState({ muted: true }); await settle(); const muted = going.map((n) => n.stops.includes('now'));"
+            # muted: none at all
+            "n0 = nodes.length; await step(W('ca-', { muted: true, lives: 2 })); await step(W('ca-', { muted: true, lives: 1 }, { status: 'wrong', misses: 2 }));"
+            "a.cogSound(CE.cogSounds(3)); await step(W('ca-', { muted: true, lives: 1, lockedTaps: 1 }, { misses: 2 })); const whileMuted = lab(n0).length;"
+            "out([clinks, dropped, going.length, muted, whileMuted]);")
+        clinks, dropped, going, muted, while_muted = res
+        self.assertEqual([(c['type'], c['f'][0][1], c['at']) for c in clinks],
+                         [('sine', 1900, 2.36), ('sine', 2900, 2.36), ('sine', 1900, 2.46), ('sine', 2900, 2.46)])
+        self.assertEqual(dropped, [True] * 4)
+        self.assertEqual(going, 2 + 3 + 5)                  # the clink, the clack, the fizzle
+        self.assertEqual(muted, [True] * going)
+        self.assertEqual(while_muted, 0)
+        # reduced motion: the same sounds at the same times
+        reduced = self.play(
+            "Math.random = () => 0.5; await start();"
+            "out([await step(W('c--')), await step(W('c--', { lives: 2 }, { status: 'wrong', misses: 1 })),"
+            " await step(W('c--', { lives: 2, lockedTaps: 1 }, { misses: 1 }))]);",
+            before="globalThis.matchMedia = () => ({ matches: true });")
+        self.assertEqual([len(x) for x in reduced], [3, 5, 4])
+
+    def test_quietly_next_to_his_voice_never_cutting_it(self):
+        # a wrong check says his line (robot/wrong-01, the one line the
+        # manifest lists) as the bulb fizzles; a block placed while he
+        # talks clacks and his line plays on; over the word the speaker
+        # plays (`speaking`) a block still clacks
+        res = self.play(
+            "Math.random = () => 0; await start(); await settle();"
+            "await step(W('tac'));"
+            "const fizzle = await step(W('tac', { lives: 2 }, { status: 'wrong', misses: 1 }));"
+            "const line = () => nodes.find((n) => n.kind === 'src' && n.buffer && String(n.buffer.url).includes('wrong-01'));"
+            "const said = !!line(); await step(W('ta-', { lives: 2 }, { misses: 1 }));"
+            "const clack = await step(W('tac', { lives: 2 }, { misses: 1 })); const stops = line().stops.slice();"
+            "await step(W('ta-', { lives: 2, speaking: true }, { misses: 1 }));"
+            "const word = await step(W('tac', { lives: 2, speaking: true }, { misses: 1 }));"
+            "out([fizzle.length, said, clack.length, stops, word.length]);",
+            before=("globalThis.fetch = (url) => { fetched.push(url); return Promise.resolve({ ok: true,"
+                    " json: () => Promise.resolve({ clips: { 'robot/wrong-01.mp3': { id: 'w' } } }), arrayBuffer: () => Promise.resolve({ url }) }); };"))
+        self.assertEqual(res, [5, True, 3, [], 3])
+
+    # --- nothing of the prototype voice ---
+
+    def test_nothing_of_correct_error_or_swipe_is_fetched_or_played_over_a_round(self):
+        real = json.loads(self.MANIFEST.read_text())
+        me = SimpleNamespace(MODULE=self.JS / 'audio.js', STATE=self.JS / 'state.js', CHARACTER=self.JS / 'character.js',
+                             assertEqual=self.assertEqual)
+        res = CorrectWordVoiceTests.run_node(me, (
+            f"MAN = {json.dumps(real)}; await ready(); S.subscribe(a.renderSound);"
+            "const P2 = (s) => s.split('').map((ch, i) => (ch === '-' ? null : { letter: ch, tileId: 't' + i }));"
+            "const RS = (i, ok) => Array.from({ length: i }, (_, j) => ({ correct: ok[j] !== false }));"
+            "const W2 = (w, i, placed, o = {}, cur = {}) => ({ screen: 'play', theme: 'animals', roundsStarted: 1, idleBeat: null, lastInput: 0,"
+            " lives: 3, speaking: false, muted: false, pressed: null, lockedTaps: 0, nudges: 0, tuned: true, startingRound: false,"
+            " round: { index: i, size: 5, results: RS(i, [true, true, false]) }, current: { word: w, audio: `/static/voice/words/animals/${w}.mp3`,"
+            " status: 'playing', placed: P2(placed), misses: 0, ...cur }, ...o });"
+            "const GO = async (s) => { S.setState(s); await settle(); clockOn(); };"
+            "await GO({ screen: 'stages', current: { word: null, placed: [] }, round: { index: 0, size: 5, results: [] } });"
+            "await GO({ startingRound: true });"
+            # a clean word, placed letter by letter and checked correct
+            "await GO(W2('cat', 0, '---', { tuned: false })); await GO(W2('cat', 0, '---'));"
+            "for (const p of ['c--', 'ca-', 'cat']) await GO(W2('cat', 0, p));"
+            "await GO(W2('cat', 0, 'cat', {}, { status: 'correct' })); await GO(W2('cat', 0, 'cat', { nudges: 1 }, { status: 'correct' }));"
+            # a wrong check, then right
+            "await GO(W2('dog', 1, '---', { tuned: false })); await GO(W2('dog', 1, '---'));"
+            "await GO(W2('dog', 1, 'gdo')); await GO(W2('dog', 1, 'gdo', { lives: 2 }, { status: 'wrong', misses: 1 }));"
+            "await GO(W2('dog', 1, '---', { lives: 2 }, { misses: 1 })); await GO(W2('dog', 1, 'dog', { lives: 2 }, { misses: 1 }));"
+            "await GO(W2('dog', 1, 'dog', { lives: 2 }, { status: 'correct', misses: 1 }));"
+            # a boost he can't afford, his letter on the second miss, the
+            # reveal on the round's last bulb
+            "await GO(W2('bat', 2, '---', { lives: 2, tuned: false })); await GO(W2('bat', 2, '---', { lives: 2 }));"
+            "await GO(W2('bat', 2, 'tab', { lives: 2 })); await GO(W2('bat', 2, 'tab', { lives: 2, lockedTaps: 1 }));"
+            "await GO(W2('bat', 2, 'tab', { lives: 1, lockedTaps: 1 }, { status: 'wrong', misses: 1 }));"
+            "await GO(W2('bat', 2, 'tab', { lives: 0, lockedTaps: 1 }, { status: 'revealed', misses: 2 }));"
+            "await GO({ ...W2('bat', 3, 'bat'), screen: 'round-end', current: { word: null, placed: [] } });"
+            "a.peekLine(); await settle();"
+            "const proto = (u) => String(u).startsWith('/static/sounds/') || /(^|\\/)(correct|error|swipe)\\//.test(short(String(u)));"
+            "out([fetched.filter(proto), log.filter((e) => proto(e.src)).map((e) => e.src), made.filter((m) => proto(m.src)).map((m) => m.src),"
+            " decodes.filter(proto), played().length, fetched.length]);"))
+        fetched, played, elements, decoded, n_played, n_fetched = res
+        self.assertEqual([fetched, played, elements, decoded], [[], [], [], []])
+        # (he did speak, and his clips were fetched)
+        self.assertGreater(n_played, 2)
+        self.assertGreater(n_fetched, 10)
+
+    def test_the_start_screen_fetches_no_more_than_today(self):
+        real = json.loads(self.MANIFEST.read_text())
+        me = SimpleNamespace(MODULE=self.JS / 'audio.js', STATE=self.JS / 'state.js', assertEqual=self.assertEqual,
+                             skipTest=self.skipTest)
+        before, start = FastStartTests.node(me, (
+            f"MAN = {json.dumps(real)}; Math.random = () => 0; a.init(); S.subscribe(a.renderSound);"
+            "S.setState({ screen: 'start' }); await settle(); const before = fetched.slice();"
+            "await idle(); await done('/static/voice/manifest.json');"
+            "while (pend.size) { const [u] = pend.keys(); await done(u); }"
+            "out([before, fetched]);"))
+        from urllib.parse import unquote
+
+        def size(url):
+            path = self.ROOT / unquote(url).lstrip('/')
+            self.assertTrue(path.exists(), url)
+            return path.stat().st_size
+        # before the page is idle: nothing, as today (B-229)
+        self.assertEqual(before, [])
+        # then the manifest and a clip of each of his line pools, nothing
+        # under static/sounds/
+        self.assertTrue(all(u.startswith('/static/voice/') for u in start), start)
+        self.assertEqual(start[0], '/static/voice/manifest.json')
+        # today (before B-246) the same, plus the prototype pools' first
+        # clips; the files are still there
+        now, old = sum(size(u) for u in start), sum(size(u) for u in start + self.OLD_PICKS)
+        self.assertLess(now, old)
+        self.assertEqual(len(set(start)), len(start))
