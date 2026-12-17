@@ -41,8 +41,9 @@
 // changes; while one is in the scene game.css clips the play screen, so
 // nothing in flight can make the page scroll. The puffs (`run-puffs`, in
 // his body's layer under him) go when the runner round ends. Its sounds
-// (audio.js runnerSound) play from the same plan; nothing here reads the
-// mute: without sound every outcome still shows.
+// (audio.js runnerSound) play from the same plan (a wrong bump's clang;
+// the bulb it costs fizzles in audio.js, BACKLOG B-246); nothing here
+// reads the mute: without sound every outcome still shows.
 
 import { RUN } from './runner.js';
 import { TRACK, passKind } from './runnerview.js';
@@ -174,8 +175,9 @@ export function fxPlan(prev, now) {
             through(0, 'teal');
         } else if (passed === 'wrong' || passed === 'reveal') {
             hits(F.bump, now.passLane);
+            // its clang; the bulb it costs fizzles (audio.js, BACKLOG B-246:
+            // the low buzz that followed the clang is gone)
             sound('clang', 0);
-            sound('buzz', 50);
             if (passed === 'reveal') {
                 if (now.lane !== prev.lane) step({ kind: 'lean', at: TRACK.revealSlideAt, ms: F.lean.ms, dir: now.lane > prev.lane ? 1 : -1 });
                 sound('whirr', TRACK.revealSlideAt, (RUN.slideMs + 120) / 1000);

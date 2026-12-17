@@ -1010,9 +1010,10 @@ function onBoostClose() {
 
 // A boost tapped in the tray. One the kid can't afford is not spent: the
 // tray closes and `lockedTaps` goes up by one (the robot shakes his head
-// with his `no-gears` line, else "hmm no", character.js speakerLocked;
-// the gear counter flickers, feedback.js). "Remember this one" makes the
-// slots that aren't locked glow for the kid to pick one (onBoostSlot);
+// with his `no-gears` line, character.js speakerLocked, and a dud latch
+// clicks, audio.js, BACKLOG B-246; the gear counter flickers,
+// feedback.js). "Remember this one" makes the slots that aren't locked
+// glow for the kid to pick one (onBoostSlot);
 // "First letter" and "Clean-up" happen at once.
 function onBoostPick(kind) {
     if (state.screen !== 'play' || state.boostMenu !== 'tray') return;

@@ -3,7 +3,9 @@
 // word's once its letters have flown in from its sign, BACKLOG B-240) and
 // small cogs, one per gear the word earns, fly from the TV into the console's
 // gear counter, whose count flips up as they land (BACKLOG B-218), setting
-// off as the TV's win ends (B-227: picture.js WIN_MS); the TV's own win,
+// off as the TV's win ends (B-227: picture.js WIN_MS), each landing with a
+// brass clink (B-246: audio.js cogSound, cogSounds; at the same times under
+// reduced motion, where the count just changes); the TV's own win,
 // its warm flash and its sparks start in picture.js (BACKLOG B-222); the
 // round-end screen pops the
 // earned stars in one after another and, when the round cleared its
@@ -28,8 +30,8 @@
 // clears what it set, and the count the gear counter holds while the
 // cogs fly ends as the one cogs.js rendered from state. STAGE_CLEAR,
 // stageClearAt, stageSounds and thiefSpot are pure (BACKLOG B-244), as
-// are gearTicks, changedFlaps, gearsDone, starsDone and spareDone; a
-// Django test runs them through node.
+// are gearTicks, changedFlaps, gearsDone, cogSounds (B-246), starsDone and
+// spareDone; a Django test runs them through node.
 
 import { motionFor } from './motion.js';
 import { wordGears } from './gears.js';
@@ -37,7 +39,7 @@ import { cog, countText, showCount } from './cogs.js';
 import { WIN_MS } from './picture.js';
 import { lettersLand } from './runnerfx.js';
 import { thiefSvg } from './thief.js';
-import { stageSound, stopStageSound } from './audio.js';
+import { stageSound, stopStageSound, cogSound, stopCogSound } from './audio.js';
 
 // Render cache (like the `tiles` Map in card.js): what the last render
 // showed, so a transition can be told from a re-render; `gears` is the
@@ -59,10 +61,14 @@ export function renderCelebrate(state) {
         // a runner word's letters fly from its sign into the slots first
         // (BACKLOG B-240, runnerfx.js): the slots pulse once they have landed
         pulseBoxes(current.row ? lettersLand(current.word.length, reducedMotion()) / 1000 : 0);
-        flyGears(prev.gears, state.gears, wordGears((state.round.results || [])[state.round.index]));
+        const gears = wordGears((state.round.results || [])[state.round.index]);
+        flyGears(prev.gears, state.gears, gears);
+        // a clink as each cog lands (BACKLOG B-246), also under reduced motion
+        cogSound(cogSounds(gears));
     } else if (status !== 'correct' && prev.status === 'correct') {
         settle(document.querySelectorAll('#letter-boxes .letter-box'));
         settleGears(state.gears);
+        stopCogSound();
     }
 
     if (screen === 'round-end' && prev.screen !== 'round-end') {
@@ -227,6 +233,19 @@ export function gearsDone(n) {
     const fly = motionFor('gearFly', false);
     const flip = motionFor('gearFlip', false);
     return n > 0 ? (n - 1) * fly.stagger + fly.duration + flip.duration : 0;
+}
+
+// The cogs' clinks (BACKLOG B-246; audio.js cogSound's schedule, seconds
+// after the check), pure: one 'clink' as each of `n` cogs lands in the
+// gear counter (flyGears: it sets off WIN_MS after the check, one
+// gearFly.stagger after the one before, and lands gearFly.duration later,
+// its digit flipping). The motion's numbers, not reduced motion's: under
+// reduced motion no cog flies and the count just changes, and the clinks
+// come at the same times.
+export function cogSounds(n) {
+    const fly = motionFor('gearFly', false);
+    const r = (x) => Math.round(x * 1000) / 1000;
+    return Array.from({ length: Math.max(0, n) }, (_, i) => ['clink', r(WIN_MS / 1000 + i * fly.stagger + fly.duration)]);
 }
 
 // `n` small cogs (the word's gears, gears.js wordGears) pop out of the TV

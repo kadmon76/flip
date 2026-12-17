@@ -194,8 +194,8 @@ export const state = {
     pressed: null,
     speaking: false,            // the word's audio is playing (speaker-on)
     // Times the robot shakes his head (his `speakerLocked` moment in
-    // character.js, with his `no-gears` line, else its "hmm no", in
-    // audio.js, BACKLOG B-224): each one more plays it
+    // character.js, with his `no-gears` line, BACKLOG B-224, and the dud
+    // latch's click in audio.js, B-246): each one more plays it
     // once, so only the change matters; counted over the session. Since
     // BACKLOG B-215 the speaker always plays the word; main.js adds one
     // when the kid picks a boost he can't afford (BACKLOG B-219), and the

@@ -965,6 +965,7 @@ Planned by Claude on 2026-12-15 (ROADMAP.md). M9, the music machine, comes first
     - The bytes fetched before the start screen is idle are no more than today.
   - **Docs**: DESIGN.md "Sound" (the new effects; the prototype clips gone); CHARACTER.md, the moment map's Sound column (swipe → clack; the error, correct and hmm no clips gone); CLAUDE.md, "Project-specific rules" (the sound files line) and the audio.js bullet.
   - **Screenshots**: sound only, so none new beyond the checklist's `play-empty.png`, unchanged. The PR body lists each new sound with its moment and its schedule on a stand-in context. Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/145
 
 ## M11 — Playtest fixes (2026-12-16)
 Decided by the human on 2026-12-16, after he and his kid played the preview. Three changes: the boss gets tuned and its clock made simpler; the screw puzzle gets a new concept (it replaces M8a's rules); and the part a boss wins now goes into its machine. Values marked "starting value" go in DECISIONS; the human tunes them after playtests.
@@ -1048,14 +1049,12 @@ Decided by the human on 2026-12-16, after he and his kid played the preview. Thr
 - Adaptive word selection (unmastered words return more often).
 - `tools/shot.mjs` sometimes exits 1 with ENOTEMPTY while removing its temp profile after `Browser.close` (Chromium still flushing); the PNG is still written. Wait for process exit before `rmSync` or retry the removal.
 - Fold `feedback.js` (B-109, wiggle) and `celebrate.js` (B-110, pulse/confetti/star pop) into one transition-keyed module once both PRs land; the CLAUDE.md lines added from issues #19 and #21 each claim the correct-check effects until then.
-- A clink as each cog lands in the gear counter (B-218's flight is silent; needs a clip, or an effect made in code in audio.js like the TV hiss).
 - Sticker book reachable from the round-end screen (B-112 puts the only "Stickers" button on the theme screen).
 - TV picture: content images carry their own light square backdrop, so the word picture shows as a light card on the teal tube instead of the subject on teal as in v5; needs transparent-background pictures from the content pipeline.
 - Wrong-box tint (from closed PR #18, B-109): boxes holding a wrong letter keep an error-colour tint until the kid next moves a block; main has the wiggle and the bulb flicker but no tint.
 - Robot peek randomness (issue #34 B): PR #33 (B-115) peeks only after the wrong check that leaves one bulb lit, since B-231 the word's own second wrong check; CHARACTER.md "Peek" now also asks for a rare random peek after the first wrong check.
 - Fold card.js's `renderCounter` onto `flaps.js` `renderFlaps` (same split-flap markup; left out of B-116 as a refactor).
 - `console.png` has stray dark opaque pixels at its top-left and top-right corners that show as dark notches at both ends of the console's brass rail; needs a cleaned asset from the human (assets are read-only in M1).
-- Replace the placeholder game sounds (swipe, prototype clips still used where a moment has no new line) with ones that fit the lab look; the human will provide them. The robot's voice is M4b.
 - Upgrade the Linode's Python (3.8 today) so the server can follow newer Django; until then keep backend code 3.8-compatible (CLAUDE.md).
 - `spelling_game` models have no migrations (warning on every deploy); add them before login and server-side sticker saving.
 - A dome-aimed point pose for the robot's dome nudge (B-212 reuses `point`, turned 32° down, while the dome is ~13° down from his hand at 360); tune it on `design/reference/robot-puppet.html` with the human.

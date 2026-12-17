@@ -2930,3 +2930,150 @@ Append-only. One entry per choice an agent made without asking (per ask-rule).
   - These replace the implementer's "Doc lines: suggested, for the human (not edited)" entry above, which was left as a suggestion.
 - judgment: DESIGN.md "Screen checklist": add "In the header no visible element (the gear counter's cog or digits) lies inside a toggle's or the back arrow's 48x48 tap area." Applied: it agrees with DESIGN.md's tap-target rule (≥48px) and the round-1 finding (a tap on the counter's last digit turned the music off); it decides nothing of the human's.
 - files touched: DESIGN.md, CLAUDE.md, BACKLOG.md, DECISIONS.md.
+
+## 2026-12-17 — The lab's own sounds: four recipes made in code and their numbers (B-246)
+- chose: audio.js `LAB_SFX`, built with sfxKit's `tone` and `noise` (the word wins', the screw puzzle's and the runner's kit), every sound through one gain of `LAB_GAIN` = 0.35 to the speakers. That is under `SFX_GAIN` (0.55) and the same as `SCREW_GAIN` and `RUNNER_GAIN`. The other starting values:
+  - `clack(k, t, pitch)`: noise low-passed at 1600 Hz (Q 0.7), 25 ms, peak 0.5. A sine falling from 170 to 110 Hz over 60 ms, peak 0.7, 2 ms attack. A 2.4 kHz sine tick, 40 ms, peak 0.05. Every frequency is multiplied by `pitch`, which `labCue` draws as 1 ± `LAB_PITCH` (0.04, `labPitch`); the times are not.
+  - `fizzle(k, t)`: two sawtooths at 100 and 106 Hz into one band-pass (620 Hz, Q 1.2), into one gain that stutters per burst. A burst rises in 4 ms to its peak, holds to 60 % of its length and falls to silence at its end; the peaks are 0.5, 0.4 and 0.3. A crackle marks the start of each burst (noise band-passed at 3.2 kHz, Q 1.5, 20 ms, peak 0.12). The oscillators stop 50 ms after the last burst.
+    - The bursts are `fizzleBursts(MOTION.flicker)`: one per flash of motion.js's `flicker` (the one feedback.js `flickerBulb` plays), each as long as the bulb is lit. The last one fades out to the flicker's end. With today's flicker (0.3 s, 3 flashes) the bursts are 0 (50 ms), 0.1 (50 ms) and 0.2 (100 ms).
+  - `latch(k, t)`: two clicks 60 ms apart. Each is a band-passed noise knock (1100 Hz, then 880 Hz; Q 2.5; 18 ms; peak 0.45) over a sine falling from 240 to 150 Hz (then 192 to 120 Hz; 35 ms, peak 0.35). The second click is lower, like a latch that does not catch.
+  - `clink(k, t)`: two sines, 1900 Hz (peak 0.22) and 2900 Hz (peak 0.12), 80 ms, 2 ms attack.
+- measured (headless Chromium, an `OfflineAudioContext` through `LAB_GAIN`; `.agent/screenshots/B-246/sounds.md`):
+  - clack: peak -12.1, RMS -24.9 dBFS
+  - fizzle: peak -15.9, RMS -34.0
+  - latch: peak -18.4, RMS -33.9
+  - clink: peak -19.0, RMS -33.9
+  - his word "dog": peak -2.2, RMS -17.6; his `wrong` line: RMS -19.3
+  - the old swipe: RMS -20.9; the old 'hmm no': RMS -26.8
+
+  So every lab sound is 7 to 16 dB under his voice, and the clack is about 4 dB under the swipe it replaces.
+- because:
+  - The item gives the clack's, the latch's and the clink's shapes and the fizzle's character and length. The rest are this run's, so that the clack is a dull, woody knock rather than a click (most of its energy in the thump), and the fizzle reads as a failing bulb (a buzz that beats at 6 Hz, under 1 kHz, gated by the flicker) rather than the boss's buzz.
+  - Reading the bursts from motion.js keeps the fizzle on the bulb's flicker if the flicker's numbers change.
+  - One gain at 0.35, as the screw puzzle's and the runner's, keeps all the game's small effects at one level.
+- considered:
+  - The boss's `buzz` for the fizzle. It is the thief's fake buzz, and a bulb is not the thief.
+  - A noise-only fizzle. It was hissy, like the TV's tune-in.
+  - The clack's pitch on the times as well. That smears the knock.
+  - The clink at the chime's notes. The chime is the win's; a clink must be smaller.
+  - `LAB_GAIN` at `SFX_GAIN`. The clack plays many times a word, close to his voice.
+- reversible: yes (numbers).
+
+## 2026-12-17 — When each plays: the moments, the fizzle from the snapshot, the clinks from celebrate.js (B-246)
+- chose: the clack and the latch are the moments' sounds, in character.js `MOMENTS[m].sound`:
+  - `'clack'` for blockPlaced, filledEarly, filled and tutorialPress (the swipe's moments, unchanged: blockReturned, the lever's return and the reveal's fly-in have none);
+  - `'latch'` for speakerLocked (one more `lockedTaps`, a boost the kid can't afford; his `no-gears` line is unchanged);
+  - `'fanfare'` stays for the round end;
+  - correct, streak, tutorialDone, wrong, wrongPeek and thirdMiss now have no sound (their clips were the prototype's).
+
+  audio.js `sayPlan` gives the moment's sound as `fx` when `CHANNEL` calls it an effect (`clack`, `latch` and `fanfare` all are). `speak` plays the fanfare with `fanfare()` and the others through `labCue` → `labSound`, at once, whatever he says, and they cut nothing.
+- chose: the fizzle is decided in audio.js `renderSound` from the robot snapshot, `bulbOut(prev, now)`: the same word on the play screen (`key`) with fewer `lives`. This is the same change feedback.js flickers a bulb on, on the same setState. It covers every game (classic's wrong check, the screw puzzle's wrong bolt, the runner's wrong pass, a reveal that costs the last bulb) and never fires where no bulb goes off (the tutorial word, a demo word's free miss, the runner's idle pass, which counts nothing, a new word or round). It plays before the moments' sounds and needs no moment.
+- chose: the clinks are celebrate.js's. On a correct check it calls audio.js `cogSound(cogSounds(gears))` together with `flyGears`. `cogSounds(n)` is pure: one `['clink', WIN_MS/1000 + i·gearFly.stagger + gearFly.duration]` per cog, which is when each lands and its digit flips (1.36, 1.46, 1.56 s).
+  - The clinks are scheduled on the context's clock at the check (as the boss's and the stage's sounds are) and kept in `live` as 'cogs'.
+  - celebrate.js's settle branch (the word left: the next word, the round end, the back arrow) calls `stopCogSound()`, as it drops the cogs.
+  - Under reduced motion no cog flies, but the clinks come at the same times, the count changing as before.
+- chose: every lab sound plays under reduced motion; muted or before the first gesture, none. They go out through their own gain, never through his voice's analyser, so his scope does not draw them and they do not duck the music.
+- because:
+  - The moment table is the one trigger list (CLAUDE.md "audio.js": "keeps no trigger list of its own"), and the swipe was already a moment's sound there.
+  - A bulb going off is not a moment of the robot's (wrong, wrongPeek and thirdMiss each cost one, and so do a wrong screw bolt and a runner's wrong pass, whose runnerBump also comes on an idle pass that costs none). It is a fact of the snapshot that audio.js already holds (its `last` memo), so no new state and no feedback.js → audio.js call is needed.
+  - The clinks belong to the cogs' flight, which only celebrate.js knows. Scheduling them at the check, from the same numbers, keeps them in time even under reduced motion, where no tween runs.
+- considered:
+  - feedback.js calling audio.js as it flickers the bulb. That puts sound in a motion module, and under reduced motion its flicker is a single fade.
+  - A new `bulbOff` moment in character.js. The robot does nothing new for it.
+  - Clinks from flyGears's `onComplete`. They would not play under reduced motion, and would play late on a throttled tab.
+- reversible: yes.
+
+## 2026-12-17 — The prototype voice gone; the runner's buzz dropped (B-246)
+- chose: audio.js no longer knows `static/sounds/`. Removed:
+  - `SOUND_BASE` and `FILES` (the correct, error, swipe and locked pools);
+  - `clipUrl` and `poolUrls`;
+  - the `soundClips` cache and its decode;
+  - `moreSound` and `startPool`;
+  - the exported `play(kind)`;
+  - the `{ pool }` items in `voiceChain` and its player;
+  - `sayPlan`'s `sound` field, which was "with no line, the moment's prototype clip".
+
+  `firstFetches(files, rand, moments, peek)` now gives only `{ url, pool }` for his line pools, the greeting's first. `CHANNEL` drops `correct`, `error`, `swipe` and `locked` and gains `lab`, `cogs`, `clack` and `latch` (all 'fx'). Where his voice has no ready line, nothing of his voice plays (as with a line B-226 drops). The files under `static/sounds/correct/`, `error/` and `swipe/` stay in the repo, unused, like `celebration/tada.mp3`.
+- chose: runnerfx.js's wrong or reveal pass plays only `clang` (its `['buzz', 0.05]` is gone), and `RUNNER_SFX.buzz` is removed. The bulb a wrong pass costs fizzles (above); an idle pass costs none and keeps its soft thud alone.
+- measured: what the start screen fetches (node, the real manifest, `Math.random` 0):
+  - before the page is idle: 0 bytes, now and before;
+  - after idle, the manifest plus one clip of each of his 28 line pools: 2,346,350 bytes;
+  - before this item there were also `correct/bingo.mp3`, `error/actually that is cleverly wrong.mp3`, `swipe/swipe1.mp3` and `error/hmm no.mp3`, for 2,417,235 bytes (70,885 more).
+- because: the item. Keeping `FILES` as dead code would keep a list of files the game never plays, and a test that checks it against the disk.
+- considered: keeping `play(kind)` for the effects. Nothing calls it now; the effects each have their own entry (`fanfare`, `labSound`, `cogSound`).
+- reversible: yes (the files are on disk).
+
+## 2026-12-17 — Doc lines: suggested, for the human (not edited); code comments (B-246)
+- chose: CLAUDE.md, DESIGN.md, CHARACTER.md and BACKLOG.md are not edited in this run. The item names doc lines, but the user's own rule is that CLAUDE.md and the other .md docs change only with the human's approval, and the item and the orchestrator's brief come from an agent (as in B-237 and B-240 to B-245). Suggested, word for word:
+  - DESIGN.md, "Sound", the first paragraph:
+    - "and\nwhere the pool has no clip yet the existing clip in `static/sounds/`, or\nnothing where the moment has none:" → "and where the pool has no clip yet nothing of his voice (B-246: the prototype clips in `static/sounds/` are no longer played):".
+    - In the correct line: ", then his line (CHARACTER.md, B-223), a `correct/` clip when his voice has no line for it, wrong (also the second miss and the reveal) → `error/`, the robot's head-shake (`speakerLocked`; from B-219 a boost the kid can't afford) → `error/hmm no.mp3`." → ", then his line (CHARACTER.md, B-223); each cog that flies into the gear counter lands with a brass clink made in code (B-246: two sine pings, about 1.9 and 2.9 kHz, 80 ms, as its digit flips). Wrong (also the second miss and the reveal) → his line only. A bulb going off → a 300 ms fizzle made in code, a band-passed low buzz stuttering with the bulb's three flickers, in every game, never when no bulb goes off (B-246). The robot's head-shake (`speakerLocked`; from B-219 a boost the kid can't afford) → a dud latch made in code, two low clicks 60 ms apart, with the gear counter's flicker and his `no-gears` line (B-246)."
+    - "Block into slot → `swipe/` (not a block back to the bench or the reset\nlever; the reveal fly-in plays no swipe, only his `reveal-open` line or the error clip)." → "Block into slot → a clack made in code (B-246: a short low-passed noise knock over a 170→110 Hz sine thump and a quiet 2.4 kHz tick, its pitch ±4 % at random; not a block back to the bench or the reset lever; the reveal fly-in plays no clack, only his `reveal-open` line)."
+    - "and a dropped line plays no clip in its place. The swipe, the TV's tune-in hiss" → "and a dropped line plays nothing in its place. The clack, the fizzle, the dud latch and the clinks (B-246, made in code, through one gain of 0.35, quieter than his voice), the TV's tune-in hiss".
+    - "a clang and a low buzz on a wrong bump" → "a clang on a wrong bump".
+  - DESIGN.md, the runner's **Sound** bullet: "a clang and a low buzz on a wrong bump" → "a clang on a wrong bump (the bulb it costs fizzles, B-246)".
+  - DESIGN.md, Feedback, the Second miss bullet: "No sound beyond the miss's error clip." → "No sound beyond the bulb's fizzle and his lines (B-246)."
+  - CHARACTER.md, the moment map's Sound column:
+    - Block placed, All slots filled and Tutorial: press: "swipe" → "clack (made in code, an effect; B-246)".
+    - Wrong check, The word's second wrong check and Third miss: "error clip" → "— (the bulb it costs fizzles, made in code; B-246)".
+    - Correct: "; with neither, a correct clip after the word (B-223)" → "; with neither, the word alone (B-246); a brass clink as each of its cogs lands in the gear counter (made in code)".
+    - 3 correct in a row: "; with none, a correct clip after the word (B-223)" → "; with none, the word alone (B-246)".
+    - Speaker locked: "hmm no (placeholder, `error/hmm no.mp3`)" → "a dud latch, two low clicks 60 ms apart (made in code, an effect; B-246), with the gear counter's flicker".
+    - Runner bump: "(the bump's clang and buzz, or a thud, are the runner's, made in code)" → "(the bump's clang, or a thud, are the runner's, made in code; the bulb it costs fizzles, B-246)".
+  - CHARACTER.md, "Voice lines":
+    - "a moment with no new clip\nyet keeps its existing clip from `static/sounds/` (Sound), or says\nnothing where it has none." → "a moment with no new clip yet says nothing of his voice (B-246: the prototype clips in `static/sounds/` are no longer played; its effect still plays)."
+    - "his moves and the effects (the swipe, the fanfare) play as ever, and no\nprototype clip plays in its place." → "his moves and the effects (the clack, the latch, the fanfare) play as ever, and nothing plays in its place."
+  - CHARACTER.md, "Rules": "a shared line or the correct clip plays alone" → "a shared line plays alone, else nothing more".
+  - CLAUDE.md, "Project-specific rules", the sound files line: "- Sound files under `static/sounds/` are the character's voice. Play the\n  ones that exist (except `celebration/tada.mp3`, unused since B-230); never add, trim or re-encode them in M1." → "- Sound files under `static/sounds/` are the prototype character's voice, no longer played (`celebration/tada.mp3` since B-230; `correct/`, `error/` and `swipe/` since B-246, the game's own sounds made in code; `background/` never); they stay on disk: never add, trim, re-encode or delete them in M1."
+  - CLAUDE.md, the audio.js engine-handles bullet ("`audio.js` may hold audio engine handles"):
+    - "the Web Audio context (`ctx`), the downloaded bytes and decoded buffers of the prototype pools' clips asked for so far, one record per URL (`soundClips`; B-229) and the sources now playing or due" → "the Web Audio context (`ctx`) and the sources now playing or due".
+    - "the music's, B-245, and his say on a correct check" → "the music's, B-245, the lab's own sounds', B-246 (`lab`: the clack, the latch, the fizzle; `cogs`: the clinks), and his say on a correct check".
+  - CLAUDE.md, the audio.js bullet ("`audio.js` is the only place sounds play."):
+    - "Per moment (`sayPlan`) its `sound` plays at once when it is an effect (the swipe; the round end's fanfare" → "Per moment (`sayPlan`) its `sound` plays at once, an effect made in code (B-246: the clack of a block into a slot and the dud latch, `labCue`; the round end's fanfare".
+    - "else the moment's `sound` when it is his voice (the prototype clip); and on a moment" → "else nothing of his voice (B-246: no prototype clip); and on a moment".
+    - "but no prototype clip in its place (`sayPlan`'s `say`)" → "and nothing in its place (`sayPlan`'s `say`)".
+    - "(`linePools`) and of each prototype pool (`FILES`), the greeting's pool first (it waits for its clip, `waitReady`), then the prototype pools, then his others in the table's order (`firstFetches`)" → "(`linePools`), the greeting's pool first (it waits for its clip, `waitReady`), then his others in the table's order (`firstFetches`; nothing under `static/sounds/` since B-246)".
+    - "a clang and then the boss's buzz on a wrong bump," → "a clang on a wrong bump (its buzz dropped since B-246: the bulb it costs fizzles),".
+    - After "`stopStageSound()` stops them when the round end is left." add: " The lab's own sounds (B-246), made in code (`LAB_SFX`, through one gain of `LAB_GAIN`, 0.35, under `SFX_GAIN`): the clack of a block into a slot (blockPlaced, filledEarly, filled, tutorialPress: a short low-passed noise knock over a 170→110 Hz sine thump and a quiet 2.4 kHz tick, its pitch 1 ± `LAB_PITCH` (0.04) at random, `labPitch`) and the dud latch of a boost the kid can't afford (speakerLocked: two low clicks 60 ms apart), both the moments' `sound` (`labCue`); the fizzle of a bulb going off, which renderSound plays (`bulbOut`: the same word with fewer `lives`, in every game; a band-passed low buzz stuttering with feedback.js's flicker, `fizzleBursts` from motion.js's `flicker`, 300 ms); and the clink of each cog landing in the gear counter (`cogSound(schedule)`, which celebrate.js calls with its `cogSounds(n)` as a word is checked correct: two sine pings about 1.9 and 2.9 kHz, 80 ms, as each digit flips; `stopCogSound()` when the word is left). They are effects, each source kept in `live` as 'lab' or 'cogs' so the mute stops it, and they play under reduced motion too. `LAB_GAIN`, `LAB_PITCH`, `LAB_SFX` (on the kit it is given), `fizzleBursts`, `labPitch`, `labCue` and `bulbOut` are pure; a Django test runs them, and the engine on a stand-in context, through `node`."
+    - "(`static/sounds/celebration/tada.mp3`, a clip of the prototype character's voice, stays on disk, in no pool, never played)" → "(`static/sounds/celebration/tada.mp3`, a clip of the prototype character's voice, stays on disk, never played, as do the prototype's `correct/`, `error/` and `swipe/` clips since B-246)".
+  - CLAUDE.md, the celebrate.js bullet: "its count flipping up as they land, B-218," → "its count flipping up as they land, B-218, each with a clink, audio.js `cogSound` with the pure `cogSounds(n)`, B-246,".
+  - CLAUDE.md, the character.js bullet: "plus a sound and the say audio.js plays:" → "plus a sound (an effect made in code: 'clack', 'latch' or 'fanfare'; B-246) and the say audio.js plays:".
+  - BACKLOG.md "Later / not now" (only the orchestrator removes lines there): this item does "A clink as each cog lands in the gear counter (B-218's flight is silent; …)" and "Replace the placeholder game sounds (swipe, prototype clips still used where a moment has no new line) …" (made in code, as the item says, not given by the human).
+- code comments (a grep of static/js and static/css for swipe, `FILES`, `error`, `correct/`, `locked`, 'hmm no', the runner's buzz and "prototype clip"; what is left describes the change):
+  - audio.js: its header, `CHANNEL`, the runner's list, the new lab section, `sayPlan`, `voiceChain`, `firstFetches`, `loadManifest`, `live`, the analyser, `chain`, `speak`, `silence` and `renderSound`;
+  - character.js: its header, the `MOMENTS` doc, `lines`, domeNudge, `CHATTER`, the screw comments and `soundsFor`;
+  - celebrate.js: its header and the correct branch;
+  - runnerfx.js: its header and the wrong pass;
+  - feedback.js: `flickerBulb` and `flickerGears`;
+  - main.js: `onBoostPick`;
+  - state.js: `lockedTaps`.
+- reversible: yes (doc lines).
+
+## 2026-12-17 — Tests and screenshots (B-246)
+- tests: new `LabSoundTests` (11):
+  - the numbers;
+  - the clack's recipe and pitch;
+  - the latch and the clink;
+  - the fizzle against motion.js's flicker, on MusicTests' stand-in context (its oscillators, crackles, band-pass and gain automation);
+  - the moments that play each, `bulbOut` in classic, screw and runner, and `cogSounds`;
+  - a block back to the bench and the lever silent;
+  - each sound through the lab gain at its moment on a stand-in context (never through the analyser);
+  - the clinks, `stopCogSound`, the mute, muted, and reduced motion;
+  - quietly next to his voice without cutting it, and over the word;
+  - nothing of correct/, error/ or swipe/ fetched, decoded or played over a round (a clean word, a wrong check, a boost he can't afford, the second miss, a reveal on the last bulb, the round end) with the real manifest;
+  - the start screen's fetches no more than today.
+
+  `AudioTests` was rewritten for the voice-only engine (the prototype files on disk and unused, no `FILES` / `play` / `SOUND_BASE` / `clipUrl` / `poolUrls`). Updated for no prototype clip: CharacterTests, CorrectWordVoiceTests, ExtrasTests, FastStartTests (`test_a_pool_gets_one_more_clip_after_each_play`, which played the swipe pool, removed; `test_docs` no longer needs `soundClips`), GagNeedsTheWordTests, HintTests, MomentLinesTests, MusicTests (the duck under his voice now uses a peek line), QuietRobotTests, RoundEndFanfareTests (`test_with_no_line_of_his_nothing_over_the_round_end`), RunnerFeelTests (no buzz), SpeakerEveryStageTests (`test_the_head_shake_stays_and_its_latch_replaces_hmm_no`), StageClearTests and WinFirstTests (a wrong check's chime count reads only the chime's triangles). `manage.py check` clean; `manage.py test` 843 tests OK.
+- screenshots (`.agent/screenshots/B-246/`, 360x740 saved at 2x; headless Chromium against runserver, a fresh profile, the real flow: a new player, Animals, station 1): `play-empty.png`, the play screen 1.5 s after the picture locked ("fox", the tutorial mitten), unchanged from B-245's; scrollWidth/scrollHeight 360/740; nothing under `/static/sounds/` in the page's resource entries. `sounds.md` lists each sound's recipe, moment, schedule and level, a real-flow log (a seeded tutored player, "dog": a clack per letter in, none for a letter back or the lever, the fizzle on the wrong check, the latch at +0 and +0.06 s with his `no-gears` line, a clink at +1.36 s after the correct check), and the start screen's bytes. A throwaway copy of `tools/shot.mjs` in /tmp/b246 (`--prelude`, `userGesture`; not committed).
+- reversible: n/a.
+
+## 2026-12-17 — B-246 review: housekeeping doc lines applied; no judgment suggestions (orchestrator)
+- review: PASS in round 1, with three minor findings, all answered by the housekeeping lines: renderSound now has one trigger of its own (`bulbOut`), which CLAUDE.md's "keeps no trigger list of its own" contradicted; four of the implementer's doc lines were not quite right (the sound-files line called everything under `static/sounds/` his voice; the engine-handles text kept "for the pooled clips"; DESIGN.md's "Wrong … → his line only" missed the fizzle; the second miss's fizzle is not there on the tutorial word); CHARACTER.md's Dome nudge Sound cell "— (no fitting clip yet)" pointed at the prototype clips.
+- housekeeping, applied exactly as the reviewer wrote them (30 lines):
+  - CLAUDE.md: the audio.js bullet (renderSound's one trigger, `bulbOut`; the moments' `sound` an effect made in code, `labCue`; nothing of his voice where no line is ready; no prototype pool in `firstFetches`; the runner's wrong bump a clang only; the lab's own sounds, `LAB_SFX`, `LAB_GAIN`, `cogSound`/`stopCogSound`, their pure parts; tada and the prototype's `correct/`, `error/`, `swipe/` on disk, never played), the engine-handles text (no pooled clips or `soundClips`; `live`'s `lab` and `cogs`), the celebrate.js bullet (each cog's clink), the character.js bullet (a moment's `sound` is an effect: 'clack', 'latch' or 'fanfare') and "Project-specific rules", the sound-files line (the prototype's, none played, never deleted).
+  - DESIGN.md "Sound": his voice with no ready clip says nothing; the cogs' clink; wrong → his line and the bulb's fizzle; a bulb going off → the fizzle; the head-shake → the dud latch; block into slot → the clack; the effects list (the clack, the fizzle, the latch, the clinks; the runner's wrong bump a clang only). DESIGN.md "Runner", the **Sound** bullet (a clang; the bulb it costs fizzles). The second-miss bullet (the bulb's fizzle and his voice).
+  - CHARACTER.md, the moment map: Block placed, All slots filled and Tutorial: press → clack; Wrong check, the word's second wrong check and Third miss → the bulb's fizzle; Correct and 3 correct in a row (the word alone; Correct's clinks); Speaker locked → the dud latch; Runner bump (a clang, or a thud; the bulb fizzles); Dome nudge "—". "Voice lines" (no prototype clip; the effects the clack, the latch, the fanfare) and "Rules" (a shared line plays alone, else nothing more).
+  - BACKLOG.md "Later / not now": removed "A clink as each cog lands in the gear counter …" and "Replace the placeholder game sounds (swipe, prototype clips …) …" (B-246 did both, made in code).
+  - These replace the implementer's "Doc lines: suggested, for the human (not edited)" entry above, which was left as a suggestion.
+- judgment: none given.
+- files touched: CLAUDE.md, DESIGN.md, CHARACTER.md, BACKLOG.md, DECISIONS.md. `manage.py check` clean; `manage.py test` 843 tests OK after the doc lines.

@@ -12,13 +12,14 @@
 // never mutates state. Everything above "Render" is pure (no DOM) and a
 // Django test runs it through node.
 //
-// The sound and lines columns are the robot's voice: audio.js (B-108), the
-// only place sounds play, asks momentsFor() which moments a state change
-// is and plays, per moment, a line of the pool its `lines` column names
-// (his new voice, B-224; on a correct check the word first, the `word`
-// column, B-223, once the TV's win has played, `win`, B-227), else the
-// prototype clip of its `sound` column, then the name of the letter he
-// placed (the `letter` column); nothing else
+// The lines column is the robot's voice and the sound column the moment's
+// effect: audio.js (B-108), the only place sounds play, asks momentsFor()
+// which moments a state change is and plays, per moment, its `sound` (an
+// effect made in code: the clack, the dud latch, the fanfare; B-246) and a
+// line of the pool its `lines` column names (his new voice, B-224; on a
+// correct check the word first, the `word` column, B-223, once the TV's
+// win has played, `win`, B-227), else nothing of his voice, then the name
+// of the letter he placed (the `letter` column); nothing else
 // triggers a clip, except his idle peeks, which renderRobot tells main.js
 // about (`onPeek`). How often a moment's line is said is the CHATTER
 // table's (BACKLOG B-226: always, sometimes or rare, and a quiet gap
@@ -203,22 +204,25 @@ export const FX = {
     ],
 };
 
-// Moment -> the steps he takes and the sound that goes with it (audio.js's
-// pools: 'swipe', 'error', 'correct', 'locked'; or 'fanfare', the round
-// end's, made in code, BACKLOG B-230; null for none).
+// Moment -> the steps he takes and the sound that goes with it, an effect
+// made in code in audio.js: 'clack' (a block into a slot) and 'latch' (a
+// boost the kid can't afford), the lab's (LAB_SFX, BACKLOG B-246, in place
+// of the prototype's swipe and "hmm no" clips), or 'fanfare', the round
+// end's (B-230); null for none (B-246: the prototype's correct and error
+// clips are gone, his voice is his lines alone).
 // His voice (BACKLOG M4b; audio.js sayPlan plays it):
 //   - `lines` (B-224): the pools of his new lines the moment plays, in
 //     order: a random clip of the first that has one ready ('gag': the
 //     word's own gag lines; 'hebrew': the word's Hebrew guess; any other
 //     name: that pool of his shared lines, content/voice/robot-lines.json);
-//     with none of them, its `sound` when that is his voice (the
-//     prototype clip), or nothing. A moment with variants has `lines` per
-//     variant (the picture's line is the one of his look); `lines` may be
-//     { by, ... }, the lines picked by a fact of the moment (linesOf):
-//     the round end's stars, the boost's kind. The swipe and the round
-//     end's fanfare are effects: they play whatever his line is; the
-//     fanfare first, his end line when it ends (B-230: audio.js
-//     fanfareWait).
+//     with none of them, nothing of his voice (B-246: no prototype clip
+//     in its place, as with a dropped line). A moment with variants has
+//     `lines` per variant (the picture's line is the one of his look);
+//     `lines` may be { by, ... }, the lines picked by a fact of the moment
+//     (linesOf): the round end's stars, the boost's kind. The clack, the
+//     latch and the round end's fanfare are effects: they play whatever
+//     his line is; the fanfare first, his end line when it ends (B-230:
+//     audio.js fanfareWait).
 //   - `word: true` (a correct check: correct, streak; B-223): the target
 //     word first, clean and complete, from the word's own clip, then,
 //     when it ends, his line. 'gag' plays only after the word: with the
@@ -276,8 +280,7 @@ export const FX = {
 // word is answered and the dome, which now means "next", has not been
 // pressed for a while) is the reference's "All slots filled" pointing at
 // the dome, with a pop and the pointing finger wagging, then his rest
-// pose; no prototype clip (none of the existing ones says "go on"), a
-// `press` line of his new voice (B-224), only on the word's first nudge
+// pose; no sound, a `press` line of his new voice (B-224), only on the word's first nudge
 // and rarely (B-226, CHATTER). filledNudge (BACKLOG B-226: every slot
 // filled on a filledEarly word, and the kid has neither pressed the dome
 // nor moved a block for a while, main.js's press timer, pressWait) is his
@@ -346,7 +349,7 @@ export const MOMENTS = {
         sound: null,
         ifQuiet: true,
     },
-    blockPlaced: { steps: LETTER_PLACED, sound: 'swipe' },
+    blockPlaced: { steps: LETTER_PLACED, sound: 'clack' },
     blockReturned: { steps: LETTER_PLACED, sound: null },
     filledEarly: {
         variants: {
@@ -365,9 +368,9 @@ export const MOMENTS = {
         },
         // no line as the last slot fills (BACKLOG B-226): his press line
         // comes later, if at all (filledNudge)
-        sound: 'swipe',
+        sound: 'clack',
     },
-    filled: { steps: LETTER_PLACED, sound: 'swipe' },
+    filled: { steps: LETTER_PLACED, sound: 'clack' },
     // A while after every slot filled, nothing pressed or moved (B-226):
     // his point at the dome (filledEarly's), and a rare press line.
     filledNudge: {
@@ -422,7 +425,7 @@ export const MOMENTS = {
             { at: 0, sink: 0, head: 6, eyes: 'wide', brows: 'up', hands: 'point', look: [26, 22], pop: 2 },
             { at: 0.3, fx: 'wag' },
         ],
-        sound: 'swipe',
+        sound: 'clack',
         lines: ['tutorial-press'],
     },
     tutorialDone: {
@@ -431,7 +434,7 @@ export const MOMENTS = {
             { at: 0.25, fx: 'pump2' },
             { at: 1.85, hands: 'rest', eyes: 'idle', brows: 'calm' },
         ],
-        sound: 'correct',
+        sound: null,
         word: true,
         win: true,
         lines: ['tutorial-done', 'gag', 'correct'],
@@ -457,7 +460,7 @@ export const MOMENTS = {
             { at: 0, sink: 0, head: 6, eyes: 'confused', brows: 'puzzled', hands: 'shrug', shake: true },
             { at: 1.8, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0 },
         ],
-        sound: 'error',
+        sound: null,
         lines: ['wrong', 'mumble'],
     },
     wrongPeek: {
@@ -468,7 +471,7 @@ export const MOMENTS = {
             { at: 2, look: [0, -10] },
             { at: 2.5, sink: 0, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
         ],
-        sound: 'error',
+        sound: null,
         lines: ['mumble'],
     },
     thirdMiss: {
@@ -476,7 +479,7 @@ export const MOMENTS = {
             { at: 0, sink: 0, head: -3, eyes: 'dots', brows: 'worried', hands: 'cover' },
             { at: 0.9, hands: 'rest', eyes: 'happy', brows: 'happy', head: 5 },
         ],
-        sound: 'error',
+        sound: null,
         lines: ['reveal-open'],
     },
     correct: {
@@ -485,7 +488,7 @@ export const MOMENTS = {
             { at: 0.3, fx: 'pump' },
             { at: 1.7, hands: 'rest', eyes: 'idle', brows: 'calm' },
         ],
-        sound: 'correct',
+        sound: null,
         word: true,
         win: true,
         lines: ['gag', 'correct'],
@@ -496,7 +499,7 @@ export const MOMENTS = {
             { at: 0.25, fx: 'pump2' },
             { at: 1.85, hands: 'rest', eyes: 'idle', brows: 'calm' },
         ],
-        sound: 'correct',
+        sound: null,
         word: true,
         win: true,
         lines: ['streak', 'gag', 'correct'],
@@ -600,7 +603,7 @@ export const MOMENTS = {
             { at: 0, sink: 0, eyes: 'idle', brows: 'frown', hands: 'shrug', shake: true },
             { at: 1.6, hands: 'rest', brows: 'calm' },
         ],
-        sound: 'locked',
+        sound: 'latch',
         lines: ['no-gears'],
     },
     hintGiven: { steps: LETTER_GIVEN, sound: null, lines: ['hint'], letter: 'hint' },
@@ -678,7 +681,7 @@ export const MOMENTS = {
         sound: null,
     },
     // The screw puzzle (BACKLOG B-236; screwMoments): a letter bolt lands
-    // in its slot, "Letter placed" with no swipe (the bolt's ratchet and
+    // in its slot, "Letter placed" with no clack (the bolt's ratchet and
     // clink are screwfx.js's); a plate falls, now and then (rare) his
     // excited look (wide eyes, eyebrows up, a gasp and a pop, his
     // eyebrows jumping), else the same glance. No lines.
@@ -845,8 +848,9 @@ export const STREAK = 3;
 // guess: they exist only where funny). `first`: the snapshot field that
 // counts the moment on the word; only its first (the field at 1) may
 // speak (the dome nudge's `nudges`). A line dropped drops only his voice:
-// the moment's pose, moves and effect sound (the swipe, the fanfare) play
-// as ever, and no prototype clip plays in its place (audio.js sayPlan).
+// the moment's pose, moves and effect sound (the clack, the latch, the
+// fanfare) play as ever, and nothing of his voice plays in its place
+// (audio.js sayPlan).
 // PRESS_WAIT: seconds [least, most] the kid neither presses the dome nor
 // moves a block, with every slot filled on a filledEarly word, before his
 // press line may come (filledNudge; a random wait, pressWait).
@@ -1502,7 +1506,7 @@ function classicMoments(prev, now) {
 // and wake; the round end is the same for every game), read with the
 // slots left out; then a plate fallen (plateFell, now and then his excited
 // look), else a letter bolt into its slot (boltPlaced: "Letter placed"
-// with no swipe). A plain bolt into the cup is no moment. No lines of
+// with no clack). A plain bolt into the cup is no moment. No lines of
 // their own.
 function screwMoments(prev, now) {
     const shared = classicMoments({ ...prev, placed: now.placed }, now);
@@ -1576,8 +1580,8 @@ export function boostLands(prev, now, reduced = false) {
     return (was && was !== '-' ? m('hop') : 0) + m('flyIn');
 }
 
-// The clips `moments` call for, in order (MOMENTS' sound column; moments
-// without one add nothing).
+// The sounds `moments` call for, in order (MOMENTS' sound column, effects
+// made in code in audio.js; moments without one add nothing).
 export function soundsFor(moments) {
     return moments.map((m) => MOMENTS[m].sound).filter(Boolean);
 }
