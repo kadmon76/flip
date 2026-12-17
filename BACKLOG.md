@@ -948,6 +948,7 @@ Planned by Claude on 2026-12-15 (ROADMAP.md). M9, the music machine, comes first
     - `music-stages.png`.
     - In the PR body: the music's level read from a stand-in or an analyser on the theme screen, on the play screen and while the word plays.
     - Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/144
 
 ### B-246 Sounds that belong to the lab
 - why: the block's swipe and the prototype character's voice clips are placeholders from before the lab (ROADMAP M10: "Game sounds that fit the lab in place of the prototype ones"; "Later / not now": replace the placeholder game sounds, and a clink as each cog lands).
@@ -1043,7 +1044,6 @@ Decided by the human on 2026-12-16, after he and his kid played the preview. Thr
 - Visual mascot on the sticker book screen (the theme screen, the stage map and the round end have him since B-243); character text lines on screens.
 - Content in DB and generation pipeline (words, images in one cartoon style, TTS audio).
 - PWA: `manifest.json` references icons that do not exist; icons and offline.
-- Background music loop with its own toggle.
 - Hebrew UI labels (RTL).
 - Adaptive word selection (unmastered words return more often).
 - `tools/shot.mjs` sometimes exits 1 with ENOTEMPTY while removing its temp profile after `Browser.close` (Chromium still flushing); the PNG is still written. Wait for process exit before `rmSync` or retry the removal.

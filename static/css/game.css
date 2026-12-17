@@ -199,14 +199,15 @@ h3 {
     background: linear-gradient(to bottom, var(--bench-deep) 50%, var(--charcoal-hi) 50%);
 }
 
-/* --- Header: the "flip" logo and the mute toggle --- */
+/* --- Header: the "flip" logo, the music toggle and the mute toggle --- */
 
 /* On every screen the header lies inside the frame's safe area, logo
    top-left at (36, 36) as in v5 (over the lab shelf on the play screen),
-   the mute toggle top-right (B-108, B-108b). The header box spans the column
+   the mute toggle top-right (B-108, B-108b), the music toggle left of it
+   on the menu screens (B-245). The header box spans the column
    (y 0-77 with the toggle), over the top of the screens' content, so it
-   is click-through and only the toggle (and, on the play screen, the
-   back button, B-201) takes taps (the sticker book's back button and
+   is click-through and only the toggles (and, on the play screen, the
+   back button, B-201) take taps (the sticker book's back button and
    scrolled content stay tappable under it). z-index 2: over the screen
    fade's veil (1, BACKLOG B-242), which stays under the machine's body. */
 .app-header {
@@ -288,6 +289,75 @@ body[data-screen="play"] .play-back-btn {
     stroke-linejoin: round;
 }
 
+/* The music toggle (BACKLOG B-245), left of the mute toggle on every
+   screen but the play screen and the boss (there the back arrow is): two
+   beamed eighth notes, a cream glyph drawn in code (22px) with a contact
+   shadow and no face, as the mute's speaker glyph and the back arrow. Its
+   48x48 tap area ends where the mute toggle's begins, at the speaker
+   glyph on these screens (190-238 at 360 wide: the mute toggle gives up
+   its empty 10px left of the glyph there, below), and has the toggle's
+   top (29) and bottom padding, so the glyph sits on the logo's centre
+   line (y 49); the glyph lies 12px in from its right (204-226), centred
+   in it, 12px left of the speaker glyph (238), so the two read as a
+   pair. Its auto left margin packs it against the mute toggle; on the
+   theme screen a -4px one instead lets the gear counter, centred between
+   the logo and this tap area, sit 2px right of that centre
+   (.header-gears). Off (class is-off, main.js): the notes dim to 0.45
+   and a small cream cross shows at their lower right. */
+.music-btn {
+    display: flex;
+    flex: 0 0 auto;
+    width: 48px;
+    height: 48px;
+    margin: -7px 0 0 auto;
+    padding: 0 12px 8px 0;
+    align-items: center;
+    justify-content: flex-end;
+    color: var(--cream);
+    background: none;
+    border: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    pointer-events: auto;
+}
+
+body[data-screen="play"] .music-btn,
+body[data-screen="boss"] .music-btn {
+    display: none;
+}
+
+body[data-screen="theme"] .music-btn {
+    margin-left: -4px;
+}
+
+.music-btn svg {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    overflow: visible;
+    filter: drop-shadow(1px 1px 1px var(--shadow-contact));
+}
+
+.music-btn .notes {
+    fill: currentColor;
+}
+
+.music-btn .cross {
+    display: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.music-btn.is-off .notes {
+    opacity: 0.45;
+}
+
+.music-btn.is-off .cross {
+    display: inline;
+}
+
 /* The mute toggle (BACKLOG B-108, B-108b, v5): the small cream speaker
    glyph (code, 14px tall) then the brass switch (images, 60px wide at the
    asset's 180:59), one button with no face or border, 106x48. The box's
@@ -313,6 +383,16 @@ body[data-screen="play"] .play-back-btn {
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     pointer-events: auto;
+}
+
+/* Where the music toggle shows (every screen but the play screen and the
+   boss, BACKLOG B-245), the mute toggle's tap area starts at its speaker
+   glyph (228 -> 238 at 360 wide, 96x48): the empty 10px left of the glyph
+   is the music toggle's, so the gear counter has room left of it. The
+   glyph and the switch do not move. */
+body:not([data-screen="play"]):not([data-screen="boss"]) .mute-btn {
+    width: 96px;
+    padding-left: 0;
 }
 
 /* The glyph's viewBox is the bounding box of both icons (strokes
@@ -2112,18 +2192,29 @@ body.dragging-active {
     fill: var(--bench-deep);
 }
 
-/* The theme screen's header, between the logo and the mute toggle
-   (centred between them by the header's space-between), its middle on
-   the logo's centre line (y 49); on the theme screen only (screens.js
-   mirrors state.screen onto <body data-screen>). Up to three flaps at
-   17px; a longer count shares their 51px. */
+/* The theme screen's header, between the logo and the toggles (by its
+   auto side margins centred between the logo's right edge and the music
+   toggle's tap area, 2px right of that centre: BACKLOG B-245,
+   .music-btn), its middle on the logo's centre line (y 49); on the theme
+   screen only (screens.js mirrors state.screen onto <body
+   data-screen>). A 22px cog, 4px from the flaps. Up to three flaps at
+   17px; a longer count shares their 51px. Where the column is narrower
+   than that leaves room for (the music toggle, B-245), the flaps share
+   what is left so the counter keeps 6px from the logo and 2px from the
+   toggle's tap area, never under it (a tap on a digit is never the
+   music's): at 360 wide the counter is at most 60px (128-188, the tap
+   area 190-238), two flaps at 16px, three at 10px; from 362 wide two
+   at 17px; at 375 three at 15px; from 381 wide three at 17px. The
+   counter takes no taps. */
 .header-gears {
     display: none;
     height: 24px;
     margin-top: 1px;
-    gap: 5px;
-    --cog-size: 24px;
-    --flap-w: min(17px, 51px / var(--digits, 1));
+    margin-left: auto;
+    margin-right: auto;
+    gap: 4px;
+    --cog-size: 22px;
+    --flap-w: min(17px, 51px / var(--digits, 1), (var(--scene-w) - 324px) / var(--digits, 1) - 2px);
     --flap-h: 22px;
     --flap-font: var(--flap-w);
 }

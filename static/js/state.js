@@ -213,6 +213,11 @@ export const state = {
     // Remembered in localStorage `flip.muted` (audio.js loadMuted /
     // saveMuted); main.js sets it from there at start-up.
     muted: false,
+    // The music on (the header's music toggle, BACKLOG B-245; audio.js
+    // plays the lab radio while it is on and the mute is off). On by
+    // default; remembered in localStorage `flip.music` (audio.js loadMusic
+    // / saveMusic); main.js sets it from there at start-up.
+    music: true,
     // The robot (character.js, CHARACTER.md "Moment map"):
     roundsStarted: 0,           // rounds started this session (he points at the dome in the first two)
     // performance.now() of the kid's last input on the current word, or of
