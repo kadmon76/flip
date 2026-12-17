@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=50">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=51">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -37,14 +37,23 @@
          as a cream glyph with no face, left of the mute toggle; main.js
          drops the round and goes to the theme's stage screen (B-217).
          The gear counter (BACKLOG B-218) shows on the theme screen only,
-         between the logo and the mute toggle: cogs.js fills it with a
+         between the logo and the toggles: cogs.js fills it with a
          brass cog drawn in code and the kid's gears in split-flap digits;
-         it takes no taps. -->
+         it takes no taps.
+         The music toggle (BACKLOG B-245) is left of the mute toggle on
+         every screen but the play screen and the boss (CSS keyed on
+         body[data-screen], where the back arrow is): two beamed eighth
+         notes as a cream glyph drawn in code, no face; while the music is
+         off they dim and a small cream cross shows at their lower right.
+         main.js sets class is-off and aria-pressed from state.music. -->
     <header class="app-header">
         <span class="app-title" role="img" aria-label="flip"><span class="flap">f</span><span class="flap">l</span><span class="flap">i</span><span class="flap">p</span></span>
         <span id="theme-gears" class="gear-counter header-gears" role="img" aria-label="gears"></span>
         <button id="play-back-btn" class="play-back-btn" type="button" aria-label="Back">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M19.5 12H5.5M11 5.5L4.5 12l6.5 6.5"/></svg>
+        </button>
+        <button id="music-btn" class="music-btn" type="button" aria-label="Music" aria-pressed="true">
+            <svg viewBox="0 0 22 22" aria-hidden="true"><g class="notes"><path d="M7 4.4L18 1.6V13.4H16.2V5.66L8.8 7.54V17.4H7Z"/><ellipse cx="4.6" cy="17.6" rx="3.9" ry="2.85" transform="rotate(-22 4.6 17.6)"/><ellipse cx="13.8" cy="13.6" rx="3.9" ry="2.85" transform="rotate(-22 13.8 13.6)"/></g><path class="cross" d="M17.8 16.8l3.2 3.2M21 16.8l-3.2 3.2"/></svg>
         </button>
         <button id="mute-btn" class="mute-btn" type="button" aria-label="Mute" aria-pressed="false">
             <svg class="icon-sound" viewBox="2.4 4.2 19.8 15.6" aria-hidden="true"><path class="body" d="M3 9.2h3.6L12 4.8v14.4l-5.4-4.4H3z"/><path class="line" d="M15.6 8.4a5.2 5.2 0 0 1 0 7.2"/></svg>

@@ -3,8 +3,8 @@
 // round of its stage), round flow (its progress recorded at the round
 // end; the struggle help, BACKLOG B-220: after three words in a row that
 // were not clean the next two are easier ones), the console controls
-// (check dome, reset lever, speaker), the header's mute toggle and the
-// play screen's back button, the kid-idle
+// (check dome, reset lever, speaker), the header's mute toggle, its music
+// toggle (BACKLOG B-245) and the play screen's back button, the kid-idle
 // timer, the dome-nudge timer and the press timer (BACKLOG B-226) for the
 // robot and his voice's frames,
 // the TV's lock (tv.js) and the picture's life after it (picture.js,
@@ -49,7 +49,7 @@ import { renderTv } from './tv.js';
 import { renderPicture } from './picture.js';
 import { winsUrl } from './wins.js';
 import { renderControls, domeAction, canReset, speakerAction, PRESS_MS } from './controls.js';
-import { speakWord, stopWord, init as initAudio, renderSound, loadMuted, saveMuted, voiceWave, peekLine, winSound, bossTick } from './audio.js';
+import { speakWord, stopWord, init as initAudio, renderSound, loadMuted, saveMuted, loadMusic, saveMusic, voiceWave, peekLine, winSound, bossTick } from './audio.js';
 import { starsFor } from './score.js';
 import { renderCelebrate } from './celebrate.js';
 import { add as addSticker, remove as removeSticker } from './stickers.js';
@@ -1655,6 +1655,27 @@ function onMute() {
     setState(muted ? { muted, speaking: false } : { muted });
 }
 
+// --- Header: the music toggle (BACKLOG B-245) ---
+
+// The toggle shows its two notes, or while the music is off the notes
+// dimmed with a small cross (class is-off; CSS), and says it in
+// aria-pressed. On every screen but the play screen and the boss (CSS,
+// where the back arrow is). The mute stays the master: muted, no music
+// plays whatever it shows (audio.js musicLevel).
+function renderMusic(state) {
+    const btn = $('music-btn');
+    btn.classList.toggle('is-off', !state.music);
+    btn.setAttribute('aria-pressed', String(state.music));
+}
+
+// Flip the music on or off and remember it (audio.js saveMusic); audio.js
+// fades it in or out on the change.
+function onMusic() {
+    const music = !state.music;
+    saveMusic(music);
+    setState({ music });
+}
+
 // --- Gallery (sticker book) screen ---
 
 // Opened from the theme screen only; Back returns there. Nothing else in
@@ -1710,6 +1731,7 @@ subscribe(renderCrate);       // after the stage map and the round end: a new ga
 subscribe(armCrate);          // a game just unlocked: its crate starts
 subscribe(renderMenuRobot);   // after the theme cards, the stage map, the round end and the crate: the robot on the menu screens, placed by them (B-243)
 subscribe(renderMute);
+subscribe(renderMusic);
 subscribe(renderSound);       // the robot's clips (character.js's table) and the mute
 
 // Every frame, the robot shows his voice (BACKLOG B-210): audio.js's
@@ -1738,6 +1760,7 @@ $('stickers-btn').addEventListener('click', onStickers);
 $('gallery-back-btn').addEventListener('click', onGalleryBack);
 $('stages-back-btn').addEventListener('click', onThemes);
 $('mute-btn').addEventListener('click', onMute);
+$('music-btn').addEventListener('click', onMusic);
 $('player-btn').addEventListener('click', onSwitchPlayer);
 $('picker-back-btn').addEventListener('click', onPickBack);
 $('namer-ok-btn').addEventListener('click', onNameOk);
@@ -1773,10 +1796,12 @@ renderScreens(state);
 setState({ players: loadPlayers().list });
 // The sounds (audio.js; nothing plays until the first gesture, and since
 // BACKLOG B-229 nothing downloads until the page is idle), then the
-// remembered mute flag. No level is read any more (BACKLOG B-215): a
+// remembered mute flag and music toggle (BACKLOG B-245; the music starts
+// with the first gesture). No level is read any more (BACKLOG B-215): a
 // `flip.level` left in the browser by an earlier version is ignored.
 initAudio();
 setState({ muted: loadMuted() });
+setState({ music: loadMusic() });
 // The kid's progress per theme (progress.js, BACKLOG B-217), for the
 // theme cards' bulbs and the stage map.
 setState({ progress: loadProgress() });

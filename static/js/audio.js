@@ -81,7 +81,19 @@
 //     end shows (stageSound, its schedule: stageSounds) and stops them when
 //     the kid leaves the round end before they played (stopStageSound).
 //     His `stage` line, in place of his end line, is his voice as ever
-//     (the stageCleared moment's lines, after the fanfare).
+//     (the stageCleared moment's lines, after the fanfare);
+//   - the music (BACKLOG B-245): "the lab radio", a lounge loop made in
+//     code (MUSIC_SCORE: 8 bars at 92 bpm in F major, vibraphone chords,
+//     a walking plucked bass, brushes, a theremin's tune on bars 5-8),
+//     queued a little ahead on the context's clock (musicEvents, the
+//     scheduler) so it never drifts or gaps, every source through its one
+//     gain. Its level by screen (MUSIC, musicLevel: the menu screens',
+//     a third of it under play, off on the boss screen), fading between
+//     them; it ducks under his voice and the word (duckLevel); it starts
+//     with the first gesture, fading in, and holds while the page is
+//     hidden. Its own toggle is state.music (localStorage `flip.music`,
+//     read and written only here: loadMusic / saveMusic); the mute stays
+//     the master. Nothing is fetched for it.
 // On iPhone the silent switch would mute all of the Web Audio sound: at
 // the first gesture the page asks to play like a media app
 // (navigator.audioSession, where there is one) and a silent clip made in
@@ -187,8 +199,10 @@ export const FILES = {
 // made in code), the round end's fanfare (B-230; made in code, before
 // his end line, not under it), the screw puzzle's sounds (B-236; made
 // in code), a new game's crate (B-237; made in code) and a stage
-// cleared's power-up and the thief's cackle (B-244; made in code).
-export const CHANNEL = { correct: 'voice', error: 'voice', swipe: 'fx', locked: 'voice', hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', stage: 'fx', word: 'voice', line: 'voice' };
+// cleared's power-up and the thief's cackle (B-244; made in code). The
+// music (B-245; made in code) is no voice either: it plays under
+// everything, ducking under his voice and the word.
+export const CHANNEL = { correct: 'voice', error: 'voice', swipe: 'fx', locked: 'voice', hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', stage: 'fx', music: 'fx', word: 'voice', line: 'voice' };
 
 // The TV's tune-in hiss (BACKLOG B-214, design/reference/tv-motion.html
 // hiss()): white noise `tail` s longer than the hiss, its first samples
@@ -1010,6 +1024,270 @@ export function saveMuted(muted, storage = globalThis.localStorage) {
     }
 }
 
+// --- The music: the lab radio (BACKLOG B-245) ---
+
+// "The lab radio": a lounge loop made here with Web Audio, no file and no
+// dependency, so nothing is fetched for it (B-229's start budget is
+// unchanged). 8 bars at 92 bpm in F major (about 20.9 s), looping on the
+// bar: vibraphone chords, a walking plucked bass, brushes on 2 and 4 and,
+// on bars 5-8, a theremin's tune. It plays on the menu screens, quieter
+// under play, not at all on the boss screen; it ducks under his voice and
+// the word; it has its own toggle (#music-btn, state.music, localStorage
+// `flip.music`, read and written only here); the mute stays the master.
+
+export const MUSIC_KEY = 'flip.music';
+
+// Where and how loud (starting values, DECISIONS 2026-12-17): the level of
+// its one gain on the menu screens (`menu`; his voice plays at 1 and the
+// effects through SFX_GAIN, 0.55), under play (`play`, a third of it) and
+// on the boss screen (`boss`: off, the thief's ticking clock is the music
+// there); the fade between levels (`fade` s: a screen change, the toggle,
+// unmuting, the page shown again) and its first start's (`fadeIn` s, after
+// the first gesture); the duck under his voice and the word (to `duck` of
+// its level, `duckDown` s down, `duckUp` s back up); the scheduler (it
+// queues notes `ahead` s ahead every `tickMs` ms, and skips the ones more
+// than `late` s behind, a page that stalled, rather than bunch them up).
+export const MUSIC = {
+    menu: 0.12,
+    play: 0.04,
+    boss: 0,
+    fade: 0.6,
+    fadeIn: 1.5,
+    duck: 0.35,
+    duckDown: 0.12,
+    duckUp: 0.6,
+    ahead: 0.1,
+    tickMs: 25,
+    late: 0.2,
+};
+
+// Which of MUSIC's levels each screen plays at (state.screen).
+export const MUSIC_SCREENS = {
+    start: 'menu',
+    theme: 'menu',
+    stages: 'menu',
+    'round-end': 'menu',
+    gallery: 'menu',
+    play: 'play',
+    boss: 'boss',
+};
+
+// The score, one table (starting values, DECISIONS 2026-12-17). Beats are
+// quarter notes counted from 0 in their bar; notes are MIDI numbers (69 =
+// A4, 440 Hz).
+//   chart     the chords, a bar a row; a bar of two changes at beat `split`
+//             (beat 3): | Fmaj7 | Dm7 | Gm7 | C7 | Fmaj7 | Dm7 | Gm7 C7 | F6 |
+//   voicings  the vibraphone's four notes of each chord, close and led by
+//             step from one to the next (F3 to G4)
+//   vibes     its hits in every bar, beat 1 and the "and" of 2; each plays
+//             the chord of the half beat after it, so bar 7's second hit is
+//             C7's, ahead of its beat 3, as a comping player does
+//   bass      the walking bass, a note a beat, each bar's last leading by
+//             step (or V to I) into the next bar's root
+//   brushes   beats 2 and 4
+//   theremin  its tune on bars 5-8: [bar (1-8), beat, note, beats long];
+//             chord tones of each bar, a long-short-long figure climbing a
+//             chord a bar and coming home to F
+export const MUSIC_SCORE = {
+    bpm: 92,
+    beats: 4,
+    bars: 8,
+    chart: [['Fmaj7'], ['Dm7'], ['Gm7'], ['C7'], ['Fmaj7'], ['Dm7'], ['Gm7', 'C7'], ['F6']],
+    split: 2,
+    voicings: {
+        Fmaj7: [53, 57, 60, 64],
+        Dm7: [53, 57, 60, 62],
+        Gm7: [55, 58, 62, 65],
+        C7: [55, 58, 60, 64],
+        F6: [53, 57, 60, 62],
+    },
+    vibes: [0, 1.5],
+    bass: [
+        [41, 45, 48, 52],
+        [50, 48, 45, 44],
+        [43, 46, 50, 49],
+        [48, 46, 43, 40],
+        [41, 43, 45, 48],
+        [50, 45, 41, 42],
+        [43, 50, 48, 40],
+        [41, 45, 50, 48],
+    ],
+    brushes: [1, 3],
+    theremin: [
+        [5, 0, 69, 1.5], [5, 1.5, 72, 0.5], [5, 2, 76, 2],
+        [6, 0, 74, 1.5], [6, 1.5, 77, 0.5], [6, 2, 81, 2],
+        [7, 0, 79, 1.5], [7, 1.5, 77, 0.5], [7, 2, 76, 2],
+        [8, 0, 77, 3],
+    ],
+};
+
+// How each part sounds (starting values, DECISIONS 2026-12-17); `peak` is
+// a note's gain before the music's one gain (MUSIC's level):
+//   vibes     a sine and its quiet 4th partial (`partial` times the note,
+//             at `partialGain` of it), `attack` s up, `decay` s down; the
+//             whole part through a tremolo of `tremolo` Hz swinging its
+//             gain between 1 - 2 * `depth` and 1
+//   bass      a `type` wave low-passed at `lowpass` Hz, `attack` s up and
+//             `decay` s down: plucked
+//   brush     band-passed noise (`band` Hz, `q`), swelling up over `swell`
+//             s and away over `fall` s
+//   theremin  a sine, its pitch swung `cents` either way at `vibrato` Hz,
+//             `attack` s up, gliding `glide` s from note to note, `release`
+//             s down after its last
+export const MUSIC_PARTS = {
+    vibes: { peak: 0.16, partial: 4, partialGain: 0.15, attack: 0.005, decay: 1.6, tremolo: 4.5, depth: 0.25 },
+    bass: { type: 'triangle', peak: 0.55, lowpass: 700, attack: 0.008, decay: 0.35 },
+    brush: { peak: 0.18, band: 2800, q: 0.7, swell: 0.12, fall: 0.16 },
+    theremin: { peak: 0.26, attack: 0.08, glide: 0.06, vibrato: 5.5, cents: 22, release: 0.25 },
+};
+
+// The frequency of MIDI note `m` (Hz).
+export function midiHz(m) {
+    return 440 * 2 ** ((m - 69) / 12);
+}
+
+// Seconds a bar, and the loop's length (seconds).
+export function barLength(score = MUSIC_SCORE) {
+    return score.beats * 60 / score.bpm;
+}
+
+export function loopLength(score = MUSIC_SCORE) {
+    return score.bars * barLength(score);
+}
+
+// The chord sounding at `beat` of bar `bar` (from 0).
+function chordAt(score, bar, beat) {
+    const names = score.chart[bar];
+    return names[names.length > 1 && beat >= score.split ? 1 : 0];
+}
+
+// One loop's notes in time order, `at` in seconds from its start:
+// { part: 'vibes' | 'bass' | 'brush' | 'theremin', at, f (Hz; null for a
+// brush), bar (1-8), beat }; a vibes note has its `chord`; a theremin note
+// its `dur` (s), `glide` (it follows the note before with no rest: its
+// voice glides on from that note's `from`, Hz) and `end` (a rest or the
+// loop's end comes after it: its voice is let go).
+export function musicLoop(score = MUSIC_SCORE) {
+    const beat = 60 / score.bpm;
+    const at = (bar, b) => (bar * score.beats + b) * beat;
+    const out = [];
+    for (let bar = 0; bar < score.bars; bar++) {
+        for (const b of score.vibes) {
+            const chord = chordAt(score, bar, b + 0.5);
+            for (const m of score.voicings[chord]) out.push({ part: 'vibes', at: at(bar, b), f: midiHz(m), bar: bar + 1, beat: b, chord });
+        }
+        score.bass[bar].forEach((m, b) => out.push({ part: 'bass', at: at(bar, b), f: midiHz(m), bar: bar + 1, beat: b }));
+        for (const b of score.brushes) out.push({ part: 'brush', at: at(bar, b), f: null, bar: bar + 1, beat: b });
+    }
+    const pos = (n) => (n[0] - 1) * score.beats + n[1];
+    score.theremin.forEach((n, i) => {
+        const prev = score.theremin[i - 1];
+        const next = score.theremin[i + 1];
+        const glide = !!prev && pos(prev) + prev[3] === pos(n);
+        out.push({
+            part: 'theremin', at: at(n[0] - 1, n[1]), f: midiHz(n[2]), bar: n[0], beat: n[1], dur: n[3] * beat,
+            glide, from: glide ? midiHz(prev[2]) : null, end: !next || pos(n) + n[3] !== pos(next),
+        });
+    });
+    return out.sort((a, b) => a.at - b.at);
+}
+
+// A memo of musicLoop per score table, so the scheduler's tick (every
+// MUSIC.tickMs) does not build and sort the loop's 122 notes again: the
+// loop is a pure function of its score, and a score is never changed once
+// made. Not state: nothing reads it but loopOf, and dropping it changes
+// nothing but the time taken.
+const loops = new WeakMap();
+
+function loopOf(score) {
+    let loop = loops.get(score);
+    if (!loop) {
+        loop = musicLoop(score);
+        loops.set(score, loop);
+    }
+    return loop;
+}
+
+// The notes that start in the window [from, to) of the music's own time
+// (seconds from its start, the loop running on and on): every note once,
+// also across the loop's end, `at` moved into that time and `loop` the
+// round of the loop it is in (from 0); each a new object (the memo's
+// notes are never handed out).
+export function musicEvents(from, to, score = MUSIC_SCORE) {
+    const out = [];
+    if (!(to > from)) return out;
+    const len = loopLength(score);
+    const loop = loopOf(score);
+    for (let k = Math.floor(from / len); k * len < to; k++) {
+        for (const e of loop) {
+            const at = k * len + e.at;
+            if (at >= from && at < to) out.push({ ...e, at, loop: k });
+        }
+    }
+    return out;
+}
+
+// Where the music starts again after it stopped at `pos` (its own time,
+// seconds): the start of the bar it was in, inside the loop.
+export function musicResume(pos, score = MUSIC_SCORE) {
+    const len = loopLength(score);
+    const inLoop = ((pos % len) + len) % len;
+    const bar = barLength(score);
+    return Math.min(len - bar, Math.floor(inLoop / bar + 1e-9) * bar);
+}
+
+// The music's level on `screen` (MUSIC_SCREENS, MUSIC), with its toggle
+// `on` (state.music) and the mute (state.muted): the mute is the master,
+// so muted or toggled off it is 0 whatever the screen; a screen it does
+// not know is 0.
+export function musicLevel(screen, on = true, muted = false) {
+    if (muted || !on) return 0;
+    const where = MUSIC_SCREENS[screen];
+    return where ? MUSIC[where] : 0;
+}
+
+// How long a start fades in: its first start since the page loaded, after
+// the first gesture, `fadeIn`; any later one (the toggle, unmuting, back
+// from the boss, the page shown again) `fade`.
+export function musicFadeIn(first) {
+    return first ? MUSIC.fadeIn : MUSIC.fade;
+}
+
+// The duck at context time `now` (a factor of the music's level): `duck`
+// while the speaker's word plays (`speaking`) or one of `voices` ({ at,
+// end }: his voice's clips, also the word he says, with the context times
+// they start and end) sounds or is due within `duckDown` (so it is down
+// when he starts), else 1.
+export function duckLevel(voices = [], now = 0, speaking = false) {
+    const on = !!speaking || voices.some((v) => now >= v.at - MUSIC.duckDown && now < v.end);
+    return on ? MUSIC.duck : 1;
+}
+
+// Seconds the duck takes from `from` to `to`: down fast, back up slowly.
+export function duckSecs(from, to) {
+    return to < from ? MUSIC.duckDown : MUSIC.duckUp;
+}
+
+// The remembered toggle: on unless the key holds 'false' (on by default);
+// storage that cannot be read is on.
+export function loadMusic(storage = globalThis.localStorage) {
+    try {
+        return storage.getItem(MUSIC_KEY) !== 'false';
+    } catch (e) {
+        return true;
+    }
+}
+
+// Remember the toggle as 'true' / 'false'; storage that cannot be written
+// is ignored (the toggle still works for this visit).
+export function saveMusic(on, storage = globalThis.localStorage) {
+    try {
+        storage.setItem(MUSIC_KEY, on ? 'true' : 'false');
+    } catch (e) {
+        // nothing to do
+    }
+}
+
 // --- Playback ---
 
 // The robot's clips and the swipe play through the Web Audio API, not
@@ -1038,7 +1316,7 @@ let ctx = null;             // the AudioContext, made on the first gesture
 // (BACKLOG B-229: a clip a pool at first, one more after each play), and a
 // file two pools name ('hmm no' in error and locked) has one.
 const soundClips = new Map();
-const live = new Set();     // sources now playing (or due, B-224): the pooled clips, his new voice's (B-223, B-224), the TV's hiss (B-214), the win's chime (B-227), a word's own win's sounds (B-228), the round end's fanfare (B-230), the boss's sounds (B-232), the screw puzzle's (B-236), a new game's crate (B-237), the runner's (B-240) and a stage cleared's (B-244), { src, kind }
+const live = new Set();     // sources now playing (or due, B-224): the pooled clips, his new voice's (B-223, B-224), the TV's hiss (B-214), the win's chime (B-227), a word's own win's sounds (B-228), the round end's fanfare (B-230), the boss's sounds (B-232), the screw puzzle's (B-236), a new game's crate (B-237), the runner's (B-240), a stage cleared's (B-244) and the music's (B-245), { src, kind }; his voice's also with `at` and `end`, the context times it starts and ends (the music's duck)
 // When his voice last went quiet (BACKLOG B-226): the performance.now() ms
 // at which a clip of his voice last ended or was cut (-Infinity before he
 // ever spoke), for the quiet gap (character.js CHATTER.TALK_GAP, saysLine).
@@ -1258,6 +1536,8 @@ function loadWord(s) {
 // warning.
 export function init() {
     for (const type of UNLOCK_EVENTS) document.addEventListener(type, unlock, true);
+    // the music holds while the page is hidden (BACKLOG B-245)
+    document.addEventListener('visibilitychange', () => tuneMusic(state));
     afterIdle(open);
 }
 
@@ -1325,6 +1605,8 @@ function unlock() {
             // nothing to do
         }
         keepAlive = silentLoop();
+        // the music starts with the first gesture, fading in (BACKLOG B-245)
+        tuneMusic(state);
     }
     keepAwake();
     if (ctx.state === 'running') return;
@@ -1402,11 +1684,15 @@ function start(buffer, kind, then = null, wait = 0) {
         src.buffer = buffer;
         src.connect(CHANNEL[kind] === 'voice' && analyser ? analyser : ctx.destination);
         const entry = { src, kind };
+        // when it sounds, for the music's duck (BACKLOG B-245)
+        entry.at = (ctx.currentTime || 0) + Math.max(0, wait);
+        entry.end = entry.at + (buffer.duration || 0);
         live.add(entry);
         src.onended = () => {
             if (gone(entry) && then) then();
         };
         src.start(wait > 0 ? ctx.currentTime + wait : 0);
+        if (CHANNEL[kind] === 'voice') musicDuck();
     } catch (e) {
         // stay silent, no console error
     }
@@ -1942,6 +2228,324 @@ export function stopStageSound() {
     }
 }
 
+// --- The music (BACKLOG B-245) ---
+
+// The music's engine: audio engine handles, not game state (CLAUDE.md
+// "audio.js"); no other module reads them and nothing decides game logic
+// from them (whether it should play is state: the screen, state.music,
+// state.muted). `out` is its one gain (its level: MUSIC by screen, and the
+// fades), `duck` the duck under his voice and the word, `parts` a gain per
+// part into the duck, `noise` the brushes' noise (made once); `timer` the
+// scheduler's interval while it plays and `stopping` the timeout that
+// stops it once a fade to silence has played; `t0` the context time of
+// its own time's 0 and `next` how far (its own time) its notes are
+// queued; `level` the level it plays at or fades to (0: stopped or
+// stopping), `ducked` the duck it is at or going to; `voice` the
+// theremin's voice sounding now; `held` where it starts again (a bar's
+// start); `started` whether it has started since the page loaded (its
+// first start fades in over MUSIC.fadeIn); `broken`, a context that could
+// not make it (no music then, no error). Its sources are kept in `live`
+// as 'music', so the mute stops them.
+const music = {
+    out: null, duck: null, parts: null, noise: null,
+    timer: null, stopping: null, t0: 0, next: 0,
+    level: 0, ducked: 1, voice: null, held: 0, started: false, broken: false,
+};
+
+// Each source of the music joins the playing ones as 'music' until it
+// ends, so the mute stops it, and so does the music stopping.
+function keepMusic(...sources) {
+    for (const src of sources) {
+        const entry = { src, kind: 'music' };
+        live.add(entry);
+        src.onended = () => live.delete(entry);
+    }
+}
+
+// `param` goes from where it is now to `to` over `secs`, in a straight
+// line (a fade or the duck; one taking over from one still going).
+function glideTo(param, to, secs) {
+    const now = ctx.currentTime || 0;
+    const from = param.value;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(from, now);
+    param.linearRampToValueAtTime(to, now + secs);
+}
+
+// The music's graph, made once: every part's gain into the duck, the
+// duck into its one gain, that gain to the speakers (silent until a
+// start fades it in). False where the context cannot make it.
+function musicGraph() {
+    if (music.out) return true;
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    const duck = ctx.createGain();
+    duck.gain.value = 1;
+    const parts = {};
+    for (const part of Object.keys(MUSIC_PARTS)) {
+        parts[part] = ctx.createGain();
+        parts[part].gain.value = part === 'vibes' ? 1 - MUSIC_PARTS.vibes.depth : 1;
+        parts[part].connect(duck);
+    }
+    const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    duck.connect(out);
+    out.connect(ctx.destination);
+    Object.assign(music, { out, duck, parts, noise });
+    return true;
+}
+
+// A note of the score (musicEvents) at context time `t`, each part as
+// MUSIC_PARTS says, into its part's gain.
+function playNote(e, t) {
+    const P = MUSIC_PARTS;
+    if (e.part === 'vibes') {
+        const v = P.vibes;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(v.peak, t + v.attack);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + v.attack + v.decay);
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(e.f, t);
+        const o4 = ctx.createOscillator();
+        o4.type = 'sine';
+        o4.frequency.setValueAtTime(e.f * v.partial, t);
+        const g4 = ctx.createGain();
+        g4.gain.value = v.partialGain;
+        o.connect(g);
+        o4.connect(g4);
+        g4.connect(g);
+        g.connect(music.parts.vibes);
+        const end = t + v.attack + v.decay + 0.05;
+        for (const src of [o, o4]) { src.start(t); src.stop(end); }
+        keepMusic(o, o4);
+    } else if (e.part === 'bass') {
+        const b = P.bass;
+        const o = ctx.createOscillator();
+        o.type = b.type;
+        o.frequency.setValueAtTime(e.f, t);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = b.lowpass;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(b.peak, t + b.attack);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + b.attack + b.decay);
+        o.connect(lp);
+        lp.connect(g);
+        g.connect(music.parts.bass);
+        o.start(t);
+        o.stop(t + b.attack + b.decay + 0.05);
+        keepMusic(o);
+    } else if (e.part === 'brush') {
+        const b = P.brush;
+        const s = ctx.createBufferSource();
+        s.buffer = music.noise;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = b.band;
+        bp.Q.value = b.q;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(b.peak, t + b.swell);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + b.swell + b.fall);
+        s.connect(bp);
+        bp.connect(g);
+        g.connect(music.parts.brush);
+        s.start(t, Math.random() * 0.5);
+        s.stop(t + b.swell + b.fall + 0.05);
+        keepMusic(s);
+    } else if (e.part === 'theremin') {
+        theremin(e, t);
+    }
+}
+
+// The theremin's voice `v` is let go at context time `at`: its gain falls
+// from its peak to silence over `release`, and it stops just after, so no
+// voice of it is ever left sounding.
+function letGo(v, at) {
+    const T = MUSIC_PARTS.theremin;
+    v.gain.gain.cancelScheduledValues(at);
+    v.gain.gain.setValueAtTime(T.peak, at);
+    v.gain.gain.linearRampToValueAtTime(0.0001, at + T.release);
+    v.osc.stop(at + T.release + 0.05);
+    v.lfo.stop(at + T.release + 0.05);
+}
+
+// A theremin note at context time `t`: the first of a phrase (or one with
+// no voice sounding, the music started again mid-phrase) starts a voice,
+// a sine with its vibrato swinging its pitch, rising over `attack`; the
+// next ones glide its pitch from the note before over `glide`; after the
+// last (`end`) it is let go over `release`. A voice still sounding when a
+// new one starts (its last note was skipped, a page that stalled) is let
+// go as the new one starts.
+function theremin(e, t) {
+    const T = MUSIC_PARTS.theremin;
+    let v = music.voice;
+    if (v && !e.glide) {
+        letGo(v, t);
+        v = music.voice = null;
+    }
+    if (!v || !e.glide) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(e.f, t);
+        const lfo = ctx.createOscillator();
+        lfo.type = 'sine';
+        lfo.frequency.value = T.vibrato;
+        const depth = ctx.createGain();
+        depth.gain.value = T.cents;
+        lfo.connect(depth);
+        depth.connect(osc.detune);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(T.peak, t + T.attack);
+        osc.connect(gain);
+        gain.connect(music.parts.theremin);
+        osc.start(t);
+        lfo.start(t);
+        keepMusic(osc, lfo);
+        v = music.voice = { osc, lfo, gain };
+    } else {
+        v.osc.frequency.setValueAtTime(e.from, t);
+        v.osc.frequency.exponentialRampToValueAtTime(e.f, t + T.glide);
+    }
+    if (e.end) {
+        letGo(v, t + e.dur);
+        music.voice = null;
+    }
+}
+
+// The duck follows his voice and the word (duckLevel): his clips in
+// `live` (with the context times they start and end, start()) and
+// state.speaking (the speaker's word); a change glides the duck there,
+// down in MUSIC.duckDown, back up in MUSIC.duckUp.
+function musicDuck() {
+    if (!music.duck || !music.timer) return;
+    const voices = [...live].filter((entry) => CHANNEL[entry.kind] === 'voice' && typeof entry.at === 'number');
+    const to = duckLevel(voices, ctx.currentTime || 0, state.speaking);
+    if (to === music.ducked) return;
+    glideTo(music.duck.gain, to, duckSecs(music.ducked, to));
+    music.ducked = to;
+}
+
+// The scheduler, every MUSIC.tickMs while the music plays: the notes from
+// where it has queued to MUSIC.ahead s past now (its own time, from the
+// context's clock, so it never drifts), at their times (start(when)), so
+// there is never a gap; notes further behind than MUSIC.late (a page that
+// stalled) are skipped. A stall that skipped the theremin's last note
+// (`end`) lets its voice go now, or it would drone on. Then the duck.
+function musicTick() {
+    if (!ctx || !music.timer) return;
+    try {
+        const now = (ctx.currentTime || 0) - music.t0;
+        const from = Math.max(music.next, now - MUSIC.late);
+        const to = now + MUSIC.ahead;
+        if (music.voice && from > music.next
+            && musicEvents(music.next, from).some((e) => e.part === 'theremin' && e.end)) {
+            letGo(music.voice, ctx.currentTime || 0);
+            music.voice = null;
+        }
+        if (to > from) {
+            for (const e of musicEvents(from, to)) playNote(e, music.t0 + e.at);
+            music.next = to;
+        }
+        musicDuck();
+    } catch (e) {
+        // a note that cannot play is skipped; the loop goes on
+    }
+}
+
+// The music starts, from where it was held (a bar's start), its one gain
+// fading from silence to `level` over `secs`, the vibes' tremolo running,
+// the scheduler queuing.
+function musicStart(level, secs) {
+    if (!musicGraph()) return;
+    const now = ctx.currentTime || 0;
+    music.duck.gain.cancelScheduledValues(now);
+    music.duck.gain.setValueAtTime(1, now);
+    music.out.gain.cancelScheduledValues(now);
+    music.out.gain.setValueAtTime(0, now);
+    music.out.gain.linearRampToValueAtTime(level, now + secs);
+    const v = MUSIC_PARTS.vibes;
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = v.tremolo;
+    const depth = ctx.createGain();
+    depth.gain.value = v.depth;
+    lfo.connect(depth);
+    depth.connect(music.parts.vibes.gain);
+    lfo.start(now);
+    keepMusic(lfo);
+    music.t0 = now + 0.05 - music.held;
+    music.next = music.held;
+    music.voice = null;
+    music.ducked = 1;
+    music.level = level;
+    music.started = true;
+    music.timer = setInterval(musicTick, MUSIC.tickMs);
+    musicTick();
+}
+
+// The music stops at once: the scheduler, every source of it; it starts
+// again from the start of the bar it was in (musicResume; where it was
+// held, if it stops before it got there).
+function musicStop() {
+    clearInterval(music.timer);
+    clearTimeout(music.stopping);
+    music.timer = null;
+    music.stopping = null;
+    music.held = musicResume(Math.max(music.held, (ctx.currentTime || 0) - music.t0));
+    for (const entry of [...live]) {
+        if (entry.kind === 'music') stopSource(entry);
+    }
+    music.voice = null;
+    music.level = 0;
+    if (music.out) {
+        const now = ctx.currentTime || 0;
+        music.out.gain.cancelScheduledValues(now);
+        music.out.gain.setValueAtTime(0, now);
+    }
+}
+
+// The music follows state `s` (renderSound, the first gesture, the page
+// hidden or shown again): its level is musicLevel of the screen, the
+// toggle and the mute, and 0 while the page is hidden. A start fades in
+// (musicFadeIn: over MUSIC.fadeIn the first time, after the first
+// gesture; never before it, as there is no context); a change of level
+// fades over MUSIC.fade; to 0 it fades out and then stops, or at once when
+// muted or hidden (it holds: it starts again from that bar). Before the
+// first gesture, nothing.
+function tuneMusic(s) {
+    if (!ctx || music.broken) return;
+    const hidden = !!(globalThis.document && globalThis.document.hidden);
+    const level = hidden ? 0 : musicLevel(s.screen, s.music, s.muted);
+    const cut = !!s.muted || hidden;
+    try {
+        if (level === 0) {
+            if (music.timer && cut) musicStop();
+            else if (music.timer && music.level !== 0) {
+                glideTo(music.out.gain, 0, MUSIC.fade);
+                music.level = 0;
+                music.stopping = setTimeout(musicStop, MUSIC.fade * 1000);
+            }
+        } else if (!music.timer) {
+            musicStart(level, musicFadeIn(!music.started));
+        } else if (level !== music.level) {
+            clearTimeout(music.stopping);
+            music.stopping = null;
+            glideTo(music.out.gain, level, MUSIC.fade);
+            music.level = level;
+        }
+        musicDuck();
+    } catch (e) {
+        // no music here (a context that cannot make it); the game plays on
+        music.broken = true;
+    }
+}
+
 // The boss's sounds still playing or due stop (leaving the boss, a new
 // one).
 function stopBoss() {
@@ -2051,7 +2655,9 @@ let last = { snap: NONE, muted: false, boss: null };
 // once a round has started and the new word's picture has locked
 // (BACKLOG B-229, pump: holdsPools). On mute everything playing
 // stops and the silent loop pauses; while muted nothing plays; on unmute
-// the silent loop plays again (B-227).
+// the silent loop plays again (B-227). The music (BACKLOG B-245) follows
+// the screen, its toggle and the mute on every state change, and its duck
+// the word (state.speaking).
 export function renderSound(state) {
     const snap = snapshot(state);
     const prev = last;
@@ -2065,6 +2671,8 @@ export function renderSound(state) {
     // a boss left or a new one: its sounds still playing or due stop
     if (prev.boss && (!boss || newBoss)) stopBoss();
     pump();
+    // the music's level by screen, toggle and mute, and its duck (BACKLOG B-245)
+    tuneMusic(state);
     if (state.muted) {
         if (!prev.muted) silence();
         return;

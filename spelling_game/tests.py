@@ -2484,11 +2484,12 @@ class AudioTests(TestCase):
         # word he says on a correct check and his lines (B-223, B-224) are
         # his voice; the boss's sounds (B-232) are effects too, and so are
         # the screw puzzle's (B-236), a new game's crate's (B-237) and the
-        # runner's (B-240) and a stage cleared's (B-244)
+        # runner's (B-240) and a stage cleared's (B-244); the music (B-245)
+        # is no voice either
         self.assertEqual(self.run_node("out(a.CHANNEL);"),
                          {'correct': 'voice', 'error': 'voice', 'swipe': 'fx', 'locked': 'voice', 'hiss': 'fx',
                           'chime': 'fx', 'sfx': 'fx', 'fanfare': 'fx', 'boss': 'fx', 'screw': 'fx', 'crate': 'fx', 'runner': 'fx',
-                          'stage': 'fx', 'word': 'voice', 'line': 'voice'})
+                          'stage': 'fx', 'music': 'fx', 'word': 'voice', 'line': 'voice'})
 
     def test_mute_flag_is_remembered_in_flip_muted(self):
         self.assertEqual(self.run_node(
@@ -2511,7 +2512,8 @@ class AudioTests(TestCase):
         # it and plays one silent sample (iOS opens the output on that),
         # then the clips decode. The listeners stay: a later gesture finding the context
         # suspended (the phone switched apps) resumes it again; one
-        # finding it running does nothing.
+        # finding it running does nothing. Since B-245 it also listens for
+        # the page hidden or shown (the music holds while it is hidden).
         self.assertEqual(self.run_node(
             "Math.random = () => 0;"
             "a.init(); const before = [fetched.length, new Set(fetched).size, fetched.filter((u) => u === '/static/voice/manifest.json').length,"
@@ -2522,10 +2524,10 @@ class AudioTests(TestCase):
             "listeners.click(); const quiet = [ctxs.length, c.resumes];"
             "c.state = 'interrupted'; listeners.pointerup();"
             "out([before, early, first, pools, after, quiet, [c.state, c.resumes], Object.keys(listeners).length]);"),
-            [[1, 1, 1, 0, 0, ['click', 'keydown', 'pointerup', 'touchend']], 0,
+            [[1, 1, 1, 0, 0, ['click', 'keydown', 'pointerup', 'touchend', 'visibilitychange']], 0,
              [1, 'running', 1, ['silence']],
              ['correct/bingo.mp3', 'error/actually that is cleverly wrong.mp3', 'swipe/swipe1.mp3', 'error/hmm no.mp3'],
-             ['swipe'], [1, 1], ['running', 2], 4])
+             ['swipe'], [1, 1], ['running', 2], 5])
 
     def test_no_web_audio_means_silent_not_broken(self):
         self.assertEqual(self.run_node(
@@ -10689,7 +10691,7 @@ class MomentLinesTests(TestCase):
         strip = lambda t: re.sub(r'/\*.*?\*/|//[^\n]*', '', t, flags=re.S)
         js = self.ROOT / 'static' / 'js'
         main = strip((js / 'main.js').read_text())
-        self.assertIn("import { speakWord, stopWord, init as initAudio, renderSound, loadMuted, saveMuted, voiceWave, peekLine, winSound, bossTick } from './audio.js';", main)
+        self.assertIn("import { speakWord, stopWord, init as initAudio, renderSound, loadMuted, saveMuted, loadMusic, saveMusic, voiceWave, peekLine, winSound, bossTick } from './audio.js';", main)
         self.assertIn('subscribe((s) => renderRobot(s, peekLine));', main)
         self.assertNotIn('subscribe(renderRobot);', main)
         audio = strip(self.MODULE.read_text())
@@ -20299,3 +20301,544 @@ class StageClearTests(TestCase):
             self.assertIn(decl, self.rule(sel))
         self.assertNotRegex(css, r'\n\.crate-mini \.cr-')
         self.assertLess(css.index('\n.crate.crate-mini .cr-wood'), css.index('\n.crate .cr-wood'))
+
+
+class MusicTests(TestCase):
+    """The music on the menus (BACKLOG B-245): "the lab radio", a lounge
+    loop made in code in audio.js (MUSIC_SCORE: 8 bars at 92 bpm in F
+    major, vibraphone chords, a walking bass, brushes, a theremin's tune on
+    bars 5-8), queued about 0.1 s ahead on the context's clock (musicEvents,
+    the scheduler), every source through one music gain and kept in `live`;
+    its level by screen, toggle and mute (MUSIC, musicLevel), 600 ms fades,
+    the duck under his voice and the word (duckLevel), a 1.5 s fade-in after
+    the first gesture and never before, held while the page is hidden;
+    its toggle #music-btn (state.music, localStorage `flip.music` in
+    audio.js only)."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    MODULE = ROOT / 'static' / 'js' / 'audio.js'
+    STATE = ROOT / 'static' / 'js' / 'state.js'
+
+    # A stand-in AudioContext that keeps every node it makes (`nodes`: kind,
+    # what it connects to, its params' calls, start / stop times), timers
+    # the test runs by hand (`intervals`: setInterval; `later`: a
+    # setTimeout of 100 ms or more, due on the fake clock), a document with
+    # `hidden` and its listeners, fetch recorded in `fetched`, and an idle
+    # that comes at once. `go(sec)` moves the context's clock and the fake
+    # clock on in 25 ms steps, running the intervals and the timeouts due.
+    PRELUDE = r"""
+        const listeners = {}; const fetched = []; const ctxs = []; const nodes = [];
+        let NOW = 1000; performance.now = () => NOW;
+        globalThis.Audio = class { constructor(src) { this.src = src; this.paused = true; this.on = {}; }
+            addEventListener(t, fn) { this.on[t] = fn; } play() { this.paused = false; return Promise.resolve(); } pause() { this.paused = true; } };
+        globalThis.fetch = (url) => { fetched.push(url);
+            return Promise.resolve({ ok: true, json: () => Promise.resolve({ clips: {} }), arrayBuffer: () => Promise.resolve({ url }) }); };
+        const param = (v) => { const p = { value: v, calls: [],
+            setValueAtTime(x, t) { p.calls.push(['set', x, t]); }, linearRampToValueAtTime(x, t) { p.calls.push(['lin', x, t]); },
+            exponentialRampToValueAtTime(x, t) { p.calls.push(['exp', x, t]); }, cancelScheduledValues(t) { p.calls.push(['cancel', t]); } }; return p; };
+        const node = (c, kind, params) => { const n = { kind, to: [], stops: [], at: null, made: c.currentTime,
+            connect(t) { n.to.push(t); }, disconnect() {},
+            start(t, off) { n.at = t === undefined ? c.currentTime : t; }, stop(t) { n.stops.push(t === undefined ? 'now' : t); } };
+            for (const [k, v] of Object.entries(params)) n[k] = param(v); nodes.push(n); return n; };
+        globalThis.AudioContext = class {
+            constructor() { this.state = 'suspended'; this.currentTime = 0; this.sampleRate = 8000; this.destination = { kind: 'dest' }; ctxs.push(this); }
+            resume() { this.state = 'running'; return Promise.resolve(); }
+            createGain() { return node(this, 'gain', { gain: 1 }); }
+            createOscillator() { const o = node(this, 'osc', { frequency: 440, detune: 0 }); o.type = 'sine'; return o; }
+            createBiquadFilter() { const f = node(this, 'filter', { frequency: 350, Q: 1 }); f.type = 'lowpass'; return f; }
+            createBufferSource() { return node(this, 'src', { playbackRate: 1 }); }
+            createBuffer(ch, len, rate) { return { duration: len / rate, getChannelData: () => new Float32Array(len) }; }
+            createAnalyser() { const a = node(this, 'analyser', {}); a.getByteTimeDomainData = () => {}; return a; }
+            decodeAudioData(d) { return Promise.resolve({ url: d.url, duration: 1 }); } };
+        globalThis.document = { hidden: false, addEventListener(t, fn) { listeners[t] = fn; } };
+        globalThis.requestIdleCallback = (fn) => fn();
+        const intervals = []; const later = []; let CLOCK = 0; const realTimeout = setTimeout; const realClear = clearTimeout;
+        globalThis.setInterval = (fn, ms) => { const t = { fn, ms, on: true }; intervals.push(t); return t; };
+        globalThis.clearInterval = (t) => { if (t) t.on = false; };
+        globalThis.setTimeout = (fn, ms, ...args) => { if (ms >= 100) { const t = { fn, ms, due: CLOCK + ms, on: true }; later.push(t); return t; } return realTimeout(fn, ms, ...args); };
+        globalThis.clearTimeout = (t) => { if (t && t.fn) t.on = false; else realClear(t); };
+        const ticking = () => intervals.filter((t) => t.on).length;
+        const go = (sec) => { const c = ctxs[0]; for (let i = 0; i < Math.round(sec / 0.025); i++) { c.currentTime = Math.round((c.currentTime + 0.025) * 1e6) / 1e6; CLOCK += 25;
+            for (const t of intervals) if (t.on) t.fn();
+            for (const t of later) if (t.on && t.due <= CLOCK) { t.on = false; t.fn(); } } };
+        const a = await import(%(audio)s);
+        const S = await import(%(state)s);
+        const out = (v) => console.log(JSON.stringify(v));
+        const tick = () => new Promise((r) => realTimeout(r, 0));
+        const settle = async () => { for (let i = 0; i < 6; i++) await tick(); };
+        const r6 = (x) => Math.round(x * 1e6) / 1e6;
+        // the music's one gain (to the speakers), its duck (into it), the
+        // notes it has started (oscillators and the brushes' noise, not the
+        // silent unlock sample), and whether a node reaches the music's gain
+        const dest = () => ctxs[0].destination;
+        const musicOut = () => nodes.find((n) => n.kind === 'gain' && n.to.includes(dest()));
+        const musicDuck = () => nodes.find((n) => n.kind === 'gain' && n.to.includes(musicOut()));
+        const reaches = (n, target, seen = new Set()) => { if (n === target) return true; if (!n || seen.has(n)) return false; seen.add(n);
+            return (n.to || []).some((t) => reaches(t.node || t, target, seen) || (nodes.find((m) => Object.values(m).includes(t)) && reaches(nodes.find((m) => Object.values(m).includes(t)), target, seen))); };
+        const sources = () => nodes.filter((n) => (n.kind === 'osc' || n.kind === 'src') && n.at !== null && !n.to.includes(dest()));
+        const musicSources = () => sources().filter((n) => reaches(n, musicOut()));
+        const last = (p, k = 1) => p.calls.slice(-k);
+        S.subscribe(a.renderSound);
+    """
+
+    def setUp(self):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+
+    def run_node(self, body, timeout=30):
+        script = self.PRELUDE % {'audio': json.dumps(self.MODULE.as_uri()), 'state': json.dumps(self.STATE.as_uri())} + body
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=timeout)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def css(self):
+        return re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+
+    def rule(self, selector):
+        return re.search(r'\n' + re.escape(selector) + r'\s*{([^}]*)}', self.css()).group(1)
+
+    # --- the pure part ---
+
+    def test_music_its_levels_fades_duck_and_scheduler(self):
+        music, screens = self.run_node("out([a.MUSIC, a.MUSIC_SCREENS]);")
+        self.assertEqual(music['menu'], 0.12)
+        self.assertAlmostEqual(music['play'], music['menu'] / 3)         # a third of it under play
+        self.assertEqual(music['boss'], 0)                                # off: his ticking clock is the music there
+        self.assertEqual((music['fade'], music['fadeIn']), (0.6, 1.5))
+        self.assertEqual((music['duck'], music['duckDown'], music['duckUp']), (0.35, 0.12, 0.6))
+        self.assertEqual((music['ahead'], music['tickMs'], music['late']), (0.1, 25, 0.2))
+        self.assertLess(music['tickMs'] / 1000, music['ahead'])         # it looks more often than it queues ahead
+        self.assertEqual(screens, {'start': 'menu', 'theme': 'menu', 'stages': 'menu', 'round-end': 'menu',
+                                   'gallery': 'menu', 'play': 'play', 'boss': 'boss'})
+
+    def test_the_score_is_the_lab_radio(self):
+        score, loop_len, bar_len, hz = self.run_node(
+            "out([a.MUSIC_SCORE, a.loopLength(), a.barLength(), [a.midiHz(69), a.midiHz(53), a.midiHz(41), a.midiHz(81)]]);")
+        self.assertEqual((score['bpm'], score['beats'], score['bars']), (92, 4, 8))
+        self.assertAlmostEqual(loop_len, 8 * 4 * 60 / 92)
+        self.assertAlmostEqual(loop_len, 20.87, places=2)                # about 20.9 s
+        self.assertAlmostEqual(bar_len, 4 * 60 / 92)
+        self.assertEqual(score['chart'], [['Fmaj7'], ['Dm7'], ['Gm7'], ['C7'], ['Fmaj7'], ['Dm7'], ['Gm7', 'C7'], ['F6']])
+        self.assertEqual(score['split'], 2)
+        # each voicing is its chord's notes, four of them, close (within an octave and a half)
+        pcs = {'Fmaj7': {5, 9, 0, 4}, 'Dm7': {2, 5, 9, 0}, 'Gm7': {7, 10, 2, 5}, 'C7': {0, 4, 7, 10}, 'F6': {5, 9, 0, 2}}
+        for chord, notes in score['voicings'].items():
+            self.assertEqual({n % 12 for n in notes}, pcs[chord], chord)
+            self.assertEqual(len(notes), 4)
+            self.assertLessEqual(max(notes) - min(notes), 14)
+        self.assertEqual(score['vibes'], [0, 1.5])                       # beat 1 and the "and" of 2
+        self.assertEqual(score['brushes'], [1, 3])                       # beats 2 and 4
+        # the walking bass: a note a beat, the chord's root on beat 1 (and C7's on bar 7's beat 3)
+        roots = [5, 2, 7, 0, 5, 2, 7, 5]
+        self.assertEqual(len(score['bass']), 8)
+        for bar, notes in enumerate(score['bass']):
+            self.assertEqual(len(notes), 4)
+            self.assertEqual(notes[0] % 12, roots[bar], bar)
+            self.assertTrue(all(36 <= n <= 53 for n in notes))
+        self.assertEqual(score['bass'][6][2] % 12, 0)
+        # the theremin plays bars 5-8 only, chord tones of its bar
+        tones = {5: pcs['Fmaj7'], 6: pcs['Dm7'], 8: pcs['F6']}
+        for bar, beat, note, beats in score['theremin']:
+            self.assertIn(bar, (5, 6, 7, 8))
+            want = tones.get(bar) or (pcs['Gm7'] if beat < 2 else pcs['C7'])
+            self.assertIn(note % 12, want, (bar, beat))
+            self.assertLessEqual(beat + beats, 4)
+        self.assertEqual([hz[0], round(hz[1], 2), round(hz[2], 2), hz[3]], [440, 174.61, 87.31, 880])
+
+    def test_every_bars_notes_once_also_across_the_loops_end(self):
+        res = self.run_node(
+            "const L = a.loopLength(); const loop = a.musicLoop();"
+            # cut 2.5 loops into windows of odd sizes, one straddling each loop's end
+            "const cuts = [0]; let t = 0; let i = 0; while (t < 2.5 * L) { t = r6(t + [0.1, 0.037, 0.25, 0.013, 0.1][i++ % 5]); cuts.push(t); }"
+            "cuts.push(L - 0.05, L + 0.05, 2 * L - 0.01, 2 * L + 0.01); cuts.sort((x, y) => x - y);"
+            "const got = []; for (let k = 1; k < cuts.length; k++) got.push(...a.musicEvents(cuts[k - 1], cuts[k]));"
+            "const key = (e) => [e.loop, e.part, e.bar, e.beat, r6(e.f || 0)].join('|');"
+            "const want = a.musicEvents(0, cuts[cuts.length - 1]).map(key);"
+            "const keys = got.map(key);"
+            "const inWin = got.every((e, n) => true);"
+            "const perPart = (k) => loop.filter((e) => e.part === k).length;"
+            "const bar7 = loop.filter((e) => e.part === 'vibes' && e.bar === 7).map((e) => [e.beat, e.chord]);"
+            "const ther = loop.filter((e) => e.part === 'theremin').map((e) => [e.bar, e.beat, r6(e.f), e.glide, e.from && r6(e.from), e.end, r6(e.dur)]);"
+            "const across = a.musicEvents(L - 0.01, L + 0.01).map((e) => [e.loop, e.part, e.bar, e.beat, r6(e.at)]);"
+            "const vib = loop.filter((e) => e.part === 'vibes' && e.bar === 1).map((e) => [e.beat, r6(e.f)]);"
+            "out([keys.length, new Set(keys).size, JSON.stringify(keys.slice().sort()) === JSON.stringify(want.slice().sort()),"
+            " loop.length, perPart('vibes'), perPart('bass'), perPart('brush'), perPart('theremin'), bar7, ther, across, vib,"
+            " a.musicEvents(5, 5).length, a.musicEvents(5, 4).length, r6(L)]);")
+        (n, distinct, same, loop_n, vibes, bass, brush, ther_n, bar7, ther, across, vib, empty, backwards, length) = res
+        self.assertEqual(n, distinct)                                    # no note twice
+        self.assertTrue(same)                                            # and none missed
+        self.assertGreater(n, 2 * loop_n)
+        # per loop: 2 chords of 4 notes a bar, a bass note a beat, 2 brushes a bar, the theremin's 10 notes
+        self.assertEqual((vibes, bass, brush, ther_n, loop_n), (64, 32, 16, 10, 122))
+        # bar 7's second hit is C7's, ahead of its beat 3
+        self.assertEqual(bar7, [[0, 'Gm7']] * 4 + [[1.5, 'C7']] * 4)
+        beat = 60 / 92
+        hz = lambda m: round(440 * 2 ** ((m - 69) / 12), 6)
+        self.assertEqual(ther[0], [5, 0, hz(69), False, None, False, round(1.5 * beat, 6)])
+        self.assertEqual(ther[1][:6], [5, 1.5, hz(72), True, hz(69), False])
+        self.assertEqual(ther[-1], [8, 0, hz(77), True, hz(76), True, round(3 * beat, 6)])
+        # across the loop's end: loop 1's first beat, at L
+        self.assertEqual({(e[0], e[2], e[3]) for e in across}, {(1, 1, 0)})
+        self.assertTrue(all(abs(e[4] - length) < 1e-6 for e in across))
+        self.assertEqual(sorted(e[1] for e in across), ['bass'] + ['vibes'] * 4)
+        fmaj7 = [hz(53), hz(57), hz(60), hz(64)]                          # F3 A3 C4 E4
+        self.assertEqual(vib, [[0, f] for f in fmaj7] + [[1.5, f] for f in fmaj7])
+        self.assertEqual((empty, backwards), (0, 0))
+
+    def test_its_level_per_screen_toggle_and_mute_and_the_duck(self):
+        res = self.run_node(
+            "const screens = ['start', 'theme', 'stages', 'round-end', 'gallery', 'play', 'boss', 'nowhere'];"
+            "const lv = (on, muted) => screens.map((s) => a.musicLevel(s, on, muted));"
+            "const v = [{ at: 10, end: 11 }];"
+            "out([lv(true, false), lv(false, false), lv(true, true), lv(false, true), a.musicLevel('theme'),"
+            " [a.duckLevel([], 10), a.duckLevel([], 10, true), a.duckLevel(v, 10.5), a.duckLevel(v, 9.9), a.duckLevel(v, 9.85),"
+            "  a.duckLevel(v, 11), a.duckLevel(v, 12, true), a.duckLevel(v, 11.5)],"
+            " [a.duckSecs(1, 0.35), a.duckSecs(0.35, 1)], [a.musicFadeIn(true), a.musicFadeIn(false)],"
+            " [a.musicResume(0), a.musicResume(2.7), a.musicResume(13.1), a.musicResume(a.loopLength() + 0.2), a.musicResume(-0.01),"
+            "  a.musicResume(a.loopLength() - 0.001), r6(a.barLength())]]);")
+        on, off, muted, both, default, duck, secs, fade_in, resume = res
+        self.assertEqual(on, [0.12] * 5 + [0.04, 0, 0])
+        self.assertEqual(off, [0] * 8)                                   # the toggle off: none anywhere
+        self.assertEqual(muted, [0] * 8)                                 # the mute is the master
+        self.assertEqual(both, [0] * 8)
+        self.assertEqual(default, 0.12)
+        # ducked while the word plays or his clip sounds, or is due within 0.12 s
+        self.assertEqual(duck, [1, 0.35, 0.35, 0.35, 1, 1, 0.35, 1])
+        self.assertEqual(secs, [0.12, 0.6])
+        self.assertEqual(fade_in, [1.5, 0.6])
+        bar = resume[-1]
+        for got, want in zip(resume[:-1], [0, bar, 5 * bar, 0, 7 * bar, 7 * bar]):
+            self.assertAlmostEqual(got, want, places=5)
+
+    def test_the_toggle_is_remembered_in_flip_music(self):
+        res = self.run_node(
+            "const store = (init = {}) => { const d = { ...init }; return { d, getItem: (k) => (k in d ? d[k] : null),"
+            " setItem: (k, v) => { d[k] = String(v); } }; };"
+            "const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('full'); } };"
+            "const s1 = store(); a.saveMusic(false, s1); const off = s1.d['flip.music']; const r1 = a.loadMusic(s1);"
+            "a.saveMusic(true, s1);"
+            "let threw = false; try { a.saveMusic(false, broken); } catch (e) { threw = true; }"
+            "out([a.MUSIC_KEY, a.loadMusic(store()), off, r1, s1.d['flip.music'], a.loadMusic(s1),"
+            " a.loadMusic(store({ 'flip.music': 'no' })), a.loadMusic(broken), threw, S.state.music]);")
+        self.assertEqual(res, ['flip.music', True, 'false', False, 'true', True, True, True, False, True])
+        # only audio.js reads or writes the key (comments aside), every read
+        # and write in try/catch; main.js goes through loadMusic / saveMusic
+        js = self.ROOT / 'static' / 'js'
+
+        def code(f):
+            return re.sub(r'/\*.*?\*/|//[^\n]*', '', f.read_text(), flags=re.S)
+        for f in sorted(js.glob('*.js')):
+            if f.name != 'audio.js':
+                self.assertNotIn('flip.music', code(f), f.name)
+        audio = code(js / 'audio.js')
+        for name in ('loadMusic', 'saveMusic'):
+            body = audio[audio.index(f'export function {name}('):]
+            body = body[:body.index('\n}\n')]
+            self.assertIn('try {', body)
+            self.assertIn('} catch (e) {', body)
+
+    # --- the engine, on a stand-in context ---
+
+    def test_nothing_before_the_first_gesture_then_it_fades_in(self):
+        res = self.run_node(
+            "a.init(); await settle(); S.setState({ screen: 'theme' }); S.setState({ screen: 'stages' }); await settle();"
+            "const before = [ctxs.length, nodes.length, intervals.length];"
+            "S.setState({ screen: 'theme' }); listeners.pointerup(); const c = ctxs[0];"
+            "const o = musicOut(); const d = musicDuck();"
+            "const first = sources().map((n) => [n.kind, n.type, r6(n.at)]);"
+            "const via = sources().every((n) => reaches(n, o));"
+            "const second = (listeners.click(), ctxs.length);"
+            "out([before, o.gain.calls, d.gain.calls, first, via, ticking(), intervals[0].ms, second]);")
+        before, out_calls, duck_calls, first, via, ticking, ms, ctxs = res
+        self.assertEqual(before, [0, 0, 0])                              # no context, no node, no timer before a gesture
+        # its one gain fades in from silence to the menu's level over 1.5 s
+        self.assertEqual(out_calls, [['cancel', 0], ['set', 0, 0], ['lin', 0.12, 1.5]])
+        self.assertEqual(duck_calls, [['cancel', 0], ['set', 1, 0]])
+        # the first notes, 50 ms on: the tremolo, Fmaj7's four notes and
+        # their partials, the bass's F; every one through the music's gain
+        self.assertEqual(first[0], ['osc', 'sine', 0])                   # the vibes' tremolo
+        notes = first[1:]
+        self.assertEqual(len([n for n in notes if n[1] == 'sine']), 8)
+        self.assertEqual([n for n in notes if n[1] == 'triangle'], [['osc', 'triangle', 0.05]])
+        self.assertTrue(all(n[2] == 0.05 for n in notes))
+        self.assertTrue(via)
+        self.assertEqual((ticking, ms, ctxs), (1, 25, 1))
+
+    def test_the_scheduler_queues_ahead_on_the_clock_and_never_gaps(self):
+        res = self.run_node(
+            "a.init(); await settle(); S.setState({ screen: 'theme' }); listeners.pointerup(); const c = ctxs[0]; c.state = 'running';"
+            "const L = a.loopLength(); go(2.2 * L);"
+            "const notes = sources().filter((n) => n.kind === 'osc' && n.type === 'triangle');"
+            "const ahead = sources().map((n) => r6(n.at - n.made));"
+            "const want = a.musicEvents(0, c.currentTime - 0.05 + 0.1).filter((e) => e.part === 'bass').map((e) => r6(e.at + 0.05));"
+            "const got = notes.map((n) => r6(n.at)).sort((x, y) => x - y);"
+            "const freqs = notes.slice(0, 32).map((n) => r6(n.frequency.calls[0][1]));"
+            "const brushes = [sources().filter((n) => n.kind === 'src' && n.to.length).length,"
+            " a.musicEvents(0, c.currentTime - 0.05 + 0.1).filter((e) => e.part === 'brush').length];"
+            "const ther = sources().filter((n) => n.kind === 'osc' && n.type === 'sine' && nodes.some((m) => m.to.includes(n.detune))).length;"
+            # a page that stalls for a second: the notes it missed are skipped, none bunched
+            "const n0 = nodes.length; c.currentTime = r6(c.currentTime + 1); intervals.filter((t) => t.on)[0].fn();"
+            "const caught = nodes.slice(n0).filter((n) => n.at !== null).map((n) => r6(n.at - c.currentTime));"
+            "out([JSON.stringify(got) === JSON.stringify(want), got.length, Math.min(...ahead), Math.max(...ahead), freqs.slice(0, 8), brushes, ther,"
+            " Math.min(...caught), Math.max(...caught)]);")
+        same, n_bass, min_ahead, max_ahead, freqs, brushes, ther, caught_min, caught_max = res
+        self.assertTrue(same)                                            # every bass note at its time, also past the loop's end
+        self.assertEqual(n_bass, 71)                                     # 2.2 loops of 32 (and the next one's queued)
+        self.assertGreaterEqual(min_ahead, 0)                            # never in the past
+        self.assertLessEqual(max_ahead, 0.1 + 1e-6)                      # at most 0.1 s ahead
+        hz = lambda m: round(440 * 2 ** ((m - 69) / 12), 6)
+        self.assertEqual(freqs, [hz(m) for m in (41, 45, 48, 52, 50, 48, 45, 44)])
+        self.assertEqual(brushes[0], brushes[1])                         # 2 a bar
+        self.assertEqual(brushes[0], 2 * 17 + 1)                         # 17.6 bars
+        self.assertEqual(ther, 2)                                        # a voice per phrase, one phrase a loop
+        self.assertGreaterEqual(caught_min, -0.2 - 1e-6)                 # nothing more than 0.2 s late
+        self.assertLessEqual(caught_max, 0.1 + 1e-6)
+
+    def test_the_loop_is_built_once_per_score(self):
+        # musicEvents builds a score's loop once (a memo per score), not on
+        # every tick, and stays pure: the same notes each call, each a new
+        # object, so changing one changes nothing after it.
+        res = self.run_node(
+            "let reads = 0; const score = new Proxy(a.MUSIC_SCORE, { get(o, k) { if (k === 'theremin') reads++; return o[k]; } });"
+            "const L = a.loopLength(); const first = a.musicEvents(0, L, score); const once = reads;"
+            "for (let i = 0; i < 40; i++) a.musicEvents(i * 0.025, i * 0.025 + 0.1, score);"
+            "first[0].f = 1; first[0].at = 99;"
+            "const again = a.musicEvents(0, L, score);"
+            "const plain = a.musicEvents(0, L);"
+            "out([once > 0, reads === once, JSON.stringify(again) === JSON.stringify(plain), again.length, again[0].at, again[0].f === first[0].f]);")
+        built, not_again, same, n, at0, shared = res
+        self.assertTrue(built)
+        self.assertTrue(not_again)                                       # 41 more calls, no new build
+        self.assertTrue(same)                                            # the same notes as the score's own
+        self.assertEqual(n, 122)
+        self.assertEqual(at0, 0)
+        self.assertFalse(shared)                                         # a changed note is the caller's own
+
+    def test_a_stall_over_the_theremins_last_note_lets_its_voice_go(self):
+        # The page stalls for 0.6 s from 0.35 s before bar 8's downbeat (the
+        # theremin's last note, F5, `end`): the scheduler skips that note as
+        # late, and the voice it would have let go is let go in the stall's
+        # own tick (stopped `release` + 0.05 s after it), not left droning
+        # until a loop later; every voice after it ends as ever.
+        res = self.run_node(
+            "a.init(); await settle(); S.setState({ screen: 'theme' }); listeners.pointerup(); const c = ctxs[0]; c.state = 'running';"
+            "const bar = a.barLength(); const L = a.loopLength();"
+            "const ther = () => sources().filter((n) => n.kind === 'osc' && n.type === 'sine' && nodes.some((m) => m.to.includes(n.detune)));"
+            "const lfos = () => nodes.filter((n) => n.kind === 'osc' && n.to.some((g) => g.kind === 'gain' && ther().some((o) => g.to.includes(o.detune))));"
+            "const t0 = c.currentTime + 0.05;"
+            "go(t0 + 7 * bar - 0.35); const before = c.currentTime;"
+            "const held = ther().map((n) => n.stops.length);"
+            "c.currentTime = r6(c.currentTime + 0.6); const stall = c.currentTime; intervals.filter((t) => t.on)[0].fn();"
+            "const voice = ther()[0]; const gain = nodes.find((n) => n.kind === 'gain' && voice.to.includes(n));"
+            "const after = [ther().length, voice.stops.map(r6), lfos().map((n) => n.stops.map(r6)),"
+            " last(gain.gain, 3).map((x) => x.map((v) => typeof v === 'number' ? r6(v) : v))];"
+            "go(L + 2 * bar);"
+            "out([r6(before - t0), held, r6(stall), after, ther().length, ther().map((n) => n.stops.length), lfos().map((n) => n.stops.length)]);")
+        before, held, stall, after, n_voices, stops, lfo_stops = res
+        T = {'peak': 0.26, 'release': 0.25}
+        bar8 = 7 * 4 * 60 / 92
+        self.assertLess(before, bar8 - 0.1)                              # the last note not queued yet
+        self.assertEqual(held, [0])                                      # one voice sounding, held
+        n_voices_then, voice_stops, lfo_then, gain_calls = after
+        self.assertEqual(n_voices_then, 1)
+        self.assertEqual(voice_stops, [round(stall + T['release'] + 0.05, 6)])   # let go in the stall's tick
+        self.assertEqual(lfo_then, [[round(stall + T['release'] + 0.05, 6)]])
+        self.assertEqual(gain_calls, [['cancel', stall], ['set', T['peak'], stall], ['lin', 0.0001, round(stall + T['release'], 6)]])
+        self.assertEqual(n_voices, 2)                                    # the next loop's phrase, its own voice
+        self.assertEqual(stops, [1, 1])                                  # every voice stopped, once
+        self.assertEqual(lfo_stops, [1, 1])
+
+    def test_levels_follow_the_screen_with_fades_and_the_boss_stops_it(self):
+        res = self.run_node(
+            "a.init(); await settle(); S.setState({ screen: 'theme' }); listeners.pointerup(); const c = ctxs[0]; c.state = 'running';"
+            "go(1); const o = musicOut(); S.setState({ screen: 'play' }); const play = [last(o.gain), c.currentTime];"
+            "go(2); S.setState({ screen: 'boss' }); const boss = [last(o.gain), ticking(), later.filter((t) => t.on).map((t) => t.ms)];"
+            "go(0.5); const still = ticking(); go(0.2); const after = [ticking(), musicSources().every((n) => n.stops.includes('now'))];"
+            "const n0 = nodes.length; go(1); const quiet = nodes.length - n0;"
+            "c.currentTime = r6(c.currentTime + 7.3); S.setState({ screen: 'stages' }); const back = [last(o.gain, 3), ticking(), c.currentTime];"
+            "const firstBass = musicSources().filter((n) => n.type === 'triangle' && n.made === c.currentTime).map((n) => r6(n.frequency.calls[0][1]));"
+            "S.setState({ screen: 'gallery' }); const same = last(o.gain);"
+            "out([play, boss, still, after, quiet, back, firstBass, same]);")
+        play, boss, still, after, quiet, back, first_bass, same = res
+        now = play[1]
+        self.assertEqual(play[0][0][:2], ['lin', 0.04])                  # under play: a third, over 0.6 s
+        self.assertAlmostEqual(play[0][0][2], now + 0.6, places=6)
+        self.assertEqual(boss[0][0][:2], ['lin', 0])                     # the boss: it fades out
+        self.assertEqual((boss[1], boss[2]), (1, [600]))                 # and stops once the fade has played
+        self.assertEqual(still, 1)
+        self.assertEqual(after, [0, True])
+        self.assertEqual(quiet, 0)                                       # no note while it is off
+        # back on a menu: it starts again over 0.6 s (not the first fade-in), from the bar it was in
+        self.assertEqual(back[0][1][:2], ['set', 0])
+        self.assertEqual(back[0][2][:2], ['lin', 0.12])
+        self.assertAlmostEqual(back[0][2][2], back[2] + 0.6, places=6)
+        self.assertEqual(back[1], 1)
+        # it stopped 3.6 s in (3.55 s of its own time), in bar 2 (Dm7): it starts again on its first beat, D3
+        self.assertEqual(first_bass, [round(440 * 2 ** ((50 - 69) / 12), 6)])
+        self.assertEqual(same, back[0][2:])                              # menu to menu: no change
+
+    def test_the_duck_under_his_voice_and_the_word(self):
+        res = self.run_node(
+            "a.init(); await settle(); S.setState({ screen: 'theme' }); listeners.pointerup(); const c = ctxs[0]; c.state = 'running';"
+            "await settle(); go(2); const d = musicDuck();"
+            "S.setState({ speaking: true }); const word = [last(d.gain), c.currentTime];"
+            "const n0 = d.gain.calls.length; go(0.5); const held = [n0, d.gain.calls.length];"
+            "S.setState({ speaking: false }); const up = last(d.gain);"
+            "go(1); a.play('correct'); const voice = [last(d.gain), c.currentTime];"
+            "go(0.5); const during = d.gain.calls.length; go(0.6); const after = [last(d.gain), c.currentTime];"
+            "out([word, held, up, voice, during, after]);")
+        word, held, up, voice, during, after = res
+        self.assertEqual(word[0][0][:2], ['lin', 0.35])                   # the word: down to 0.35 in 120 ms
+        self.assertAlmostEqual(word[0][0][2], word[1] + 0.12, places=6)
+        self.assertEqual(held[0], held[1])                               # it stays down while the word plays
+        self.assertEqual(up[0][0:2], ['lin', 1])                         # back up in 600 ms
+        self.assertAlmostEqual(up[0][2], word[1] + 0.5 + 0.6, places=6)
+        # his voice (a clip of 1 s): down at once, back up once it has played
+        self.assertEqual(voice[0][0][:2], ['lin', 0.35])
+        self.assertAlmostEqual(voice[0][0][2], voice[1] + 0.12, places=6)
+        self.assertEqual(after[0][0][:2], ['lin', 1])
+        self.assertLess(after[0][0][2] - 0.6, voice[1] + 1.0 + 0.026)
+
+    def test_the_toggle_the_mute_as_master_and_the_hidden_page(self):
+        res = self.run_node(
+            "a.init(); await settle(); S.setState({ screen: 'theme' }); listeners.pointerup(); const c = ctxs[0]; c.state = 'running';"
+            "go(1); const o = musicOut();"
+            # the toggle off fades it out; on again before the fade ends, it comes back without a new start
+            "S.setState({ music: false }); const off = [last(o.gain), ticking()]; go(0.3);"
+            "S.setState({ music: true }); const on = [last(o.gain), ticking(), intervals.length]; go(1);"
+            # the mute: at once, every source of it stopped, no fade; the toggle does nothing while muted
+            "const live = musicSources();"
+            "S.setState({ muted: true }); const muted = [ticking(), live.every((n) => n.stops.includes('now')), later.filter((t) => t.on).length];"
+            "S.setState({ music: false }); S.setState({ music: true }); const n0 = nodes.length; go(1); const whileMuted = [ticking(), nodes.length - n0];"
+            "S.setState({ muted: false }); const unmuted = [ticking(), last(o.gain)[0].slice(0, 2)];"
+            "S.setState({ muted: true }); S.setState({ music: false }); S.setState({ muted: false }); const offStays = ticking();"
+            "S.setState({ music: true }); go(2);"
+            # the page hidden: it holds at once; shown again, it starts over 0.6 s
+            "document.hidden = true; listeners.visibilitychange(); const hidden = [ticking(), last(o.gain)];"
+            "const n1 = nodes.length; go(1); const quiet = nodes.length - n1;"
+            "document.hidden = false; listeners.visibilitychange(); const shown = [ticking(), last(o.gain, 2), c.currentTime];"
+            "out([off, on, muted, whileMuted, unmuted, offStays, hidden, quiet, shown]);")
+        off, on, muted, while_muted, unmuted, off_stays, hidden, quiet, shown = res
+        self.assertEqual(off[0][0][:2], ['lin', 0])
+        self.assertEqual(off[1], 1)                                      # still playing while it fades out
+        self.assertEqual(on[0][0][:2], ['lin', 0.12])
+        self.assertEqual((on[1], on[2]), (1, 1))                         # the same scheduler: no new start
+        self.assertEqual(muted, [0, True, 0])                            # muted: stopped at once
+        self.assertEqual(while_muted, [0, 0])
+        self.assertEqual(unmuted, [1, ['lin', 0.12]])                    # unmuting brings it back (the toggle is on)
+        self.assertEqual(off_stays, 0)                                   # unmuting with the toggle off: none
+        self.assertEqual(hidden[0], 0)
+        self.assertEqual(hidden[1], [['set', 0, hidden[1][0][2]]])
+        self.assertEqual(quiet, 0)
+        self.assertEqual(shown[0], 1)
+        self.assertEqual(shown[1][1][:2], ['lin', 0.12])
+        self.assertAlmostEqual(shown[1][1][2], shown[2] + 0.6, places=6)
+
+    def test_nothing_is_fetched_for_it_and_no_context_cannot_break_it(self):
+        flow = ("Math.random = () => 0.3; a.init(); await settle(); S.setState({ screen: 'theme' }); listeners.pointerup(); ctxs[0].state = 'running';"
+                "await settle(); go(25); S.setState({ screen: 'stages' }); go(1); await settle();")
+        on = self.run_node(flow + "out(fetched);")
+        off = self.run_node("S.setState({ music: false });" + flow + "out(fetched);")
+        self.assertEqual(on, off)
+        self.assertFalse([u for u in on if 'background' in u or 'music' in u])
+        # a context that cannot make it: no music, no error, the rest plays
+        res = self.run_node(
+            "AudioContext.prototype.createOscillator = undefined;"
+            "a.init(); await settle(); S.setState({ screen: 'theme' }); listeners.pointerup(); go(1);"
+            "S.setState({ screen: 'play' }); S.setState({ screen: 'theme' }); out([ticking(), ctxs.length]);")
+        self.assertEqual(res, [0, 1])
+
+    # --- the toggle on screen ---
+
+    def test_the_toggle_in_the_header_left_of_the_mute_toggle(self):
+        html = self.client.get('/').content.decode()
+        header = html[html.index('<header'):html.index('</header>')]
+        m = re.search(r'<button id="music-btn"([^>]*)>(.*?)</button>', header, flags=re.S)
+        self.assertIsNotNone(m)
+        attrs, inner = m.groups()
+        for a in ('class="music-btn"', 'type="button"', 'aria-label="Music"', 'aria-pressed="true"'):
+            self.assertIn(a, attrs)
+        self.assertEqual(re.sub(r'<[^>]+>', '', inner).strip(), '')     # no text
+        self.assertIn('<svg viewBox="0 0 22 22" aria-hidden="true"><g class="notes">', inner)
+        self.assertEqual(inner.count('<ellipse'), 2)                    # two note heads
+        self.assertIn('<path class="cross"', inner)
+        self.assertNotIn('<img', inner)                                  # drawn in code
+        for before, after in (('class="app-title"', 'id="theme-gears"'), ('id="theme-gears"', 'id="play-back-btn"'),
+                              ('id="play-back-btn"', 'id="music-btn"'), ('id="music-btn"', 'id="mute-btn"')):
+            self.assertLess(header.index(before), header.index(after))
+        template = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", template).group(1)), 51)
+
+    def test_the_toggles_look_and_places(self):
+        rule = self.rule('.music-btn')
+        for decl in ('display: flex;', 'width: 48px;', 'height: 48px;', 'margin: -7px 0 0 auto;', 'padding: 0 12px 8px 0;',
+                     'justify-content: flex-end;', 'color: var(--cream);', 'background: none;', 'border: none;', 'pointer-events: auto;'):
+            self.assertIn(decl, rule)
+        self.assertIn('display: none;', self.rule('body[data-screen="play"] .music-btn,\nbody[data-screen="boss"] .music-btn'))
+        hidden = re.findall(r'\n([^{}\n]*\.music-btn[^{}\n]*?)\s*{[^}]*display: none', self.css())
+        self.assertEqual(hidden, ['body[data-screen="boss"] .music-btn', '.music-btn .cross'])   # with play's (the line before)
+        svg = self.rule('.music-btn svg')
+        for decl in ('width: 22px;', 'height: 22px;', 'filter: drop-shadow(1px 1px 1px var(--shadow-contact));'):
+            self.assertIn(decl, svg)
+        self.assertIn('fill: currentColor;', self.rule('.music-btn .notes'))
+        cross = self.rule('.music-btn .cross')
+        self.assertIn('display: none;', cross)
+        self.assertIn('stroke: currentColor;', cross)
+        self.assertIn('opacity: 0.45;', self.rule('.music-btn.is-off .notes'))
+        self.assertIn('display: inline;', self.rule('.music-btn.is-off .cross'))
+        # Where the toggle shows, the mute toggle's tap area starts at its
+        # speaker glyph (238 at 360 wide, 96 wide), so the toggle's is
+        # 190-238 with its glyph 12px in from its right (204-226, centred);
+        # on the play screen and the boss the mute toggle is as it was.
+        self.assertIn('margin: -7px -10px 0 0;', self.rule('.mute-btn'))
+        self.assertIn('width: 106px;', self.rule('.mute-btn'))
+        menus = self.rule('body:not([data-screen="play"]):not([data-screen="boss"]) .mute-btn')
+        self.assertIn('width: 96px;', menus)
+        self.assertIn('padding-left: 0;', menus)
+        mute_left = 360 - 36 + 10 - 96
+        self.assertEqual(mute_left, 238)
+        tap = (mute_left - 48, mute_left)
+        self.assertEqual(tap, (190, 238))
+        self.assertEqual((tap[1] - 12 - 22, tap[1] - 12), (204, 226))
+        # on the theme screen the gear counter is centred by its auto
+        # margins between the logo (122) and the toggle's margin box
+        # (-4px: 194), never under the toggle's tap area: at 360 wide it is
+        # 60px at most, 128-188, two flaps at 16px, three at 10px
+        self.assertIn('margin-left: -4px;', self.rule('body[data-screen="theme"] .music-btn'))
+        gears = self.rule('.header-gears')
+        for decl in ('margin-left: auto;', 'margin-right: auto;', 'gap: 4px;', '--cog-size: 22px;',
+                     '--flap-w: min(17px, 51px / var(--digits, 1), (var(--scene-w) - 324px) / var(--digits, 1) - 2px);'):
+            self.assertIn(decl, gears)
+        flap = lambda scene, digits: min(17, 51 / digits, (scene - 324) / digits - 2)
+        counter = lambda scene, digits: 22 + 4 + digits * flap(scene, digits) + 2 * (digits - 1)
+        self.assertEqual([flap(360, d) for d in (1, 2, 3)], [17, 16, 10])
+        for digits in (1, 2, 3, 4):
+            width = counter(360, digits)
+            left = 122 + (194 - 122 - width) / 2
+            self.assertGreaterEqual(left - 122, 6, digits)                 # clear of the logo
+            self.assertLessEqual(left + width, tap[0] - 2 + 1e-9, digits)  # clear of the toggle's tap area
+        self.assertEqual((flap(362, 2), flap(375, 3), flap(381, 3)), (17, 15, 17))
+
+    def test_state_and_wiring(self):
+        js = self.ROOT / 'static' / 'js'
+        self.assertRegex((js / 'state.js').read_text(), r'\n    music: true,')
+        main = (js / 'main.js').read_text()
+        self.assertIn("$('music-btn').addEventListener('click', onMusic);", main)
+        self.assertIn('setState({ music: loadMusic() });', main)
+        self.assertLess(main.index('setState({ muted: loadMuted() });'), main.index('setState({ music: loadMusic() });'))
+        self.assertIn('subscribe(renderMusic);', main)
+        self.assertLess(main.index('subscribe(renderMusic);'), main.index('subscribe(renderSound);'))
+        on_music = main[main.index('\nfunction onMusic('):]
+        on_music = on_music[:on_music.index('\n}\n')]
+        self.assertIn('const music = !state.music;', on_music)
+        self.assertIn('saveMusic(music);', on_music)
+        self.assertIn('setState({ music });', on_music)
+        render = main[main.index('\nfunction renderMusic('):]
+        render = render[:render.index('\n}\n')]
+        self.assertIn("btn.classList.toggle('is-off', !state.music);", render)
+        self.assertIn("btn.setAttribute('aria-pressed', String(state.music));", render)
+        audio = (js / 'audio.js').read_text()
+        # every source of it through its one gain, kept in `live` as 'music'
+        self.assertIn("const entry = { src, kind: 'music' };", audio)
+        self.assertIn('music: \'fx\'', audio)
+        self.assertNotIn('static/sounds/background', audio)

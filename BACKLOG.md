@@ -1043,7 +1043,6 @@ Decided by the human on 2026-12-16, after he and his kid played the preview. Thr
 - Visual mascot on the sticker book screen (the theme screen, the stage map and the round end have him since B-243); character text lines on screens.
 - Content in DB and generation pipeline (words, images in one cartoon style, TTS audio).
 - PWA: `manifest.json` references icons that do not exist; icons and offline.
-- Background music loop with its own toggle.
 - Hebrew UI labels (RTL).
 - Adaptive word selection (unmastered words return more often).
 - `tools/shot.mjs` sometimes exits 1 with ENOTEMPTY while removing its temp profile after `Browser.close` (Chromium still flushing); the PNG is still written. Wait for process exit before `rmSync` or retry the removal.
