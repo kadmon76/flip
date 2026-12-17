@@ -1062,7 +1062,6 @@ Decided by the human on 2026-12-16, after he and his kid played the preview. Thr
 - His `murmur` lines (a block placed, neutral, never a hint): not wired by B-224; needs a rule for how often, so they don't come with every block.
 - His `reveal-close` lines (third miss, after the letters fly in): not wired by B-224, which plays `reveal-open` at the miss; needs a second line timed to the reveal's end.
 - His `sticker` lines (a new sticker): not wired by B-224; no moment for a new sticker yet (it shows only on the round end).
-- His `stage` lines (a stage cleared): not wired by B-224; no stage-up moment yet (the round end's bulb pop, B-216, has no robot).
 - His `gear` lines (the first gear of a session): not wired by B-224; no moment for it yet.
 - His `boost-slow` line (the slow say boost, before the slow word): not wired by B-224; waits for the slow say boost (above).
 - Renaming or removing a player on the start screen (players and names, chat 2026-10-24): today a player can only be added.

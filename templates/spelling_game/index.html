@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=49">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=50">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -453,9 +453,12 @@
          (BACKLOG B-107, B-111, B-116). main.js fills the stars (class
          "earned"), #round-stages, #round-score, #round-new and
          #round-words. Each star is a dark star plus a lit "fill" layer
-         that celebrate.js pops in; it also pops the bulb of a stage the
-         round just cleared, as the stars finish, and then the key the
-         round earned (#round-key, locks.js; human, 2026-10-24).
+         that celebrate.js pops in; it also flares the bulb of a stage the
+         round just cleared, as the stars finish (BACKLOG B-244), then pops
+         in the key the round earned (#round-key, locks.js; human,
+         2026-10-24), then the thief peeks over the panel's top edge. A
+         sealed crate on the next stage's bulb (main.js, BACKLOG B-244)
+         says beating the stage's boss brings a new game.
          #round-spare (BACKLOG B-231) is the spare bulb a perfect round
          earned, a TV bulb right of the stars (a div, so the stars' span
          rules skip it), shown by main.js and popped in by celebrate.js

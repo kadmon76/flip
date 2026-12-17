@@ -28,8 +28,9 @@
 // (menuMoments, menuScript, menuRest, stagesPick, MENU_POP): each step a
 // still pose swapped in with his pop and its flourish; this module only
 // places and plays them, once per transition, never on a re-render, the
-// screen's first one once the screen fade has cleared and keyEarned as the
-// key pops in (menuStarts). While his voice plays his scope mouth draws it
+// screen's first one once the screen fade has cleared, stageCleared as the
+// cleared stage's bulb flares (BACKLOG B-244; his cap's flash with his
+// double pump) and keyEarned as the key pops in (menuStarts). While his voice plays his scope mouth draws it
 // and his eyes pulse (renderMenuTalk: main.js hands it audio.js voiceWave
 // every frame; character.js scopeLine, talkLights). Reduced motion: no
 // float, breath, drift, bob, wander, pop or flourish; blinks and pose swaps
@@ -50,8 +51,7 @@ import {
     CANVAS, HAND_SHAPES, fxFor, pct, startDelay, scopeLine, talkLights, loudness, smoothLevel,
 } from './character.js';
 import { stations } from './progress.js';
-import { spareDone } from './celebrate.js';
-import { motionFor } from './motion.js';
+import { spareDone, stageClearAt } from './celebrate.js';
 import { FADE, fades } from './screens.js';
 
 // His size and the canvas points his places are measured from (starting
@@ -149,21 +149,26 @@ export function spotOf(screen, boxes = {}) {
 
 // Seconds after the round end shows when the key it earned pops in
 // (pure; celebrate.js popKey's delay): after the stars, the spare bulb's
-// pop when the round earned one, and the stage bulb's when it cleared its
-// stage.
+// pop when the round earned one, and, when it cleared its stage, the stage
+// bulb's flare (celebrate.js stageClearAt, BACKLOG B-244).
 export function keyAt(stars, spare, cleared) {
-    return spareDone(stars, spare) + (cleared ? motionFor('bulbPop', false).duration : 0);
+    return cleared ? stageClearAt(stars, spare, true).key : spareDone(stars, spare);
 }
 
 // When each of `moments` starts on a menu screen (pure; menuScript's `at`):
 // the first once the screen fade has cleared when the screen just changed
-// (`faded`: screens.js FADE.ms; so his pop is seen), keyEarned as the key
-// pops in (keyAt, from the round end's `stars`, `spare` and `cleared`),
-// any other when the one before takes its last step (null).
+// (`faded`: screens.js FADE.ms; so his pop is seen), stageCleared as the
+// cleared stage's bulb flares (celebrate.js stageClearAt's flare, after
+// the stars and the spare bulb; BACKLOG B-244), but not before the fade
+// has cleared, keyEarned as the key pops in (keyAt, from the round end's
+// `stars`, `spare` and `cleared`), any other when the one before takes its
+// last step (null).
 export function menuStarts(moments, { faded = false, stars = 0, spare = false, cleared = false } = {}) {
+    const fade = faded ? FADE.ms / 1000 : 0;
     return moments.map((m, i) => {
         if (m === 'keyEarned') return keyAt(stars, spare, cleared);
-        if (i === 0) return faded ? FADE.ms / 1000 : 0;
+        if (m === 'stageCleared') return Math.max(fade, stageClearAt(stars, spare, false).flare);
+        if (i === 0) return fade;
         return null;
     });
 }
@@ -248,6 +253,16 @@ function build(host) {
     for (const input of ['b', 'b', 'SourceGraphic']) vector('feMergeNode', { in: input }, merge);
     const clip = vector('clipPath', { id: 'mr-visor-clip' }, defs);
     vector('ellipse', { cx: 666, cy: 464, rx: 194, ry: 116, transform: 'rotate(10 666 464)' }, clip);
+    // his cap's flash, the streak's sparks (as the play screen's visor;
+    // BACKLOG B-244: his cheer as a stage is cleared), hidden at rest
+    const glow = vector('radialGradient', { id: 'mr-cap-glow' }, defs);
+    for (const [cls, at] of [['cap-hi', 0], ['cap-mid', 0.5], ['cap-lo', 1]]) vector('stop', { class: cls, offset: at }, glow);
+    const capFlash = vector('g', { class: 'cap-flash' }, visor);
+    vector('ellipse', { cx: 722, cy: 186, rx: 110, ry: 60, fill: 'url(#mr-cap-glow)' }, capFlash);
+    const sparks = vector('g', { class: 'sparks', filter: 'url(#mr-glow)' }, capFlash);
+    for (const d of ['M700 170 l-14 -40 l16 -6 l-12 -36', 'M735 168 l10 -44 l-16 -4 l12 -34', 'M760 178 l30 -28 l-12 -10 l26 -24']) {
+        vector('path', { d }, sparks);
+    }
     const lit = vector('g', { filter: 'url(#mr-glow)' }, vector('g', { 'clip-path': 'url(#mr-visor-clip)' }, visor));
     const eyes = vector('g', { class: 'mr-eyes' }, lit);
     const wander = vector('g', { class: 'mr-wander' }, eyes);
@@ -280,7 +295,7 @@ function build(host) {
             shapes[side][shape] = { img: picture(cls, `hand-${files[side]}.png`, flip[side]), cls };
         }
     }
-    built = { host, box, clock, pop, float, body, head, eyes, wander, blink, ball, arc, scope, brow, browImg, hand, drift, flip, shapes };
+    built = { host, box, clock, pop, float, body, head, eyes, wander, blink, ball, arc, scope, capFlash, brow, browImg, hand, drift, flip, shapes };
     return built;
 }
 
@@ -342,11 +357,20 @@ function popNow(d, kind) {
 }
 
 // A flourish (character.js FX, fxFor): its moves of a mitten (flipL,
-// flipR), each a there and back `repeat + 1` times; flourishes of other
-// parts have no layer of their own here and are not played (the menu
-// moments use the clap and the wag).
+// flipR), each a there and back `repeat + 1` times, and his cap's flash
+// (capFlash, BACKLOG B-244: the streak's sparks, a light, so it plays under
+// reduced motion too); flourishes of other parts have no layer of their
+// own here and are not played (the menu moments use the clap, the wag and
+// the double pump).
 function flourish(d, name, reduced) {
     for (const t of fxFor(name, reduced)) {
+        if (t.part === 'capFlash') {
+            cancel(d.capFlash, 'fx');
+            d.capFlash.animate([{ opacity: 1 }, { opacity: 0 }], {
+                duration: t.duration * 1000, delay: (t.delay || 0) * 1000, easing: 'ease-out', id: 'fx',
+            });
+            continue;
+        }
         const el = t.part === 'flipL' ? d.flip.L : t.part === 'flipR' ? d.flip.R : null;
         if (!el || !t.to) continue;
         const x = Number(String(t.to.x || 0).replace('=', ''));

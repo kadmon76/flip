@@ -94,7 +94,8 @@ export const state = {
     // cleared and justCleared are set when the round is recorded, at its
     // end (main.js onNext, progress.js record; BACKLOG B-216): the theme's
     // cleared stages after the round, and whether this round cleared its
-    // stage (the round-end's stage bulbs; celebrate.js pops that bulb).
+    // stage (the round-end's stage bulbs; celebrate.js flares that bulb,
+    // BACKLOG B-244).
     // keyEarned (keys.js record, at the round end): the round brought a
     // theme key the kid can use now (locks.js shows it, celebrate.js pops
     // it, the robot says his key line).

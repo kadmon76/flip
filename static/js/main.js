@@ -58,7 +58,7 @@ import { renderGears } from './cogs.js';
 import { boostOn, offered, pickable, canAfford, giveLetter, cleanUp, isBoosted, COSTS } from './boost.js';
 import { renderBoost } from './boosttray.js';
 import { renderGallery } from './gallery.js';
-import { renderStageMap } from './stagemap.js';
+import { renderStageMap, nextCrate } from './stagemap.js';
 import { renderFlaps } from './flaps.js';
 import { renderRobot, renderTalk, idleWait, nudgeWait, pressWait, pressDue, wordKey, IDLE_MS } from './character.js';
 import { stagesOf } from './stage.js';
@@ -83,7 +83,7 @@ import { runnerWord, startRow, steer, pass, nextRow, hintGate, revealRun, passAt
 import { renderRunner, renderRunClock } from './runnerview.js';
 import { renderRunnerFx } from './runnerfx.js';
 import { load as loadLastGame, record as recordGame } from './lastgame.js';
-import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss } from './newgame.js';
+import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss, nextGame } from './newgame.js';
 import { renderCrate, crateScreen, CRATE } from './crate.js';
 import { renderMenuRobot, renderMenuTalk } from './menurobot.js';
 // The save modules' keys, for the first player to take over the saves
@@ -1090,7 +1090,7 @@ function sticker(off = false) {
 // stagesOf: the stages the theme's data has words in), lit when it is in
 // `cleared`, dark when not. The bulbs are kept and updated in place
 // (made or removed only when the count changes), so a re-render never
-// replaces a bulb celebrate.js is popping; each carries its stage in
+// replaces a bulb celebrate.js is flaring (BACKLOG B-244); each carries its stage in
 // data-stage for it. No text: the stage is only in aria-label.
 function renderStageBulbs(el, stages, cleared) {
     while (el.children.length > stages.length) el.lastElementChild.remove();
@@ -1107,7 +1107,8 @@ function renderStageBulbs(el, stages, cleared) {
 
 // Stars, the spare bulb a perfect round earned beside them (BACKLOG
 // B-231, round.spareEarned; celebrate.js pops it in), the theme's stage
-// bulbs, the score as split-flaps (the words solved out of the round's
+// bulbs (with the sealed crate of the new game the stage's boss brings on
+// the next one, BACKLOG B-244), the score as split-flaps (the words solved out of the round's
 // size, also when its bulbs ran out early), the
 // new-sticker count (a sticker and "+N", the sticker dark at +0; only a
 // clean word can be new in the book, BACKLOG B-218) and one row per word
@@ -1132,7 +1133,14 @@ function renderRoundEnd(state) {
     const bossBtn = $('boss-btn');
     bossBtn.hidden = !(state.round.justCleared && bossWaits(state, state.theme, state.round.stage));
     if (!bossBtn.hidden && !bossBtn.firstElementChild) bossBtn.appendChild(thiefFace());
-    renderStageBulbs($('round-stages'), stagesOf(state.data), state.round.cleared || []);
+    const stages = stagesOf(state.data);
+    renderStageBulbs($('round-stages'), stages, state.round.cleared || []);
+    // what comes next (BACKLOG B-244): while the round's stage's boss
+    // waits and beating him opens a stage that brings a new game, a sealed
+    // crate sits on that stage's dark bulb
+    const coming = nextGame(state.progress, state.themes, state.theme, state.round.stage, state.newgame);
+    const next = stages.indexOf(state.round.stage) + 1;
+    Array.from($('round-stages').children).forEach((bulb, i) => nextCrate(bulb, coming && i === next ? coming : null));
     renderFlaps($('round-score'), `${correct} / ${size}`);
     const fresh = results.filter((r) => r.correct && r.newSticker).length;
     const news = $('round-new');

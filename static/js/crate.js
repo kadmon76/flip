@@ -22,7 +22,9 @@
 // mutates state; its render cache is the run it plays (`shown`), and what
 // it builds in #newgame is a DOM cache, made again for each run. CRATE,
 // crateScreen and crateSounds are pure; a Django test runs them through
-// node.
+// node. sealedCrate (BACKLOG B-244) draws the same crate small and sealed,
+// still, for the round end's next stage bulb and the stage map's next
+// station, when beating the stage's boss brings a new game.
 
 import { gameIcon } from './gameicons.js';
 import { crateLook, CRATE_POSE, fxFor, pct, CANVAS, PIVOT, REST, HAND_SHAPES } from './character.js';
@@ -116,6 +118,24 @@ const LID = '<svg viewBox="0 0 128 20" aria-hidden="true">'
     + '<rect class="cr-bracket" x="54" y="0" width="20" height="20" rx="3"/>'
     + '<circle class="cr-rivet" cx="59" cy="10" r="1.6"/><circle class="cr-rivet" cx="69" cy="10" r="1.6"/>'
     + '</svg>';
+
+// A small sealed crate, still (BACKLOG B-244): the moment's box with its
+// lid on (BOX, LID, the same drawing), in a new element each call, which
+// game.css sizes (`.crate-mini`, about 26px wide). It tells the kid that
+// beating the stage's boss brings a new game (newgame.js nextGame): main.js
+// sets it on the round end's next stage bulb, stagemap.js on the stage
+// map's next station. No state, nothing moves.
+export function sealedCrate() {
+    const el = make('span', 'crate crate-mini');
+    el.setAttribute('aria-hidden', 'true');
+    const body = make('span', 'crate-box');
+    body.innerHTML = BOX;
+    const lid = make('span', 'crate-lid');
+    lid.innerHTML = LID;
+    el.appendChild(body);
+    el.appendChild(lid);
+    return el;
+}
 
 // The robot still in his excited look, from his parts (the canvas-sized
 // body, head and brows, the visor drawn in code as the puppet's, the

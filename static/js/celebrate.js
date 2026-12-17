@@ -7,8 +7,13 @@
 // its warm flash and its sparks start in picture.js (BACKLOG B-222); the
 // round-end screen pops the
 // earned stars in one after another and, when the round cleared its
-// stage, then lights that stage's bulb with a pop (BACKLOG B-216), and
-// then pops in the theme key the round earned (human, 2026-10-24); the
+// stage, then plays the stage-cleared moment (BACKLOG B-244, STAGE_CLEAR):
+// that stage's bulb flares (it swells to 2.2x as its light comes on, an
+// amber glow ring spreads from it and sparks burst, then it settles; in
+// place of B-216's pop), with the power-up sound (audio.js stageSound),
+// then the theme key the round earned pops in (human, 2026-10-24), then
+// the thief pops up behind the score panel's top edge at its right,
+// laughing with the stolen part, with his cackle, and ducks back; the
 // spare bulb a perfect round earned pops in beside the stars right after
 // them, before the bulb and the key (BACKLOG B-231); on the
 // theme screen a key opening a theme pops the card's padlock off. It
@@ -17,16 +22,22 @@
 // one it saw and starts a tween only on the transition (status became
 // 'correct', screen became 'round-end'); a re-render in the same state
 // does nothing. Nothing here
-// is game state: the flying cogs exist only for
-// their flight and are removed from the DOM when it ends; every tween
+// is game state: the flying cogs, the flare's ring and sparks and the
+// thief exist only for their motion and are removed from the DOM when it
+// ends (or the round end is left); every tween
 // clears what it set, and the count the gear counter holds while the
-// cogs fly ends as the one cogs.js rendered from state.
+// cogs fly ends as the one cogs.js rendered from state. STAGE_CLEAR,
+// stageClearAt, stageSounds and thiefSpot are pure (BACKLOG B-244), as
+// are gearTicks, changedFlaps, gearsDone, starsDone and spareDone; a
+// Django test runs them through node.
 
 import { motionFor } from './motion.js';
 import { wordGears } from './gears.js';
 import { cog, countText, showCount } from './cogs.js';
 import { WIN_MS } from './picture.js';
 import { lettersLand } from './runnerfx.js';
+import { thiefSvg } from './thief.js';
+import { stageSound, stopStageSound } from './audio.js';
 
 // Render cache (like the `tiles` Map in card.js): what the last render
 // showed, so a transition can be told from a re-render; `gears` is the
@@ -56,15 +67,24 @@ export function renderCelebrate(state) {
 
     if (screen === 'round-end' && prev.screen !== 'round-end') {
         const spare = !!state.round.spareEarned;
+        const cleared = !!state.round.justCleared;
+        const key = !!state.round.keyEarned;
         popStars();
         if (spare) popSpare();
-        if (state.round.justCleared) popBulb(state.round.stage, spare);
-        if (state.round.keyEarned) popKey(!!state.round.justCleared, spare);
+        if (cleared) {
+            // a stage cleared (BACKLOG B-244): the flare, the key, the thief
+            const at = stageClearAt(earnedStars(), spare, key);
+            flareBulb(state.round.stage, at.flare);
+            popThief(at.thief);
+            stageSound(stageSounds(at));
+        }
+        if (key) popKey(cleared, spare);
     } else if (screen !== 'round-end' && prev.screen === 'round-end') {
         settle(document.querySelectorAll('#round-stars .fill'));
         settleBulbs(document.querySelectorAll('#round-stages .bulb'));
         settle(document.querySelectorAll('#round-key'));
         settleSpare();
+        settleStage();
     }
 
     // a key opened a theme, here on the theme screen
@@ -79,15 +99,16 @@ export function renderCelebrate(state) {
 
 // The round's key (locks.js has shown it) pops in once the stars have
 // (starsDone), after the spare bulb's pop when the round earned one
-// (`afterSpare`, BACKLOG B-231) and after the stage bulb's pop when the
-// round cleared its stage (`afterBulb`): it scales up from 0 with the
-// overshoot and turns into place. Reduced motion: it fades in.
-function popKey(afterBulb, afterSpare = false) {
+// (`afterSpare`, BACKLOG B-231) and after the stage bulb's flare when the
+// round cleared its stage (`cleared`, BACKLOG B-244: stageClearAt's
+// `key`): it scales up from 0 with the overshoot and turns into place.
+// Reduced motion: it fades in, at the same time.
+function popKey(cleared, afterSpare = false) {
     const key = document.getElementById('round-key');
     if (!key || key.hidden) return;
     const m = motionFor('keyPop', reducedMotion());
-    const stars = document.querySelectorAll('#round-stars .earned .fill').length;
-    const delay = spareDone(stars, afterSpare) + (afterBulb ? motionFor('bulbPop', false).duration : 0);
+    const stars = earnedStars();
+    const delay = cleared ? stageClearAt(stars, afterSpare, true).key : spareDone(stars, afterSpare);
     gsap.killTweensOf(key);
     const done = () => gsap.set(key, { clearProps: 'transform,opacity' });
     if (m.duration > 0) {
@@ -308,7 +329,12 @@ function settleGears(gears) {
     showCount(host, countText(gears));
 }
 
-// --- Round end: the cleared stage's bulb ---
+// --- Round end: the stars, the spare bulb, the cleared stage's bulb ---
+
+// How many stars the round-end render marked earned (its `earned` class).
+function earnedStars() {
+    return document.querySelectorAll('#round-stars .earned .fill').length;
+}
 
 // Seconds after the round-end screen shows when its `stars` earned stars
 // have popped in (the last one's pop ends); 0 with none. Pure.
@@ -319,19 +345,106 @@ export function starsDone(stars) {
 
 // Seconds after the round-end screen shows when the stars and, with
 // `spare` (the round earned a spare bulb, BACKLOG B-231), the spare
-// bulb's pop after them are done: when the stage bulb's pop starts. Pure.
+// bulb's pop after them are done: when the stage-cleared moment's flare
+// starts (BACKLOG B-244). Pure.
 export function spareDone(stars, spare) {
     return starsDone(stars) + (spare ? motionFor('sparePop', false).duration : 0);
 }
 
-// Drop what the bulb pop set inline (its light and scale), so the
-// render's class (lit or `off`) is what shows again.
+// --- Round end: a stage cleared (BACKLOG B-244) ---
+
+// The stage-cleared moment, in its order after the stars and the spare
+// bulb (starting values, DECISIONS 2026-12-15), ms:
+//   - flare: the cleared stage's bulb (in place of B-216's pop), `ms` in
+//     all: it swells to `swell` times its size in `up` while its light
+//     comes on, holds `hold`, and settles back into its place in the row
+//     for the rest; from its start an amber glow ring spreads from it to
+//     `ringTo` times the bulb's size over `ring`, fading over its last
+//     `ringFade` of it, and `sparks` sparks (amber and cream by turns)
+//     `sparkSize` px across, burst from it `sparkAt` in, flying `spark` px
+//     (near and far by turns) over `sparkMs`, fading as they land.
+//     Reduced motion: its light comes on with a fade of `fade`; no swell,
+//     ring or sparks.
+//   - key: the theme key the round earned pops in (motion.js keyPop)
+//     `after` ms after the flare ends.
+//   - thief: `after` ms after the key's pop ends (after the flare with no
+//     key), the thief (thief.js, laughing, facing left toward the robot,
+//     the stolen part held up in his claw), `height` px tall, pops up from
+//     behind the score panel's top edge at its right until `peek` of his
+//     height shows over it, in `rise`, laughs (the cackle `laugh` ms in)
+//     and ducks back in `duck`, `ms` in all. His right side is `inset` px
+//     in from the panel's right edge, or with the key shown `gap` px left
+//     of the key, so he never covers it; his clip box reaches `reach` px
+//     past his left side for the part in his claw. Reduced motion: he
+//     fades in where he peeks (`fade`), laughs and fades out.
+export const STAGE_CLEAR = {
+    flare: { ms: 700, swell: 2.2, up: 200, hold: 100, ring: 360, ringTo: 3.6, ringFade: 0.6, sparks: 10, sparkSize: 8, sparkAt: 80, spark: [28, 42], sparkMs: 560, fade: 300 },
+    key: { after: 0 },
+    thief: { after: 100, ms: 900, rise: 200, duck: 220, height: 66, peek: 0.6, inset: 24, gap: 8, reach: 14, laugh: 140, fade: 180 },
+};
+
+const round3 = (t) => Math.round(t * 1000) / 1000;
+
+// When each part of the stage-cleared moment starts, in seconds after the
+// round-end screen shows (pure): `flare` once the stars (and with `spare`
+// the spare bulb) have popped in (spareDone); with `key` (the round earned
+// a theme key) the key's pop when the flare has ended (else null); the
+// `thief` when the key's pop has ended (with no key, when the flare has);
+// `end` when he has ducked back.
+export function stageClearAt(stars, spare, key) {
+    const c = STAGE_CLEAR;
+    const flare = round3(spareDone(stars, spare));
+    const flareEnd = flare + c.flare.ms / 1000;
+    const keyAt = key ? round3(flareEnd + c.key.after / 1000) : null;
+    const thief = round3((key ? keyAt + motionFor('keyPop', false).duration : flareEnd) + c.thief.after / 1000);
+    return { flare, key: keyAt, thief, end: round3(thief + c.thief.ms / 1000) };
+}
+
+// The moment's sounds (audio.js stageSound's schedule, seconds after the
+// round-end screen shows; pure): the power-up as the bulb flares, the
+// thief's cackle as he laughs. `at` is stageClearAt's.
+export function stageSounds(at) {
+    return [['powerup', at.flare], ['cackle', round3(at.thief + STAGE_CLEAR.thief.laugh / 1000)]];
+}
+
+// Where the thief peeks (pure), in the frame of the round-end screen's
+// box (`screen`, its left and top): `panel` the score panel's box, `key`
+// the round key's box while it shows, else null. Returns his clip box
+// ({ left, top, width, height }: from `head` px above his top, once up, to
+// the panel's top edge plus its `border`, and from `reach` px left of him
+// to his right side; he slides inside it), his size ({ w, h }), his `x` in
+// it and his `y`, `up` and hidden (`down`, under its bottom, behind the
+// panel). His right side is STAGE_CLEAR.thief.inset px in from the panel's
+// right edge, or with a key `gap` px left of it.
+export function thiefSpot(screen, panel, key = null, border = 3, head = 4) {
+    const t = STAGE_CLEAR.thief;
+    const h = t.height;
+    const w = Math.round((h * 134) / 150 * 10) / 10;
+    const right = key ? key.left - t.gap : panel.right - t.inset;
+    const shown = Math.round(h * t.peek);
+    const height = head + shown + border;
+    return {
+        left: round3(right - w - t.reach - screen.left),
+        top: round3(panel.top - shown - head - screen.top),
+        width: round3(w + t.reach),
+        height,
+        w,
+        h,
+        x: t.reach,
+        up: head,
+        down: height,
+    };
+}
+
+// Drop what the flare and the spare's pop set inline (the light, the
+// scale, the flare's place over its neighbours), so the render's class (lit
+// or `off`) is what shows again.
 function unsetBulbs(bulbs) {
-    gsap.set(bulbs, { clearProps: 'transform,transformOrigin' });
+    gsap.set(bulbs, { clearProps: 'transform,transformOrigin,zIndex' });
     bulbs.forEach((b) => b.style.removeProperty('--lit'));
 }
 
-// Leaving the round-end screen: a pop still running or waiting stops.
+// Leaving the round-end screen: a flare still running or waiting stops.
 function settleBulbs(bulbs) {
     if (!bulbs.length) return;
     gsap.killTweensOf(bulbs);
@@ -339,23 +452,115 @@ function settleBulbs(bulbs) {
 }
 
 // The bulb of `stage` (the round's, which it just cleared; the render
-// has lit it) stays dark until the stars have popped in (starsDone), and
-// the spare bulb after them when the round earned one (`afterSpare`,
-// spareDone), then its light comes on while it swells and settles back
-// (`bulbPop`). Reduced motion: nothing here, the render's lit bulb simply
-// shows.
-function popBulb(stage, afterSpare = false) {
+// has lit it) stays dark until `at` s (stageClearAt's flare: the stars
+// and the spare bulb have popped in), then flares (STAGE_CLEAR.flare): its
+// light comes on as it swells, over its neighbours, and settles back,
+// while the glow ring and the sparks burst from it (flareBurst). Reduced
+// motion: its light fades in; no swell, ring or sparks.
+function flareBulb(stage, at) {
     const bulb = document.querySelector(`#round-stages .bulb[data-stage="${stage}"]`);
     if (!bulb) return;
-    const m = motionFor('bulbPop', reducedMotion());
-    if (m.duration === 0) return;
-    const stars = document.querySelectorAll('#round-stars .earned .fill').length;
+    const f = STAGE_CLEAR.flare;
     gsap.killTweensOf(bulb);
-    gsap.set(bulb, { '--lit': 0 });
-    gsap.timeline({ delay: spareDone(stars, afterSpare), onComplete: () => unsetBulbs([bulb]) })
-        .to(bulb, { '--lit': 1, duration: m.duration / 2, ease: m.ease }, 0)
-        .to(bulb, { scale: m.scale, duration: m.duration / 2, ease: m.ease, transformOrigin: '50% 50%' }, 0)
-        .to(bulb, { scale: 1, duration: m.duration / 2, ease: m.ease }, m.duration / 2);
+    gsap.set(bulb, { '--lit': 0, zIndex: 1 });
+    if (reducedMotion()) {
+        gsap.to(bulb, { '--lit': 1, duration: f.fade / 1000, ease: 'power1.out', delay: at, onComplete: () => unsetBulbs([bulb]) });
+        return;
+    }
+    const up = f.up / 1000;
+    gsap.timeline({ delay: at, onComplete: () => unsetBulbs([bulb]) })
+        .to(bulb, { '--lit': 1, duration: up, ease: 'power2.out' }, 0)
+        .to(bulb, { scale: f.swell, duration: up, ease: 'power2.out', transformOrigin: '50% 50%' }, 0)
+        .to(bulb, { scale: 1, duration: (f.ms - f.up - f.hold) / 1000, ease: 'power2.inOut' }, (f.up + f.hold) / 1000);
+    flareBurst(bulb, at);
+}
+
+// The flare's glow ring and sparks, from the bulb's middle, in a fixed,
+// click-through layer over the page (as the cogs' and the TV's sparks, so
+// nothing flying can scroll the page), hidden until `at` s and removed
+// when the last spark has faded.
+function flareBurst(bulb, at) {
+    const f = STAGE_CLEAR.flare;
+    const r = bulb.getBoundingClientRect();
+    const size = r.width || 18;
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const layer = document.createElement('div');
+    layer.className = 'stage-flare';
+    layer.setAttribute('aria-hidden', 'true');
+    const ring = document.createElement('span');
+    ring.className = 'stage-ring';
+    layer.appendChild(ring);
+    gsap.set(ring, { x: cx - size / 2, y: cy - size / 2, width: size, height: size, opacity: 0, scale: 1 });
+    const fade = (f.ring * f.ringFade) / 1000;
+    gsap.timeline({ delay: at })
+        .set(ring, { opacity: 1 }, 0)
+        .to(ring, { scale: f.ringTo, duration: f.ring / 1000, ease: 'power1.out' }, 0)
+        .to(ring, { opacity: 0, duration: fade, ease: 'power1.in' }, f.ring / 1000 - fade);
+    for (let i = 0; i < f.sparks; i++) {
+        const spark = document.createElement('span');
+        spark.className = i % 2 ? 'stage-spark is-cream' : 'stage-spark';
+        layer.appendChild(spark);
+        const turn = (Math.PI * 2 * i) / f.sparks - Math.PI / 2;
+        const far = f.spark[i % 2];
+        const half = f.sparkSize / 2;
+        gsap.set(spark, { x: cx - half, y: cy - half, width: f.sparkSize, height: f.sparkSize, opacity: 0, scale: 1 });
+        gsap.timeline({ delay: at + f.sparkAt / 1000, onComplete: i === f.sparks - 1 ? () => layer.remove() : undefined })
+            .set(spark, { opacity: 1 }, 0)
+            .to(spark, { x: cx - half + Math.cos(turn) * far, y: cy - half + Math.sin(turn) * far, scale: 0.4,
+                duration: f.sparkMs / 1000, ease: 'power2.out' }, 0)
+            .to(spark, { opacity: 0, duration: f.sparkMs / 1000, ease: 'power2.in' }, 0);
+    }
+    document.body.appendChild(layer);
+}
+
+// The thief pops up behind the score panel's top edge at its right
+// (thiefSpot) at `at` s (stageClearAt's thief: after the key's pop), the
+// stolen part held up in his claw, laughs and ducks back, inside a clip box
+// put just before the panel, so he is drawn over the stage row (the wall
+// behind him) and under the panel (game.css: both are positioned). Removed
+// when he has ducked back. Reduced motion: he fades in where he peeks, and
+// out.
+function popThief(at) {
+    const screen = document.getElementById('screen-round-end');
+    const panel = screen && screen.querySelector('.round-panel');
+    if (!panel) return;
+    const key = document.getElementById('round-key');
+    const box = (el) => el.getBoundingClientRect();
+    const spot = thiefSpot(box(screen), box(panel), key && !key.hidden ? box(key) : null);
+    const t = STAGE_CLEAR.thief;
+    const clip = document.createElement('div');
+    clip.className = 'stage-thief';
+    clip.setAttribute('aria-hidden', 'true');
+    Object.assign(clip.style, { left: `${spot.left}px`, top: `${spot.top}px`, width: `${spot.width}px`, height: `${spot.height}px` });
+    const thief = thiefSvg();
+    thief.classList.add('is-laugh');
+    thief.style.width = `${spot.w}px`;
+    thief.style.left = `${spot.x}px`;
+    clip.appendChild(thief);
+    screen.insertBefore(clip, panel);
+    const done = () => clip.remove();
+    if (reducedMotion()) {
+        gsap.set(thief, { y: spot.up, opacity: 0 });
+        gsap.timeline({ delay: at, onComplete: done })
+            .to(thief, { opacity: 1, duration: t.fade / 1000 }, 0)
+            .to(thief, { opacity: 0, duration: t.fade / 1000 }, (t.ms - t.fade) / 1000);
+        return;
+    }
+    gsap.set(thief, { y: spot.down });
+    gsap.timeline({ delay: at, onComplete: done })
+        .to(thief, { y: spot.up, duration: t.rise / 1000, ease: 'power2.out' }, 0)
+        .to(thief, { y: spot.down, duration: t.duck / 1000, ease: 'power2.in' }, (t.ms - t.duck) / 1000);
+}
+
+// Leaving the round-end screen: the flare's ring and sparks and the thief,
+// still running or waiting, go, and so do their sounds still due.
+function settleStage() {
+    document.querySelectorAll('.stage-flare, .stage-thief').forEach((el) => {
+        gsap.killTweensOf([el, ...Array.from(el.children)]);
+        el.remove();
+    });
+    stopStageSound();
 }
 
 // --- Round end: the spare bulb (BACKLOG B-231) ---

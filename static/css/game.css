@@ -2576,8 +2576,8 @@ body[data-screen="theme"] .header-gears {
    when the stage is cleared, dark when not (DESIGN "Other screens"
    conventions). Pulled up toward the stars, so the column grows by only
    the row's 18px and 6px of the screen's gap: nothing scrolls at 360x640.
-   celebrate.js pops the bulb of a stage the round just cleared (its --lit
-   and scale, inline while it runs). */
+   celebrate.js flares the bulb of a stage the round just cleared (its
+   --lit, scale and z-index, inline while it runs; BACKLOG B-244). */
 .stage-bulbs {
     display: flex;
     justify-content: center;
@@ -3222,7 +3222,7 @@ body[data-screen="theme"] .header-gears {
 
 /* The round end: the key a round earned, right of the stage bulbs (the
    row starts 86px in, the robot left of it, BACKLOG B-243); celebrate.js
-   pops it in after the stars and the bulb. */
+   pops it in after the stars and the bulb's flare (BACKLOG B-244). */
 .round-stage-row {
     position: relative;
     display: flex;
@@ -3250,6 +3250,144 @@ body[data-screen="theme"] .header-gears {
 .round-key .key-icon {
     width: 100%;
     height: 100%;
+}
+
+/* --- A stage cleared (BACKLOG B-244; celebrate.js STAGE_CLEAR) --- */
+
+/* The flare's glow ring and sparks, from the cleared stage's bulb: in a
+   fixed, click-through layer over the page (as the cogs' and the TV's
+   sparks), so nothing flying can scroll the page; celebrate.js places
+   them and removes the layer when the last spark has faded. */
+.stage-flare {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 10;
+}
+
+.stage-ring,
+.stage-spark {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 50%;
+}
+
+.stage-ring {
+    border: 3px solid var(--amber-hi);
+    box-shadow: 0 0 10px 3px var(--glow-amber), inset 0 0 8px var(--glow-amber);
+}
+
+.stage-spark {
+    background: var(--amber-hi);
+    box-shadow: 0 0 6px var(--amber);
+}
+
+.stage-spark.is-cream {
+    background: var(--cream-hi);
+    box-shadow: 0 0 6px var(--glow-amber);
+}
+
+/* The thief peeking over the score panel's top edge (celebrate.js
+   popThief): a clip box just before the panel, so he is drawn over the
+   stage row and under the panel (the panel is positioned for it, and so
+   is the screen, which the box is placed in); he slides inside it, facing
+   left (his drawing mirrored), the stolen part raised in his claw. The
+   mirror would flip his light, so his contact shadow's offset and his
+   tin's highlight (x 37 to 95, his other side) are mirrored back: he stays
+   lit from the upper left, his shadow down-right (DESIGN). */
+#screen-round-end,
+#screen-round-end .round-panel {
+    position: relative;
+}
+
+.stage-thief {
+    position: absolute;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.stage-thief .thief {
+    position: absolute;
+    top: 0;
+}
+
+.stage-thief .thief svg {
+    transform: scaleX(-1);
+    filter: drop-shadow(-2px 4px 3px var(--shadow-contact));
+}
+
+.stage-thief .t-tin-hi {
+    transform: translateX(58px);
+}
+
+.stage-thief .t-claw {
+    transform: rotate(-65deg);
+}
+
+/* The sealed crate of the new game the next boss brings (crate.js
+   sealedCrate, still; main.js on the round end's next stage bulb,
+   stagemap.js on the next station's): the moment's crate at 26px wide,
+   sitting on the bulb (its bottom 2px under the bulb's middle, so it
+   clears the first star's point above on the round end), its lines
+   thicker for its size (.crate.crate-mini, so they win over the moment's
+   crate's .crate rules) and its shadow smaller. */
+.bulb .crate-mini {
+    position: absolute;
+    left: 50%;
+    bottom: calc(50% - 2px);
+    width: 26px;
+    height: 20.8px;
+    margin-left: -13px;
+    pointer-events: none;
+    filter: drop-shadow(1px 2px 1.5px var(--shadow-contact));
+}
+
+.crate-mini .crate-lid {
+    left: -0.9px;
+    right: -0.9px;
+    height: 4.4px;
+}
+
+.crate.crate-mini .cr-wood {
+    stroke-width: 5;
+}
+
+.crate.crate-mini .cr-seam {
+    stroke-width: 5;
+}
+
+.crate.crate-mini .cr-brace {
+    stroke-width: 10;
+}
+
+.crate.crate-mini .cr-grain {
+    display: none;
+}
+
+.crate.crate-mini .cr-bracket {
+    stroke-width: 2.5;
+}
+
+/* On the stage map the crate's station is not open yet: it is dimmed by a
+   dark layer over its panel in place of the closed stations' filter, and
+   the crate sits over that layer, so it shows in full light. */
+.station.is-closed:has(.crate-mini) {
+    filter: none;
+}
+
+.station.is-closed:has(.crate-mini)::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 14px;
+    background: var(--scrim-light);
+    pointer-events: none;
+}
+
+.station.is-closed .crate-mini {
+    z-index: 1;
 }
 
 /* --- Boss: the thief bot (BACKLOG B-232; bossview.js, bossfx.js, thief.js) --- */
