@@ -1,4 +1,5 @@
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -1457,6 +1458,15 @@ class CharacterTests(TestCase):
             {'at': 0.3, 'fx': 'clap'}, {'at': 2.5, 'hands': 'rest'}])
         # 0-1 stars: his rest pose, never sad
         self.assertEqual(steps('roundEnd'), [{'at': 0, 'sink': 0, 'head': 0, 'eyes': 'idle', 'brows': 'calm', 'hands': 'rest'}])
+        # a stage cleared (B-244): the streak's look (two fists, a double
+        # pop, his cap's sparks), then he claps
+        self.assertEqual(steps('stageCleared'), [
+            {'at': 0, 'sink': 0, 'head': 0, 'eyes': 'happy', 'brows': 'up', 'hands': 'pump2Up', 'pop': 2},
+            {'at': 0.25, 'fx': 'pump2'},
+            {'at': 1.2, 'head': 5, 'brows': 'happy', 'hands': 'clap'},
+            {'at': 1.4, 'fx': 'clap'},
+            {'at': 2.6, 'hands': 'rest'}])
+        self.assertEqual([{**s, 'hands': 'pump2'} if 'hands' in s else s for s in steps('stageCleared')[:2]], steps('streak')[:2])
         self.assertEqual(steps('speakerLocked'), [
             {'at': 0, 'sink': 0, 'eyes': 'idle', 'brows': 'frown', 'hands': 'shrug', 'shake': True},
             {'at': 1.6, 'hands': 'rest', 'brows': 'calm'}])
@@ -1476,7 +1486,7 @@ class CharacterTests(TestCase):
         self.assertEqual(self.run_node("out(Object.keys(c.MOMENTS));"), [
             'roundStart', 'picture', 'blockPlaced', 'blockReturned', 'filledEarly', 'filled', 'filledNudge', 'kidIdle', 'wake',
             'tutorialWave', 'tutorialDrag', 'tutorialPress', 'tutorialDone', 'greet',
-            'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'keyEarned', 'themeOpen', 'stagesShown',
+            'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'stageCleared', 'keyEarned', 'themeOpen', 'stagesShown',
             'speakerLocked', 'hintGiven', 'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
             'boltPlaced', 'plateFell', 'gateHint', 'runnerBump', 'runnerLane', 'runnerDemo'])
         # the idle peek: up to his eyes, looks left, right and ahead, sinks again
@@ -1491,7 +1501,7 @@ class CharacterTests(TestCase):
         # table, and every hand shape is an image on disk
         steps, tables = self.run_node(
             "const all = Object.keys(c.MOMENTS).flatMap((m) => c.variantsOf(m).flatMap((v) => v.steps)).concat(c.PEEK.steps);"
-            "const hands = Object.keys(c.HANDS).concat(Object.keys(c.MIRROR_HANDS));"
+            "const hands = Object.keys(c.HANDS).concat(Object.keys(c.MIRROR_HANDS), Object.keys(c.MENU_HANDS));"
             "out([all, { eyes: Object.keys(c.EYES), brows: Object.keys(c.BROWS), hands, fx: Object.keys(c.FX),"
             " files: hands.flatMap((h) => ['L', 'R'].map((s) => c.handPose(h)[s].file)) }]);")
         keys = {'at', 'sink', 'head', 'eyes', 'brows', 'hands', 'look', 'pop', 'shake', 'fx', 'peek'}
@@ -1590,7 +1600,7 @@ class CharacterTests(TestCase):
             'filledEarly': ['swipe'], 'filled': ['swipe'], 'filledNudge': [], 'kidIdle': [], 'wake': [],
             'tutorialWave': [], 'tutorialDrag': [], 'tutorialPress': ['swipe'], 'tutorialDone': ['correct'], 'greet': [],
             'wrong': ['error'], 'wrongPeek': ['error'], 'thirdMiss': ['error'],
-            'correct': ['correct'], 'streak': ['correct'], 'roundEndGood': ['fanfare'], 'roundEnd': ['fanfare'],
+            'correct': ['correct'], 'streak': ['correct'], 'roundEndGood': ['fanfare'], 'roundEnd': ['fanfare'], 'stageCleared': ['fanfare'],
             'keyEarned': [], 'themeOpen': [], 'speakerLocked': ['locked'], 'hintGiven': [], 'boostGiven': [], 'domeNudge': [],
             # the boss's (B-232): its sounds are made in code by its beats
             # (audio.js bossSounds), none of his clips
@@ -1662,6 +1672,19 @@ class CharacterTests(TestCase):
             " results: [0, 1, 2, 3, 4].map((i) => ({ correct: i < n })) } });"
             "out([5, 4, 3, 1, 0].map((n) => moments(st(), end(n))).concat([moments(end(5), end(5))]));"),
             [['roundEndGood'], ['roundEndGood'], ['roundEnd'], ['roundEnd'], ['roundEnd'], []])
+
+    def test_a_round_that_cleared_its_stage_ends_with_his_stage_cheer(self):
+        # B-244: stageCleared in place of roundEndGood or roundEnd, whatever
+        # the stars, then keyEarned as before; justCleared only on the round end
+        self.assertEqual(self.run_node(
+            "const end = (n, o = {}) => ({ ...st(), screen: 'round-end', round: { index: 4, size: 5,"
+            " results: [0, 1, 2, 3, 4].map((i) => ({ correct: i < n })), ...o } });"
+            "out([[5, 4, 1, 0].map((n) => moments(st(), end(n, { justCleared: true }))),"
+            " moments(st(), end(5, { justCleared: true, keyEarned: true })), moments(st(), end(5, { justCleared: false })),"
+            " moments(end(5, { justCleared: true }), end(5, { justCleared: true })),"
+            " c.snapshot(end(3, { justCleared: true })).justCleared, c.snapshot({ ...st(), round: { justCleared: true } }).justCleared,"
+            " c.NONE.justCleared]);"),
+            [[['stageCleared']] * 4, ['stageCleared', 'keyEarned'], ['roundEndGood'], [], True, False, False])
 
     def test_a_re_render_in_the_same_state_is_no_moment(self):
         self.assertEqual(self.run_node(
@@ -1889,7 +1912,7 @@ class PuppetTests(TestCase):
             'filledEarly': ['point', 'point'], 'filled': ['rest'], 'filledNudge': ['point'], 'kidIdle': ['chin'], 'wake': ['rest'],
             'tutorialWave': ['wave'], 'tutorialDrag': ['point'], 'tutorialPress': ['point'], 'tutorialDone': ['pump2'], 'greet': ['wave'], 'wrong': ['shrug'],
             'wrongPeek': [None], 'thirdMiss': ['cover'], 'correct': ['pump'], 'streak': ['pump2'], 'roundEndGood': ['clap'],
-            'roundEnd': ['rest'], 'keyEarned': ['point'], 'themeOpen': ['gasp'], 'speakerLocked': ['shrug'], 'hintGiven': ['pointUp'], 'boostGiven': ['pointUp'],
+            'roundEnd': ['rest'], 'stageCleared': ['pump2Up'], 'keyEarned': ['point'], 'themeOpen': ['gasp'], 'speakerLocked': ['shrug'], 'hintGiven': ['pointUp'], 'boostGiven': ['pointUp'],
             'domeNudge': ['point'],
             # the boss (B-232): a gasp as the lights go red (then he ducks),
             # rest as he comes back up, a pump on a pair, pointing up at a
@@ -2461,10 +2484,11 @@ class AudioTests(TestCase):
         # word he says on a correct check and his lines (B-223, B-224) are
         # his voice; the boss's sounds (B-232) are effects too, and so are
         # the screw puzzle's (B-236), a new game's crate's (B-237) and the
-        # runner's (B-240)
+        # runner's (B-240) and a stage cleared's (B-244)
         self.assertEqual(self.run_node("out(a.CHANNEL);"),
                          {'correct': 'voice', 'error': 'voice', 'swipe': 'fx', 'locked': 'voice', 'hiss': 'fx',
-                          'chime': 'fx', 'sfx': 'fx', 'fanfare': 'fx', 'boss': 'fx', 'screw': 'fx', 'crate': 'fx', 'runner': 'fx', 'word': 'voice', 'line': 'voice'})
+                          'chime': 'fx', 'sfx': 'fx', 'fanfare': 'fx', 'boss': 'fx', 'screw': 'fx', 'crate': 'fx', 'runner': 'fx',
+                          'stage': 'fx', 'word': 'voice', 'line': 'voice'})
 
     def test_mute_flag_is_remembered_in_flip_muted(self):
         self.assertEqual(self.run_node(
@@ -7717,8 +7741,9 @@ class StruggleSwapTests(TestCase):
 class RoundEndStagesTests(TestCase):
     """The round-end's stage bulbs (BACKLOG B-216): under the stars, one
     bulb per stage the theme's data has words in, lit = cleared; the bulb
-    of a stage the round just cleared lights with a pop as the stars
-    finish (celebrate.js; reduced motion: simply lit). main.js's
+    of a stage the round just cleared flares as the stars finish (B-244, in
+    place of B-216's pop: celebrate.js STAGE_CLEAR; reduced motion: its
+    light fades in). main.js's
     renderStageBulbs runs through node with a stand-in element, celebrate.js
     with stand-ins for the DOM and GSAP."""
 
@@ -7752,7 +7777,7 @@ class RoundEndStagesTests(TestCase):
         self.assertLess(html.index('id="round-stars"'), row.start())
         self.assertLess(row.start(), html.index('class="panel round-panel"'))
         self.assertIn('aria-label=', row.group(0))
-        self.assertIn("renderStageBulbs($('round-stages'), stagesOf(state.data), state.round.cleared || []);",
+        self.assertIn("const stages = stagesOf(state.data);\n    renderStageBulbs($('round-stages'), stages, state.round.cleared || []);",
                       self.function('renderRoundEnd'))
         css = self.css()
         self.assertIn('\n.stage-bulbs {', css)
@@ -7788,22 +7813,34 @@ class RoundEndStagesTests(TestCase):
     # celebrate.js with stand-ins: what it does to the bulbs
     CELEBRATE = """
         const log = [];
+        const tls = [];
         const nm = (el) => (Array.isArray(el) ? el.map((e) => e.id) : el.id);
-        const tl = { to(el, v, at) { log.push(['tl.to', nm(el), v, at]); return tl; } };
-        let done = null;
         globalThis.gsap = {
             set(el, v) { log.push(['set', nm(el), v]); },
-            to() {}, fromTo() {},
-            timeline(v) { log.push(['timeline', v.delay]); done = v.onComplete; return tl; },
+            to(el, v) { log.push(['to', nm(el), { ...v, onComplete: undefined }]); }, fromTo() {},
+            timeline(v) {
+                const t = { delay: Math.round((v.delay || 0) * 1000) / 1000, done: v.onComplete, steps: [] };
+                tls.push(t);
+                const api = { to(el, w, at) { t.steps.push(['to', nm(el), w, at]); return api; },
+                    set(el, w, at) { t.steps.push(['set', nm(el), w, at]); return api; } };
+                return api;
+            },
             killTweensOf(el) { log.push(['kill', nm(el)]); },
         };
         let reduced = false;
         globalThis.window = { matchMedia: () => ({ matches: reduced }) };
-        const bulb = (s) => ({ id: 'b' + s, stage: String(s), style: { removeProperty: (k) => log.push(['unset', 'b' + s, k]) } });
+        const bulb = (s) => ({ id: 'b' + s, stage: String(s), style: { removeProperty: (k) => log.push(['unset', 'b' + s, k]) },
+            getBoundingClientRect: () => ({ left: 100 + 32 * s, top: 200, width: 18, height: 18 }) });
         const bulbs = [1, 2, 3, 4, 5].map(bulb);
         let earned = 3;
+        let n = 0;
         const fills = () => Array.from({ length: earned }, (_, i) => ({ id: 'star' + i }));
+        const layers = [];
         globalThis.document = {
+            body: { appendChild(c) { layers.push(c); return c; } },
+            createElement: (tag) => ({ id: 'el' + (n++), tag, className: '', style: {}, children: [], setAttribute() {},
+                appendChild(c) { this.children.push(c); return c; }, remove() { this.removed = true; } }),
+            getElementById: () => null,
             querySelector: (sel) => { const m = /data-stage="([^"]+)"/.exec(sel); return m ? bulbs.find((b) => b.stage === m[1]) || null : null; },
             querySelectorAll: (sel) => (sel === '#round-stars .earned .fill' ? fills()
                 : sel === '#round-stars .fill' ? [] : sel === '#round-stages .bulb' ? bulbs : []),
@@ -7812,55 +7849,94 @@ class RoundEndStagesTests(TestCase):
         const play = { screen: 'play', current: { word: 'cat', status: 'correct' }, round: { stage: 2, justCleared: false } };
         const end = (justCleared, stage = 2) => ({ screen: 'round-end', current: { word: 'cat', status: 'correct' },
             round: { stage, justCleared } });
-        const bulbLog = () => log.filter((e) => e[0] === 'timeline' || [].concat(e[1]).some((id) => /^b/.test(id)));
+        const isBulb = (id) => [].concat(id).some((x) => /^b/.test(x));
+        const bulbLog = () => log.filter((e) => isBulb(e[1]));
+        const bulbTls = () => tls.filter((t) => t.steps.some((s) => isBulb(s[1])));
+        const burstTls = () => tls.filter((t) => !t.steps.some((s) => isBulb(s[1])));
     """
 
     def run_celebrate(self, body):
         return self.run_node(self.CELEBRATE.replace('CELEBRATE', (self.JS / 'celebrate.js').as_uri()) + body)
 
-    def test_the_cleared_stages_bulb_pops_as_the_stars_finish(self):
-        log, after, again, left = self.run_celebrate(
+    def test_the_cleared_stages_bulb_flares_as_the_stars_finish(self):
+        # B-244 (in place of B-216's pop): STAGE_CLEAR.flare
+        log, tl, burst, layer, after, again, left = self.run_celebrate(
             "C.renderCelebrate(play); C.renderCelebrate(end(true));"
-            "const first = bulbLog(); log.length = 0; done(); const after = log.slice(); log.length = 0;"
-            "C.renderCelebrate(end(true)); const again = bulbLog(); log.length = 0;"
+            "const first = bulbLog(); const tl = bulbTls().map(({ delay, steps }) => ({ delay, steps }));"
+            "const burst = burstTls().map(({ delay, steps }) => [delay, steps.map((s) => [s[0], s[2], s[3]])]);"
+            "const layer = layers.map((l) => [l.className, l.children.map((c) => c.className)]);"
+            "log.length = 0; bulbTls()[0].done(); const after = log.slice(); log.length = 0;"
+            "C.renderCelebrate(end(true)); const again = bulbLog().concat(tls.length === 12 ? [] : ['more']); log.length = 0;"
             "C.renderCelebrate({ ...play, current: { word: 'dog', status: 'playing' } }); const left = bulbLog();"
-            "out([first, after, again, left]);")
+            "out([first, tl, burst, layer, after, again, left]);")
         # dark until the third star has popped (0.2 stagger, 0.2 each:
-        # 0.6s), then its light comes on as it swells to 1.5 and settles
-        log = [e[:1] + [round(e[1], 6)] if e[0] == 'timeline' else e for e in log]
-        self.assertEqual(log, [
-            ['kill', 'b2'], ['set', 'b2', {'--lit': 0}], ['timeline', 0.6],
-            ['tl.to', 'b2', {'--lit': 1, 'duration': 0.15, 'ease': 'power2.out'}, 0],
-            ['tl.to', 'b2', {'scale': 1.5, 'duration': 0.15, 'ease': 'power2.out', 'transformOrigin': '50% 50%'}, 0],
-            ['tl.to', 'b2', {'scale': 1, 'duration': 0.15, 'ease': 'power2.out'}, 0.15],
-        ])
+        # 0.6 s), over its neighbours; then its light comes on as it swells
+        # to 2.2 in 200 ms, holds 100 ms and settles in 400 ms (700 ms)
+        self.assertEqual(log, [['kill', 'b2'], ['set', 'b2', {'--lit': 0, 'zIndex': 1}]])
+        self.assertEqual(tl, [{'delay': 0.6, 'steps': [
+            ['to', 'b2', {'--lit': 1, 'duration': 0.2, 'ease': 'power2.out'}, 0],
+            ['to', 'b2', {'scale': 2.2, 'duration': 0.2, 'ease': 'power2.out', 'transformOrigin': '50% 50%'}, 0],
+            ['to', 'b2', {'scale': 1, 'duration': 0.4, 'ease': 'power2.inOut'}, 0.3]]}])
+        # the ring spreads from it to 3.6x over 360 ms, fading over its last
+        # 60%; 10 sparks burst 80 ms in, near and far by turns, over 560 ms,
+        # fading as they land
+        self.assertEqual(burst[0][0], 0.6)
+        self.assertEqual(burst[0][1][:2], [['set', {'opacity': 1}, 0], ['to', {'scale': 3.6, 'duration': 0.36, 'ease': 'power1.out'}, 0]])
+        fade = burst[0][1][2]
+        self.assertEqual([fade[0], fade[1]['opacity'], fade[1]['ease']], ['to', 0, 'power1.in'])
+        self.assertAlmostEqual(fade[1]['duration'], 0.216)
+        self.assertAlmostEqual(fade[2], 0.144)
+        self.assertEqual(len(burst), 11)
+        cx, cy = 100 + 32 * 2 + 9, 209
+        for i, (delay, steps) in enumerate(burst[1:]):
+            self.assertEqual(delay, 0.68)
+            self.assertEqual(steps[0], ['set', {'opacity': 1}, 0])
+            far = [28, 42][i % 2]
+            turn = 2 * math.pi * i / 10 - math.pi / 2
+            to = steps[1][1]
+            self.assertAlmostEqual(to['x'], cx - 4 + math.cos(turn) * far, places=6)
+            self.assertAlmostEqual(to['y'], cy - 4 + math.sin(turn) * far, places=6)
+            self.assertEqual([to['scale'], to['duration'], to['ease']], [0.4, 0.56, 'power2.out'])
+            self.assertEqual(steps[2], ['to', {'opacity': 0, 'duration': 0.56, 'ease': 'power2.in'}, 0])
+        # in one fixed layer on the page: the ring and the sparks, amber and
+        # cream by turns
+        self.assertEqual(layer, [['stage-flare', ['stage-ring'] + ['stage-spark', 'stage-spark is-cream'] * 5]])
         # at the end what it set inline is gone; a re-render does nothing;
         # leaving the screen stops it and clears every bulb
-        self.assertEqual(after, [['set', ['b2'], {'clearProps': 'transform,transformOrigin'}], ['unset', 'b2', '--lit']])
+        self.assertEqual(after, [['set', ['b2'], {'clearProps': 'transform,transformOrigin,zIndex'}], ['unset', 'b2', '--lit']])
         self.assertEqual(again, [])
         self.assertEqual(left[:2], [['kill', ['b1', 'b2', 'b3', 'b4', 'b5']],
-                                    ['set', ['b1', 'b2', 'b3', 'b4', 'b5'], {'clearProps': 'transform,transformOrigin'}]])
+                                    ['set', ['b1', 'b2', 'b3', 'b4', 'b5'], {'clearProps': 'transform,transformOrigin,zIndex'}]])
         self.assertEqual(left[2:], [['unset', f'b{s}', '--lit'] for s in range(1, 6)])
 
-    def test_no_star_no_wait_no_clear_no_pop_reduced_simply_lit(self):
+    def test_no_star_no_wait_no_clear_no_flare_reduced_a_fade(self):
         res = self.run_celebrate(
-            "earned = 0; C.renderCelebrate(play); C.renderCelebrate(end(true, 1)); const none = bulbLog().filter((e) => e[0] === 'timeline');"
-            "C.renderCelebrate(play); log.length = 0; earned = 3; C.renderCelebrate(end(false)); const notCleared = bulbLog();"
-            "C.renderCelebrate(play); log.length = 0; reduced = true; C.renderCelebrate(end(true)); const still = bulbLog();"
+            "earned = 0; C.renderCelebrate(play); C.renderCelebrate(end(true, 1)); const none = bulbTls().map((t) => t.delay);"
+            "C.renderCelebrate(play); log.length = 0; tls.length = 0; earned = 3; C.renderCelebrate(end(false)); const notCleared = [bulbLog(), tls.length];"
+            "C.renderCelebrate(play); log.length = 0; reduced = true; C.renderCelebrate(end(true)); const still = [bulbLog(), tls.length];"
             "out([none, notCleared, still, [0, 1, 2, 3].map((n) => C.starsDone(n))]);")
         none, not_cleared, still, done = res
-        self.assertEqual(none, [['timeline', 0]])
-        self.assertEqual(not_cleared, [])
-        self.assertEqual(still, [])
+        self.assertEqual(none, [0])
+        self.assertEqual(not_cleared, [[], 0])
+        # reduced motion: its light fades in over 300 ms as the stars end;
+        # no swell, no ring, no sparks
+        self.assertEqual(still, [[['kill', 'b2'], ['set', 'b2', {'--lit': 0, 'zIndex': 1}],
+                                  ['to', 'b2', {'--lit': 1, 'duration': 0.3, 'ease': 'power1.out', 'delay': 0.6}]], 0])
         self.assertEqual([round(x, 6) for x in done], [0, 0.2, 0.4, 0.6])
 
-    def test_the_pop_is_calm_and_reduced_motion_has_none(self):
+    def test_the_pop_is_gone_and_the_flare_is_the_stage_clear_table(self):
         res = self.run_node(
+            "globalThis.window = { matchMedia: () => ({ matches: false }) };"
             f"const M = await import('{(self.JS / 'motion.js').as_uri()}');"
-            "out([M.motionFor('bulbPop', false), M.motionFor('bulbPop', true)]);")
-        self.assertEqual(res, [{'duration': 0.3, 'ease': 'power2.out', 'scale': 1.5},
-                               {'duration': 0, 'ease': 'none', 'scale': 1}])
-        self.assertIn("if (state.round.justCleared) popBulb(state.round.stage, spare);", self.code('celebrate.js'))
+            f"const C = await import('{(self.JS / 'celebrate.js').as_uri()}');"
+            "let gone = false; try { M.motionFor('bulbPop', false); } catch (e) { gone = true; }"
+            "out([gone, C.STAGE_CLEAR.flare]);")
+        self.assertEqual(res, [True, {'ms': 700, 'swell': 2.2, 'up': 200, 'hold': 100, 'ring': 360, 'ringTo': 3.6, 'ringFade': 0.6, 'sparks': 10,
+                                      'sparkSize': 8, 'sparkAt': 80, 'spark': [28, 42], 'sparkMs': 560, 'fade': 300}])
+        code = self.code('celebrate.js')
+        self.assertIn("flareBulb(state.round.stage, at.flare);", code)
+        self.assertNotIn('popBulb', code)
+        self.assertNotIn('bulbPop', self.code('motion.js'))
 
 
 class StageMapTests(TestCase):
@@ -8176,8 +8252,10 @@ class StageMapTests(TestCase):
         self.assertEqual(re.findall(r"^import .*$", code, flags=re.M),
                          ["import { stations } from './progress.js';", "import { renderFlaps } from './flaps.js';",
                           "import { thiefFace, partIcon } from './thief.js';",
-                          # the shelf of game icons (BACKLOG B-237)
-                          "import { shelfOf } from './newgame.js';", "import { gameIcon } from './gameicons.js';"])
+                          # the shelf of game icons (BACKLOG B-237); what the
+                          # next boss brings, its sealed crate (B-244)
+                          "import { shelfOf, nextGame } from './newgame.js';", "import { gameIcon } from './gameicons.js';",
+                          "import { sealedCrate } from './crate.js';"])
 
     # --- main.js: the flow ---
 
@@ -9633,7 +9711,7 @@ class CorrectWordVoiceTests(TestCase):
             # the pools the moment table's lines name (B-223: correct,
             # streak; B-224: every moment's, PEEK's), not the word's own
             # clips (gag, hebrew)
-            ['start', 'picture-surprise', 'picture-giggle', 'picture-shock', 'press', 'idle', 'wake', 'tutorial-drag', 'tutorial-press', 'tutorial-done', 'correct', 'greet', 'wrong', 'mumble', 'reveal-open', 'streak', 'end-mid', 'end-high', 'end-low', 'key', 'theme-open', 'no-gears', 'hint', 'boost-slot', 'boost-first', 'boost-clean', 'peek'], ['p', 'q']])
+            ['start', 'picture-surprise', 'picture-giggle', 'picture-shock', 'press', 'idle', 'wake', 'tutorial-drag', 'tutorial-press', 'tutorial-done', 'correct', 'greet', 'wrong', 'mumble', 'reveal-open', 'streak', 'end-mid', 'end-high', 'end-low', 'stage', 'key', 'theme-open', 'no-gears', 'hint', 'boost-slot', 'boost-first', 'boost-clean', 'peek'], ['p', 'q']])
 
     def test_the_moment_table_says_the_word_on_a_correct_check(self):
         # character.js MOMENTS: correct and streak say the word, then the
@@ -9734,7 +9812,7 @@ class CorrectWordVoiceTests(TestCase):
             "await check(); const atCheck = played(); await end('words/animals/cat.mp3');"
             "out([listed.length, listed.filter((f) => f.startsWith('words/')).length, a.linePools().map((p) => a.poolClips(listed, p).length),"
             " a.gagClips(listed, 'animals', 'cat'), listed.includes('words/animals/cat.mp3'), atCheck, played()]);")
-        self.assertEqual(res[:5], [156, 130, [0] * 27, [], True])
+        self.assertEqual(res[:5], [156, 130, [0] * 28, [], True])
         self.assertEqual(res[5:], [['words/animals/cat.mp3'], ['words/animals/cat.mp3', 'correct/you have a spelling superpower.mp3']])
 
     # --- a new word ---
@@ -10096,10 +10174,11 @@ class MomentLinesTests(TestCase):
 
     # the pools the table names (B-223's correct and streak among them)
     POOLS = ['start', 'picture-surprise', 'picture-giggle', 'picture-shock', 'press', 'idle', 'wake', 'tutorial-drag',
-             'tutorial-press', 'tutorial-done', 'correct', 'greet', 'wrong', 'mumble', 'reveal-open', 'streak', 'end-mid', 'end-high', 'end-low', 'key', 'theme-open', 'no-gears', 'hint', 'boost-slot',
-             'boost-first', 'boost-clean', 'peek']
-    # BACKLOG B-224: the pools not wired here (each a "Later / not now" line)
-    UNWIRED = ['murmur', 'reveal-close', 'sticker', 'stage', 'gear', 'boost-slow']
+             'tutorial-press', 'tutorial-done', 'correct', 'greet', 'wrong', 'mumble', 'reveal-open', 'streak', 'end-mid', 'end-high', 'end-low', 'stage', 'key', 'theme-open', 'no-gears', 'hint',
+             'boost-slot', 'boost-first', 'boost-clean', 'peek']
+    # BACKLOG B-224: the pools not wired here (each a "Later / not now" line;
+    # `stage` is wired since B-244, his line as a stage is cleared)
+    UNWIRED = ['murmur', 'reveal-close', 'sticker', 'gear', 'boost-slow']
 
     def setUp(self):
         if shutil.which('node') is None:
@@ -10208,7 +10287,7 @@ class MomentLinesTests(TestCase):
             'roundStart': None, 'picture': None, 'blockPlaced': 'swipe', 'blockReturned': None, 'filledEarly': 'swipe',
             'filled': 'swipe', 'filledNudge': None, 'kidIdle': None, 'wake': None, 'tutorialWave': None, 'tutorialDrag': None,
             'tutorialPress': 'swipe', 'tutorialDone': 'correct', 'greet': None, 'wrong': 'error', 'wrongPeek': 'error', 'thirdMiss': 'error',
-            'correct': 'correct', 'streak': 'correct', 'roundEndGood': 'fanfare', 'roundEnd': 'fanfare', 'keyEarned': None, 'themeOpen': None, 'speakerLocked': 'locked',
+            'correct': 'correct', 'streak': 'correct', 'roundEndGood': 'fanfare', 'roundEnd': 'fanfare', 'stageCleared': 'fanfare', 'keyEarned': None, 'themeOpen': None, 'speakerLocked': 'locked',
             'hintGiven': None, 'boostGiven': None, 'domeNudge': None,
             # the boss's (B-232): no clip and no line, his voice there is only the words
             'bossIn': None, 'bossReady': None, 'bossPair': None, 'bossFix': None, 'bossOops': None, 'bossWon': None, 'bossLost': None,
@@ -10653,7 +10732,7 @@ class QuietRobotTests(TestCase):
 
     # the acceptance's tiers (starting values, DECISIONS 2026-10-27)
     ALWAYS = ['correct', 'streak', 'thirdMiss', 'hintGiven', 'boostGiven', 'speakerLocked', 'roundEndGood', 'roundEnd',
-              'greet', 'keyEarned', 'themeOpen', 'tutorialWave', 'tutorialDrag', 'tutorialPress', 'tutorialDone']
+              'stageCleared', 'greet', 'keyEarned', 'themeOpen', 'tutorialWave', 'tutorialDrag', 'tutorialPress', 'tutorialDone']
     SOMETIMES = ['roundStart', 'picture', 'wrong', 'wrongPeek', 'wake']
     RARE = {'kidIdle': 1 / 3, 'peek': 1 / 4, 'filledNudge': 1 / 3, 'domeNudge': 1 / 3}
 
@@ -13688,14 +13767,18 @@ class RoundEndFanfareTests(TestCase):
             " ['correct', 'streak', 'tutorialDone', 'wrong', 'thirdMiss', 'picture', 'greet', 'keyEarned', 'themeOpen', 'blockPlaced'].map((m) => w([m])),"
             " w([]), Object.entries(C.MOMENTS).filter(([, m]) => m.sound === 'fanfare').map(([k]) => k),"
             " Object.keys(A.FILES), A.CHANNEL.fanfare, A.CHANNEL.tada === undefined,"
-            " C.startsOf(['roundEndGood', 'keyEarned']), C.startsOf(['roundEnd', 'keyEarned'])]);")
+            " C.startsOf(['roundEndGood', 'keyEarned']), C.startsOf(['roundEnd', 'keyEarned']),"
+            " w(['stageCleared']), w(['stageCleared', 'keyEarned']), C.startsOf(['stageCleared', 'keyEarned'])]);")
         (good, low, good_key, low_key, others, none, fanfare_moments, files, channel, no_tada,
-         starts_good, starts_low) = res
+         starts_good, starts_low, stage, stage_key, starts_stage) = res
         self.assertEqual([good, low, good_key, low_key], [0.64] * 4)
         self.assertEqual(others, [0] * 10)
         self.assertEqual(none, 0)
-        # the round end's two moments are the fanfare's; no pool of the tada
-        self.assertEqual(fanfare_moments, ['roundEndGood', 'roundEnd'])
+        # the round end's moments are the fanfare's (a stage cleared's too,
+        # B-244: his stage line after it); no pool of the tada
+        self.assertEqual(fanfare_moments, ['roundEndGood', 'roundEnd', 'stageCleared'])
+        self.assertEqual([stage, stage_key], [0.64] * 2)
+        self.assertEqual(starts_stage, [0, 2.6])
         self.assertEqual(files, ['correct', 'error', 'swipe', 'locked'])
         self.assertEqual([channel, no_tada], ['fx', True])
         # the key line comes after the end line (character.js startsOf), so
@@ -14174,16 +14257,17 @@ class RoundBulbsTests(TestCase):
         res = self.run_node(
             "const log = []; let reduced = false;"
             "const tl = (o) => { log.push(['timeline', Math.round((o.delay || 0) * 1000) / 1000]); const t = {"
-            " to(el, v, at) { log.push(['tl.to', el.id, v, at]); return t; } }; return t; };"
+            " to(el, v, at) { log.push(['tl.to', el.id, v, at]); return t; }, set(el, v, at) { log.push(['tl.set', el.id, v, at]); return t; } }; return t; };"
             "globalThis.gsap = { set(el, v) { log.push(['set', el.id || [...el].map((e) => e.id).join('+'), v]); },"
             " fromTo(el, a, b) { log.push(['fromTo', el.id, a, { ...b, onComplete: undefined, delay: Math.round((b.delay || 0) * 1000) / 1000 }]); },"
             " timeline: tl, killTweensOf() {}, to() {} };"
             "globalThis.window = { matchMedia: () => ({ matches: reduced }) };"
             "const spare = { id: 'spare', hidden: false, style: { removeProperty() {} } };"
             "const key = { id: 'key', hidden: false, style: { removeProperty() {} } };"
-            "const stage = { id: 'stage1', style: { removeProperty() {} } };"
+            "const stage = { id: 'stage1', style: { removeProperty() {} }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 18, height: 18 }) };"
             "const fills = [1, 2, 3].map((i) => ({ id: 'star' + i }));"
-            "globalThis.document = {"
+            "globalThis.document = { body: { appendChild() {} },"
+            " createElement: (tag) => ({ id: 'temp', tag, className: '', style: {}, setAttribute() {}, appendChild(c) { return c; }, remove() {} }),"
             " getElementById: (id) => (id === 'round-spare' ? spare : id === 'round-key' ? key : null),"
             " querySelector: (sel) => (sel.includes('data-stage=\"1\"') ? stage : null),"
             " querySelectorAll: (sel) => (sel === '#round-stars .earned .fill' ? fills : sel === '#round-spare' ? [spare] : []) };"
@@ -14201,7 +14285,8 @@ class RoundBulbsTests(TestCase):
         everything, again, left, no_spare, still, spec, spec_reduced, done = res
         # the spare: hidden by its scale until the stars are done (0.6 s),
         # then it swells to 1.4 and settles while its light comes on; the
-        # stage bulb after it (1.0 s), the key after the bulb (1.3 s)
+        # stage bulb's flare after it (1.0 s: the bulb, its ring, its sparks
+        # 80 ms in; B-244), the key after the flare (1.7 s)
         self.assertEqual([e for e in everything if e[0] == 'timeline' or e[1] in ('spare', 'key')], [
             ['set', 'spare', {'scale': 0, '--lit': 0, 'transformOrigin': '50% 50%'}],
             ['timeline', 0.6],
@@ -14209,11 +14294,13 @@ class RoundBulbsTests(TestCase):
             ['tl.to', 'spare', {'scale': 1.4, 'duration': 0.2, 'ease': 'power2.out'}, 0],
             ['tl.to', 'spare', {'scale': 1, 'duration': 0.2, 'ease': 'power2.out'}, 0.2],
             ['timeline', 1.0],
-            ['fromTo', 'key', {'scale': 0, 'rotation': -40}, {'scale': 1, 'rotation': 0, 'duration': 0.4, 'ease': 'back.out(1.6)', 'delay': 1.3}],
+            ['timeline', 1.0],
+            *[['timeline', 1.08]] * 10,
+            ['fromTo', 'key', {'scale': 0, 'rotation': -40}, {'scale': 1, 'rotation': 0, 'duration': 0.4, 'ease': 'back.out(1.6)', 'delay': 1.7}],
         ])
         self.assertEqual(again, [])
         # leaving: what it set inline goes
-        self.assertEqual(left, [['set', 'spare', {'clearProps': 'transform,transformOrigin'}], ['set', 'spare', {'clearProps': 'opacity'}]])
+        self.assertEqual(left, [['set', 'spare', {'clearProps': 'transform,transformOrigin,zIndex'}], ['set', 'spare', {'clearProps': 'opacity'}]])
         # no spare: the key keeps its time (0.6 s, no bulb)
         self.assertEqual([e for e in no_spare if e[1] in ('spare', 'key')],
                          [['fromTo', 'key', {'scale': 0, 'rotation': -40}, {'scale': 1, 'rotation': 0, 'duration': 0.4, 'ease': 'back.out(1.6)', 'delay': 0.6}]])
@@ -16835,7 +16922,9 @@ class NewGameTests(TestCase):
             self.assertNotIn(word, code, word)
         self.assertNotRegex(code, r'(?m)^(let|var) ')
         self.assertEqual(re.findall(r'^import .*$', code, flags=re.M),
-                         ["import { keyOf } from './players.js';", "import { GAMES, CLASSIC, unlocked } from './games.js';"])
+                         ["import { keyOf } from './players.js';", "import { GAMES, CLASSIC, unlocked } from './games.js';",
+                          # what the next boss brings (B-244, nextGame)
+                          "import { stations, afterBoss } from './progress.js';"])
         self.assertIn('store.getItem(keyOf(KEY))', code)
         self.assertIn('store.setItem(keyOf(KEY), JSON.stringify(record));', code)
         for path in sorted(self.JS.glob('*.js')):
@@ -17075,7 +17164,7 @@ class NewGameTests(TestCase):
 
     def test_the_wiring(self):
         main = self.code('main.js')
-        self.assertIn("import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss } from './newgame.js';", main)
+        self.assertIn("import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss, nextGame } from './newgame.js';", main)
         self.assertIn("import { renderCrate, crateScreen, CRATE } from './crate.js';", main)
         # the crate after the stage map and the round end, armed after it
         order = [main.index(s) for s in ('subscribe(renderRoundEnd);', 'subscribe((s) => renderStageMap(s, onStation));',
@@ -19534,23 +19623,30 @@ class MenuRobotTests(TestCase):
     def test_his_moments_start_after_the_fade_and_his_key_point_with_the_key(self):
         # the first moment of a screen change once the veil has cleared
         # (screens.js FADE.ms); keyEarned as celebrate.js pops the key in:
-        # after the stars, the spare bulb's pop and the stage bulb's
+        # after the stars, the spare bulb's pop and the stage bulb's flare
+        # (B-244: STAGE_CLEAR.flare.ms, stageClearAt's key); stageCleared as
+        # the bulb flares, not before the fade has cleared
         res = self.run_node(
             f"const C = await import('{(self.JS / 'celebrate.js').as_uri()}');"
             f"const S = await import('{(self.JS / 'screens.js').as_uri()}');"
             "out({ fade: S.FADE.ms, keys: [[3, false, false], [3, true, true], [2, false, true], [1, false, false]].map(([n, sp, cl]) =>"
-            "  [M.keyAt(n, sp, cl), C.spareDone(n, sp) + (cl ? 0.3 : 0)]),"
+            "  [M.keyAt(n, sp, cl), C.spareDone(n, sp) + (cl ? 0.7 : 0)]),"
             " starts: [M.menuStarts(['greet'], { faded: true }), M.menuStarts(['themeOpen']),"
-            "  M.menuStarts(['roundEndGood', 'keyEarned'], { faded: true, stars: 3, spare: true, cleared: true }),"
-            "  M.menuStarts(['stagesShown'], { faded: true })] });")
+            "  M.menuStarts(['roundEndGood', 'keyEarned'], { faded: true, stars: 3, spare: true, cleared: false }),"
+            "  M.menuStarts(['stagesShown'], { faded: true }),"
+            "  M.menuStarts(['stageCleared', 'keyEarned'], { faded: true, stars: 3, spare: true, cleared: true }),"
+            "  M.menuStarts(['stageCleared'], { faded: true, stars: 0, spare: false, cleared: true })] });")
         self.assertEqual(res['fade'], 200)
         for got, want in res['keys']:
             self.assertAlmostEqual(got, want)
         self.assertEqual(res['starts'][0], [0.2])
         self.assertEqual(res['starts'][1], [0])
         self.assertAlmostEqual(res['starts'][2][0], 0.2)
-        self.assertAlmostEqual(res['starts'][2][1], 1.3)
+        self.assertAlmostEqual(res['starts'][2][1], 1.0)
         self.assertEqual(res['starts'][3], [0.2])
+        # 3 stars and the spare: the flare at 1.0 s, the key at 1.7 s
+        self.assertEqual(res['starts'][4], [1.0, 1.7])
+        self.assertEqual(res['starts'][5], [0.2])
 
     # --- his menu moments (character.js) ---
 
@@ -19846,3 +19942,360 @@ class MenuRobotTests(TestCase):
         resize = main[main.index("window.addEventListener('resize'"):]
         self.assertIn('renderMenuRobot(state);', resize[:resize.index('});')])
         self.assertIn("window.addEventListener('scroll', () => renderMenuRobot(state), { passive: true, capture: true });", main)
+
+
+class StageClearTests(TestCase):
+    """A stage cleared (BACKLOG B-244, ROADMAP M10): on the round end of a
+    round that cleared its stage, the stage's bulb flares (celebrate.js
+    STAGE_CLEAR, after the stars and the spare bulb; the key after it, then
+    the thief peeking over the panel), the robot cheers (character.js
+    stageCleared, his `stage` line), the power-up and the cackle are made in
+    code (audio.js STAGE_SFX, stageSound), and a sealed crate (crate.js
+    sealedCrate) sits on the next stage's bulb while beating the stage's
+    boss brings a new game (newgame.js nextGame; main.js on the round end,
+    stagemap.js on the stage map). The pure parts, the thief and the stage
+    map's crate run through node with stand-ins; the wiring and the look
+    are checked in the source."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    def run_node(self, body):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            "const store = new Map(); globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null),"
+            " setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };"
+            "let reduced = false; globalThis.window = { matchMedia: () => ({ matches: reduced }) };"
+            + body
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def imp(self, name, var):
+        return f"const {var} = await import('{(self.JS / name).as_uri()}');"
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def function(self, name, file='main.js'):
+        js = self.code(file)
+        start = re.search(rf'\n(export )?(async )?function {name}\(', js).start()
+        return js[start:js.index('\n}\n', start) + 2]
+
+    def css(self):
+        return re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+
+    def rule(self, selector):
+        return re.search(r'\n' + re.escape(selector) + r'\s*{([^}]*)}', self.css()).group(1)
+
+    # --- celebrate.js: the table and its times ---
+
+    def test_the_moment_comes_after_the_stars_and_the_spare_flare_key_thief(self):
+        res = self.run_node(
+            self.imp('celebrate.js', 'C') + self.imp('motion.js', 'M')
+            + "const at = (n, sp, k) => C.stageClearAt(n, sp, k);"
+            "out([Object.keys(C.STAGE_CLEAR), C.STAGE_CLEAR, at(3, false, false), at(3, true, true), at(1, false, true), at(0, false, false),"
+            " [at(3, false, false), at(3, true, true)].map(C.stageSounds), M.motionFor('keyPop', false).duration,"
+            " [0, 1, 2, 3].map((n) => [at(n, false, false).flare - C.spareDone(n, false), at(n, true, true).flare - C.spareDone(n, true)])]);")
+        keys, table, three, spare_key, one_key, none, sounds, key_pop, done = res
+        # in its order: the flare, the key, the thief
+        self.assertEqual(keys, ['flare', 'key', 'thief'])
+        f, t = table['flare'], table['thief']
+        # the flare: 2.2x as its light comes on, the ring over 360 ms, 10
+        # sparks; about 700 ms in all
+        self.assertEqual([f['ms'], f['swell'], f['ring'], f['sparks']], [700, 2.2, 360, 10])
+        self.assertLessEqual(f['up'] + f['hold'], f['ms'])
+        self.assertLessEqual(f['sparkAt'] + f['sparkMs'], f['ms'])
+        self.assertLessEqual(f['ring'], f['ms'])
+        # the thief: about 900 ms, up, laughing, down
+        self.assertEqual(t['ms'], 900)
+        self.assertLess(t['rise'] + t['duck'], t['ms'])
+        self.assertLess(t['laugh'], t['ms'] - t['duck'])
+        # the flare once the stars (and the spare) are done; the key when
+        # the flare has ended; the thief after the key's pop (or the flare)
+        self.assertEqual(three, {'flare': 0.6, 'key': None, 'thief': 1.4, 'end': 2.3})
+        self.assertEqual(spare_key, {'flare': 1.0, 'key': 1.7, 'thief': 2.2, 'end': 3.1})
+        self.assertEqual(one_key, {'flare': 0.2, 'key': 0.9, 'thief': 1.4, 'end': 2.3})
+        self.assertEqual(none, {'flare': 0, 'key': None, 'thief': 0.8, 'end': 1.7})
+        for plain, with_spare in done:
+            self.assertAlmostEqual(plain, 0)
+            self.assertAlmostEqual(with_spare, 0)
+        self.assertAlmostEqual(spare_key['key'], spare_key['flare'] + f['ms'] / 1000)
+        self.assertAlmostEqual(spare_key['thief'], spare_key['key'] + key_pop + t['after'] / 1000)
+        # the sounds: the power-up as the bulb flares, the cackle as he laughs
+        self.assertEqual(sounds, [[['powerup', 0.6], ['cackle', 1.54]], [['powerup', 1.0], ['cackle', 2.34]]])
+
+    def test_the_thief_peeks_left_of_the_key_and_behind_the_panel(self):
+        res = self.run_node(
+            self.imp('celebrate.js', 'C')
+            + "const screen = { left: 0, top: 0 }; const panel = { left: 16, right: 344, top: 227 };"
+            "out([C.thiefSpot(screen, panel, { left: 296, right: 332, top: 188, bottom: 224 }), C.thiefSpot(screen, panel, null),"
+            " C.thiefSpot({ left: 10, top: 50 }, panel, null)]);")
+        key, plain, offset = res
+        t_gap, inset, reach = 8, 24, 14
+        # his right side 8 px left of the key: he never covers it
+        self.assertAlmostEqual(key['left'] + key['width'], 296 - t_gap)
+        self.assertAlmostEqual(plain['left'] + plain['width'], 344 - inset)
+        for s in (key, plain):
+            self.assertEqual([s['h'], s['w'], s['x']], [66, 59, reach])
+            self.assertAlmostEqual(s['width'], s['w'] + reach)
+            # his clip box ends at the panel's top edge plus its border: he
+            # rises from behind it, 60% of him over it, 4 px under its top
+            self.assertEqual(s['top'] + s['height'], 227 + 3)
+            self.assertEqual([s['up'], s['down'], s['height']], [4, 47, 47])
+            self.assertEqual(s['height'] - s['up'] - 3, 40)
+        # in the screen's frame
+        self.assertAlmostEqual(offset['left'], plain['left'] - 10)
+        self.assertEqual(offset['top'], plain['top'] - 50)
+
+    def test_the_thief_pops_up_laughs_and_ducks_back_once(self):
+        res = self.run_node(
+            "const log = []; const tls = [];"
+            "const nm = (el) => (el && el.className) || '?';"
+            "globalThis.gsap = { set(el, v) { log.push(['set', nm(el), v]); }, to() {}, fromTo() {}, killTweensOf(el) {},"
+            " timeline(v) { const t = { delay: v.delay, done: v.onComplete, steps: [] }; tls.push(t);"
+            "  const api = { to(el, w, at) { t.steps.push([nm(el), w, at]); return api; }, set(el, w, at) { t.steps.push([nm(el), w, at]); return api; } };"
+            "  return api; } };"
+            "const make = (tag) => { const el = { tag, className: '', style: {}, children: [], attrs: {},"
+            " setAttribute(k, v) { this.attrs[k] = v; }, appendChild(c) { this.children.push(c); return c; },"
+            " remove() { this.removed = true; }, set innerHTML(v) { this.html = v; } };"
+            " el.classList = { add: (c) => { el.className += ' ' + c; } }; return el; };"
+            "const box = (r) => ({ getBoundingClientRect: () => r });"
+            "const panel = { className: 'panel round-panel', ...box({ left: 16, right: 344, top: 227 }) };"
+            "const key = { id: 'round-key', hidden: false, ...box({ left: 296, right: 332, top: 188, bottom: 224 }) };"
+            "const inserted = [];"
+            "const screen = { ...box({ left: 0, top: 0 }), querySelector: (s) => (s === '.round-panel' ? panel : null),"
+            " insertBefore(c, ref) { inserted.push([c, ref]); return c; } };"
+            "let temps = [];"
+            "globalThis.document = { body: { appendChild(c) { return c; } }, createElement: make,"
+            " getElementById: (id) => (id === 'screen-round-end' ? screen : id === 'round-key' ? key : null),"
+            " querySelector: () => null,"
+            " querySelectorAll: (s) => (s === '#round-stars .earned .fill' ? [1, 2, 3].map(() => ({})) : s === '.stage-flare, .stage-thief' ? temps : []) };"
+            + self.imp('celebrate.js', 'C')
+            + "const play = { screen: 'play', current: { word: 'cat', status: 'correct' }, round: { stage: 1 } };"
+            "const end = { screen: 'round-end', current: { word: 'cat', status: 'correct' }, round: { stage: 1, justCleared: true, keyEarned: true } };"
+            "C.renderCelebrate(play); C.renderCelebrate(end);"
+            "const [clip, before] = inserted[0]; const thief = clip.children[0];"
+            "const first = { clip: [clip.className, clip.style, clip.attrs], thief: [thief.className, thief.style, /viewBox=\"0 0 134 150\"/.test(thief.html)],"
+            " before: before === panel, set: log.filter((e) => e[1].startsWith('thief')), tl: tls.filter((t) => t.steps.some((s) => s[0].startsWith('thief'))).map((t) => [t.delay, t.steps]) };"
+            "C.renderCelebrate(end); const again = inserted.length;"
+            "temps = [clip]; C.renderCelebrate(play); const gone = !!clip.removed;"
+            "log.length = 0; tls.length = 0; inserted.length = 0; reduced = true; C.renderCelebrate(end);"
+            "const still = { set: log.filter((e) => e[1].startsWith('thief')), tl: tls.filter((t) => t.steps.some((s) => s[0].startsWith('thief'))).map((t) => [t.delay, t.steps]) };"
+            "out([first, again, gone, still, C.stageClearAt(3, false, true)]);")
+        first, again, gone, still, at = res
+        clip_cls, clip_style, clip_attrs = first['clip']
+        self.assertEqual(clip_cls, 'stage-thief')
+        self.assertEqual(clip_attrs, {'aria-hidden': 'true'})
+        # left of the key, ending at the panel's top edge plus its border
+        self.assertEqual(clip_style, {'left': '215px', 'top': '183px', 'width': '73px', 'height': '47px'})
+        # just before the panel: over the stage row, under the panel
+        self.assertTrue(first['before'])
+        cls, style, drawn = first['thief']
+        self.assertEqual(cls, 'thief is-laugh')
+        self.assertEqual(style, {'width': '59px', 'left': '14px'})
+        self.assertTrue(drawn)
+        # hidden under the clip's bottom; after the key's pop: up in 200 ms,
+        # down in 220 ms, 900 ms in all; once per round end
+        self.assertEqual(first['set'], [['set', 'thief is-laugh', {'y': 47}]])
+        self.assertEqual(first['tl'], [[at['thief'], [['thief is-laugh', {'y': 4, 'duration': 0.2, 'ease': 'power2.out'}, 0],
+                                                       ['thief is-laugh', {'y': 47, 'duration': 0.22, 'ease': 'power2.in'}, 0.68]]]])
+        self.assertEqual(at['thief'], 1.8)
+        self.assertEqual(again, 1)
+        # leaving the round end removes him
+        self.assertTrue(gone)
+        # reduced motion: he fades in where he peeks, and out
+        self.assertEqual(still['set'], [['set', 'thief is-laugh', {'y': 4, 'opacity': 0}]])
+        self.assertEqual(still['tl'], [[1.8, [['thief is-laugh', {'opacity': 1, 'duration': 0.18}, 0],
+                                              ['thief is-laugh', {'opacity': 0, 'duration': 0.18}, 0.72]]]])
+
+    def test_celebrate_wires_the_moment_and_its_sounds(self):
+        code = self.code('celebrate.js')
+        self.assertIn("import { thiefSvg } from './thief.js';", code)
+        self.assertIn("import { stageSound, stopStageSound } from './audio.js';", code)
+        branch = code[code.index("if (screen === 'round-end' && prev.screen !== 'round-end') {"):]
+        branch = branch[:branch.index('} else if')]
+        for line in ('const at = stageClearAt(earnedStars(), spare, key);', 'flareBulb(state.round.stage, at.flare);',
+                     'popThief(at.thief);', 'stageSound(stageSounds(at));', 'if (key) popKey(cleared, spare);'):
+            self.assertIn(line, branch)
+        self.assertLess(branch.index('popStars();'), branch.index('flareBulb('))
+        self.assertIn('stopStageSound();', self.function('settleStage', 'celebrate.js'))
+        self.assertIn('settleStage();', code)
+
+    # --- character.js: his cheer ---
+
+    def test_his_cheer_and_his_stage_line(self):
+        res = self.run_node(
+            self.imp('character.js', 'c') + self.imp('audio.js', 'A')
+            + "out([[0, 1, 2, 3].map((n) => c.linesOf('stageCleared', { stars: n })), c.CHATTER.moments.stageCleared, c.MOMENTS.stageCleared.sound,"
+            " A.linePools().includes('stage'), c.fxFor('pump2', true).map((t) => t.part), A.fanfareWait(['stageCleared']),"
+            " c.MENU_HANDS, c.HANDS.pump2, c.HANDS.rest, c.handPose('pump2Up')]);")
+        lines, chatter, sound, pooled, light, wait, menu_hands, pump2, rest, pose = res
+        # his fists straight up over their rest points, at pump2's height,
+        # turn and shape (so the left one stays in the frame left of the stars)
+        self.assertEqual(menu_hands, {'pump2Up': {side: {'x': rest[side]['x'], 'y': pump2[side]['y'], 'r': pump2[side]['r'], 's': 'ball'}
+                                                  for side in ('L', 'R')}})
+        self.assertEqual([pose['L']['shape'], pose['R']['shape'], pose['L']['mirror']], ['ball', 'ball', True])
+        # a clip of pool `stage`, else his stars' end line; always said, after the fanfare
+        self.assertEqual(lines, [['stage', 'end-low'], ['stage', 'end-low'], ['stage', 'end-mid'], ['stage', 'end-high']])
+        self.assertEqual(chatter, {'tier': 'always', 'chance': 1})
+        self.assertEqual(sound, 'fanfare')
+        self.assertTrue(pooled)
+        self.assertEqual(wait, 0.64)
+        # his cap's sparks are a light: kept under reduced motion
+        self.assertEqual(light, ['capFlash'])
+        # the menu robot plays the cap's flash (his visor drawn in code)
+        menu = self.code('menurobot.js')
+        self.assertIn("if (t.part === 'capFlash') {", self.function('flourish', 'menurobot.js'))
+        self.assertIn("vector('g', { class: 'cap-flash' }, visor);", menu)
+        self.assertIn("if (m === 'stageCleared') return Math.max(fade, stageClearAt(stars, spare, false).flare);", menu)
+
+    # --- audio.js: the power-up and the cackle ---
+
+    def test_the_power_up_and_the_cackle_are_made_in_code(self):
+        res = self.run_node(
+            self.imp('audio.js', 'A')
+            + "const calls = []; const kit = { tone: (t, o) => calls.push(['tone', t, o]), noise: (t, o) => calls.push(['noise', t, o]) };"
+            "A.STAGE_SFX.powerup(kit, 1); const up = calls.splice(0);"
+            "A.STAGE_SFX.cackle(kit, 2); const cackle = calls.splice(0); A.BOSS_SFX.cackle(kit, 2); const boss = calls.splice(0);"
+            "A.stageSound([['powerup', 0.6], ['cackle', 1.5]]); A.stopStageSound();"
+            "out([Object.keys(A.STAGE_SFX), up, JSON.stringify(cackle) === JSON.stringify(boss), A.CHANNEL.stage]);")
+        names, up, same, channel = res
+        self.assertEqual(names, ['powerup', 'cackle'])
+        # a triangle sweep up an octave over 300 ms into a bright ding
+        sweep, ding, shine = up
+        self.assertEqual(sweep[1], 1)
+        self.assertEqual([sweep[2]['type'], sweep[2]['f1'] / sweep[2]['f0'], sweep[2]['dur']], ['triangle', 1047 / 523, 0.3])
+        self.assertAlmostEqual(sweep[2]['f1'] / sweep[2]['f0'], 2, places=2)
+        self.assertEqual([ding[1], ding[2]['type'], ding[2]['f0']], [1.3, 'triangle', 1047])
+        self.assertGreater(ding[2]['dur'], 0.3)
+        self.assertEqual([shine[1], shine[2]['f0']], [1.3, 2093])
+        # the boss's cackle
+        self.assertTrue(same)
+        self.assertEqual(channel, 'fx')
+        audio = self.code('audio.js')
+        # effects the mute stops (and leaving the round end): kept in `live` as 'stage', through SFX_GAIN
+        self.assertIn("const entry = { src, kind: 'stage' };", audio)
+        fn = self.function('stageSound', 'audio.js')
+        self.assertIn('if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;', fn)
+        self.assertIn('out.gain.value = SFX_GAIN;', fn)
+        self.assertIn('kit = sfxKit(ctx, out, keepStage);', fn)
+        self.assertIn("if (entry.kind === 'stage') stopSource(entry);", self.function('stopStageSound', 'audio.js'))
+
+    # --- newgame.js: what the next boss brings ---
+
+    def test_next_game_is_what_beating_the_stages_boss_opens(self):
+        res = self.run_node(
+            self.imp('newgame.js', 'N')
+            + "const THEMES = [{ name: 'animals', stages: [1, 2, 3, 4, 5, 'long'] }, { name: 'food', stages: [1, 2, 3] }];"
+            "const a = (cleared, bosses) => ({ animals: { solved: ['cat'], cleared, bosses } });"
+            "const R = (moments = []) => ({ moments, demos: [] });"
+            "const g = (p, stage, rec = R(), theme = 'animals') => N.nextGame(p, THEMES, theme, stage, rec);"
+            "out([g(a([1], []), 1), g(a([1, 2], [1]), 2, R(['runner'])), g(a([1, 2], [1]), 2),"
+            " g(a([1], [1]), 1), g(a([1], []), 1, R(['runner'])), g(a([1], []), 2),"
+            " g({ ...a([1], []), food: { solved: [], cleared: [1], bosses: [1] } }, 1),"
+            " g(a([1, 2, 3, 4, 5, 'long'], [1, 2, 3, 4, 5]), 'long'), g(a([1, 2, 3, 4, 5], [1, 2, 3, 4]), 5),"
+            " g({}, 1), g(null, 1), g(a([1], []), 1, R(), 'nope'), g(a([1], []), 1, undefined)]);")
+        self.assertEqual(res, [
+            'runner',   # stage 1 cleared, its boss waits: stage 2 brings the runner
+            'screw',    # stage 2's boss waits, the runner had: stage 3 brings the screw puzzle
+            'screw',    # the runner not had yet (it is open already): still the screw puzzle
+            None,       # a replay of a cleared stage whose boss is beaten
+            None,       # the player has had the game
+            None,       # not the stage whose boss waits
+            None,       # the runner already open in another theme
+            None,       # the last stage: none
+            None,       # stage 5's boss opens the long stage, no game there
+            None, None, None,
+            'runner',   # no record yet
+        ])
+
+    # --- the crate on the next stage's bulb ---
+
+    def test_the_stage_maps_next_station_holds_the_crate_while_true(self):
+        dom = StageMapTests.DOM.replace('STAGEMAP', (self.JS / 'stagemap.js').as_uri())
+        res = self.run_node(
+            dom
+            + "const crateOf = (i) => ids['stage-stations'].children[i].lastElementChild.children.find((c) => /crate-mini/.test(c.className)) || null;"
+            "const crates = () => ids['stage-stations'].children.map((b, i) => { const c = crateOf(i); return c ? [i, c.dataset.game, c.className] : null; }).filter(Boolean);"
+            "const waits = { animals: { solved: ['cat'], cleared: [1], bosses: [] } };"
+            "M.renderStageMap(st({ progress: waits }), onPick); const one = crates(); const made = crateOf(1);"
+            "M.renderStageMap(st({ progress: waits }), onPick); const kept = crateOf(1) === made;"
+            "const bulb = ids['stage-stations'].children[1].lastElementChild.className;"
+            "M.renderStageMap(st({ progress: waits, newgame: { moments: ['runner'], demos: [] } }), onPick); const had = crates();"
+            "M.renderStageMap(st({ progress: waits }), onPick);"
+            "M.renderStageMap(st({ progress: { animals: { solved: ['cat'], cleared: [1], bosses: [1] } } }), onPick); const beaten = crates();"
+            "M.renderStageMap(st(), onPick); const fresh = crates();"
+            "out([one, kept, bulb, had, beaten, fresh, made.attrs['aria-hidden'], made.children.map((c) => c.className)]);")
+        one, kept, bulb, had, beaten, fresh, hidden, parts = res
+        # on stage 2's dark bulb (the station after the one whose boss waits)
+        self.assertEqual(one, [[1, 'runner', 'crate crate-mini']])
+        self.assertTrue(kept)
+        self.assertEqual(bulb, 'bulb off')
+        self.assertEqual(hidden, 'true')
+        self.assertEqual(parts, ['crate-box', 'crate-lid'])
+        # gone once that is no longer true
+        self.assertEqual([had, beaten, fresh], [[], [], []])
+
+    def test_the_round_end_puts_it_on_the_next_stages_bulb(self):
+        fn = self.function('renderRoundEnd')
+        self.assertIn('const coming = nextGame(state.progress, state.themes, state.theme, state.round.stage, state.newgame);', fn)
+        self.assertIn('const next = stages.indexOf(state.round.stage) + 1;', fn)
+        self.assertIn("Array.from($('round-stages').children).forEach((bulb, i) => nextCrate(bulb, coming && i === next ? coming : null));", fn)
+        self.assertLess(fn.index('renderStageBulbs('), fn.index('nextCrate('))
+        main = self.code('main.js')
+        self.assertIn("import { renderStageMap, nextCrate } from './stagemap.js';", main)
+        crate = self.code('crate.js')
+        self.assertIn('export function sealedCrate() {', crate)
+        sealed = self.function('sealedCrate', 'crate.js')
+        for part in ("make('span', 'crate crate-mini')", 'body.innerHTML = BOX;', 'lid.innerHTML = LID;'):
+            self.assertIn(part, sealed)
+        self.assertNotIn('animate', sealed)
+
+    # --- the look ---
+
+    def test_the_look_keeps_the_page_still_and_the_thief_behind_the_panel(self):
+        flare = self.rule('.stage-flare')
+        for decl in ('position: fixed;', 'inset: 0;', 'overflow: hidden;', 'pointer-events: none;'):
+            self.assertIn(decl, flare)
+        thief = self.rule('.stage-thief')
+        for decl in ('position: absolute;', 'overflow: hidden;', 'pointer-events: none;'):
+            self.assertIn(decl, thief)
+        self.assertIn('position: relative;', self.rule('#screen-round-end,\n#screen-round-end .round-panel'))
+        self.assertIn('transform: scaleX(-1);', self.rule('.stage-thief .thief svg'))
+        self.assertIn('transform: rotate(-65deg);', self.rule('.stage-thief .t-claw'))
+        mini = self.rule('.bulb .crate-mini')
+        for decl in ('position: absolute;', 'width: 26px;', 'pointer-events: none;'):
+            self.assertIn(decl, mini)
+        for name in ('.stage-ring', '.stage-spark', '.stage-spark.is-cream', '.bulb .crate-mini'):
+            block = self.rule(name)
+            self.assertNotRegex(block, r'#[0-9a-fA-F]{3,6}\b')
+            self.assertNotIn('rgb', block)
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", html).group(1)), 50)
+
+    def test_the_mirrored_thief_keeps_his_light_and_the_mini_crate_its_lines(self):
+        # his drawing is mirrored to face left; his contact shadow's offset
+        # and his tin's highlight are mirrored back, so he stays lit from
+        # the upper left with his shadow down-right (DESIGN)
+        self.assertIn('filter: drop-shadow(-2px 4px 3px var(--shadow-contact));', self.rule('.stage-thief .thief svg'))
+        self.assertIn('transform: translateX(58px);', self.rule('.stage-thief .t-tin-hi'))
+        thief = (self.ROOT / 'static' / 'js' / 'thief.js').read_text()
+        self.assertIn('<rect class="t-tin" x="28" y="32" width="76"', thief)
+        self.assertIn('<path class="t-tin-hi" d="M37 44 V100"/>', thief)
+        # x 37, 9 in from the tin's left side, to x 95, 9 in from its right
+        self.assertEqual(37 + 58, 28 + 76 - (37 - 28))
+        # the mini crate's lines are .crate.crate-mini (0,3,0), so they win
+        # over the moment's crate's .crate .cr-* (0,2,0), which come later
+        css = self.css()
+        for sel, decl in (('.crate.crate-mini .cr-wood', 'stroke-width: 5;'),
+                          ('.crate.crate-mini .cr-seam', 'stroke-width: 5;'),
+                          ('.crate.crate-mini .cr-brace', 'stroke-width: 10;'),
+                          ('.crate.crate-mini .cr-bracket', 'stroke-width: 2.5;'),
+                          ('.crate.crate-mini .cr-grain', 'display: none;')):
+            self.assertIn(decl, self.rule(sel))
+        self.assertNotRegex(css, r'\n\.crate-mini \.cr-')
+        self.assertLess(css.index('\n.crate.crate-mini .cr-wood'), css.index('\n.crate .cr-wood'))

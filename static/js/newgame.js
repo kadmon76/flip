@@ -16,10 +16,13 @@
 // The pure part: `clean`, `newGames` (the games unlocked whose moment the
 // player has not had: they just unlocked), `shelfOf` (the icons on the
 // stage map's shelf), `needsDemo` and `freeMiss` (the demo word's first
-// wrong tap or pass costs no bulb, bulbs.js afterCheck, as the tutorial word's).
+// wrong tap or pass costs no bulb, bulbs.js afterCheck, as the tutorial
+// word's), and `nextGame` (BACKLOG B-244: the game that beating a stage's
+// boss will bring, for the small sealed crate on the next stage's bulb).
 
 import { keyOf } from './players.js';
 import { GAMES, CLASSIC, unlocked } from './games.js';
+import { stations, afterBoss } from './progress.js';
 
 // Kept per player (players.js keyOf).
 export const KEY = 'flip.newgame.v1';
@@ -53,6 +56,31 @@ export function clean(raw, games = GAMES) {
 export function newGames(progress, themes, record, games = GAMES) {
     const had = clean(record, games).moments;
     return unlocked(progress, themes, games, had).filter((id) => id !== CLASSIC && !had.includes(id));
+}
+
+// The game that beating the boss of `stage` in `theme` will bring (BACKLOG
+// B-244; pure): the first game, in `games` order, that games.js unlocked
+// adds once that boss is beaten (progress.js afterBoss on the theme's
+// progress in `progress`, progress.js load(), every theme's; `themes`,
+// state.themes) and whose new-game moment is not in `record` (newgame.js's
+// record) yet; null when there is none. So null on a stage whose boss
+// does not wait (not cleared, or a replay of a cleared stage whose boss is
+// beaten: the next stage is open already), on the theme's last stage (no
+// next stage to open), for an unknown theme, and when the player already
+// has the game (unlocked by another theme, or given before, its moment
+// had). main.js puts the small sealed crate on the round end's next stage
+// bulb with it, stagemap.js on the stage map's next station.
+export function nextGame(progress, themes, theme, stage, record, games = GAMES) {
+    const all = progress && typeof progress === 'object' ? progress : {};
+    const row = (Array.isArray(themes) ? themes : []).find((t) => t && t.name === theme);
+    if (!row) return null;
+    const list = stations(row.stages, all[theme]);
+    const at = list.findIndex((s) => s.stage === stage);
+    if (at === -1 || at === list.length - 1 || !list[at].boss) return null;
+    const had = clean(record, games).moments;
+    const before = unlocked(all, themes, games, had);
+    const after = unlocked({ ...all, [theme]: afterBoss(all[theme], stage, true).progress }, themes, games, had);
+    return after.find((id) => id !== CLASSIC && !before.includes(id) && !had.includes(id)) || null;
 }
 
 // The stage map's shelf of game icons (crate.js, stagemap.js): classic,

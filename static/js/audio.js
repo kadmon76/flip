@@ -32,7 +32,8 @@
 //     sound file (chime), played with the TV's win on a correct check;
 //   - the round end's fanfare (BACKLOG B-230): three bright notes made in
 //     code, no sound file (fanfare), played as the round-end screen shows;
-//     his end line, and the key line after it, start when it ends
+//     his end line (his `stage` line on a round that cleared its stage,
+//     B-244), and the key line after it, start when it ends
 //     (fanfareWait), so only one voice is heard there. The tada
 //     (static/sounds/celebration/tada.mp3, a clip of the prototype
 //     character's voice that played under his end line, B-224) is no
@@ -71,7 +72,16 @@
 //     steers him), through one gain of RUNNER_GAIN, quieter than his
 //     voice; runnerfx.js plays each transition's at the times its motion
 //     has (runnerSound, its schedule: fxPlan's `sounds`). The win's chime
-//     still comes with the TV's win (winSound).
+//     still comes with the TV's win (winSound);
+//   - a stage cleared (BACKLOG B-244): effects made in code (STAGE_SFX: a
+//     rising power-up, a triangle sweeping up an octave over 0.3 s into a
+//     bright ding, as the cleared stage's bulb flares on the round end, and
+//     the boss's cackle as the thief pops up behind the score panel),
+//     through one gain of SFX_GAIN; celebrate.js plays them as the round
+//     end shows (stageSound, its schedule: stageSounds) and stops them when
+//     the kid leaves the round end before they played (stopStageSound).
+//     His `stage` line, in place of his end line, is his voice as ever
+//     (the stageCleared moment's lines, after the fanfare).
 // On iPhone the silent switch would mute all of the Web Audio sound: at
 // the first gesture the page asks to play like a media app
 // (navigator.audioSession, where there is one) and a silent clip made in
@@ -176,8 +186,9 @@ export const FILES = {
 // (B-227; made in code too), a word's own win's sounds (B-228, `sfx`;
 // made in code), the round end's fanfare (B-230; made in code, before
 // his end line, not under it), the screw puzzle's sounds (B-236; made
-// in code) and a new game's crate (B-237; made in code).
-export const CHANNEL = { correct: 'voice', error: 'voice', swipe: 'fx', locked: 'voice', hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', word: 'voice', line: 'voice' };
+// in code), a new game's crate (B-237; made in code) and a stage
+// cleared's power-up and the thief's cackle (B-244; made in code).
+export const CHANNEL = { correct: 'voice', error: 'voice', swipe: 'fx', locked: 'voice', hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', stage: 'fx', word: 'voice', line: 'voice' };
 
 // The TV's tune-in hiss (BACKLOG B-214, design/reference/tv-motion.html
 // hiss()): white noise `tail` s longer than the hiss, its first samples
@@ -262,8 +273,9 @@ export function fanfareLength(fanfare = FANFARE) {
 
 // Seconds his voice waits on a state change for the fanfare (BACKLOG
 // B-230): when one of `moments` has it for its sound (MOMENTS[m].sound:
-// the round end's), his line and the key line after it start when it has
-// ended (fanfareLength), never under it; 0 for any other moments.
+// the round end's, also a stage cleared's, B-244), his line and the key
+// line after it start when it has ended (fanfareLength), never under it;
+// 0 for any other moments.
 export function fanfareWait(moments) {
     return moments.some((m) => !!MOMENTS[m] && MOMENTS[m].sound === 'fanfare') ? fanfareLength() : 0;
 }
@@ -632,6 +644,27 @@ export const RUNNER_SFX = {
         k.noise(t, { dur: 0.05, peak: 0.12, type: 'lowpass', f: 500 });
     },
     whirr(k, t, dur = 0.3) { SFX.whirr(k, t, dur); },
+};
+
+// --- A stage cleared (BACKLOG B-244) ---
+
+// The stage-cleared moment's sounds on the round end, made in code:
+// name -> (kit, t), started at context time `t` with sfxKit's tone and
+// noise, through one gain of SFX_GAIN (starting values, DECISIONS
+// 2026-12-15):
+//   powerup  as the cleared stage's bulb flares: a triangle sweeping up an
+//            octave, C5 to C6, over 0.3 s, swelling as it climbs, into a
+//            bright ding at its top (C6 with its octave over it, a quick
+//            attack and a 0.6 s ring)
+//   cackle   as the thief pops up behind the score panel: the boss's
+//            cackle (B-232), his laugh, as it is
+export const STAGE_SFX = {
+    powerup(k, t) {
+        k.tone(t, { type: 'triangle', f0: 523, f1: 1047, dur: 0.3, peak: 0.22, a: 0.26 });
+        k.tone(t + 0.3, { type: 'triangle', f0: 1047, dur: 0.6, peak: 0.24, a: 0.004 });
+        k.tone(t + 0.3, { type: 'sine', f0: 2093, dur: 0.4, peak: 0.08, a: 0.004 });
+    },
+    cackle(k, t) { BOSS_SFX.cackle(k, t); },
 };
 
 // The clips a boss fetches as it starts (pure): its words' own clips (the
@@ -1005,7 +1038,7 @@ let ctx = null;             // the AudioContext, made on the first gesture
 // (BACKLOG B-229: a clip a pool at first, one more after each play), and a
 // file two pools name ('hmm no' in error and locked) has one.
 const soundClips = new Map();
-const live = new Set();     // sources now playing (or due, B-224): the pooled clips, his new voice's (B-223, B-224), the TV's hiss (B-214), the win's chime (B-227), a word's own win's sounds (B-228), the round end's fanfare (B-230), the boss's sounds (B-232), the screw puzzle's (B-236), a new game's crate (B-237) and the runner's (B-240), { src, kind }
+const live = new Set();     // sources now playing (or due, B-224): the pooled clips, his new voice's (B-223, B-224), the TV's hiss (B-214), the win's chime (B-227), a word's own win's sounds (B-228), the round end's fanfare (B-230), the boss's sounds (B-232), the screw puzzle's (B-236), a new game's crate (B-237), the runner's (B-240) and a stage cleared's (B-244), { src, kind }
 // When his voice last went quiet (BACKLOG B-226): the performance.now() ms
 // at which a clip of his voice last ended or was cut (-Infinity before he
 // ever spoke), for the quiet gap (character.js CHATTER.TALK_GAP, saysLine).
@@ -1855,6 +1888,57 @@ export function runnerSound(schedule) {
         }
     } catch (e) {
         // no sound here; the runner still plays
+    }
+}
+
+// --- A stage cleared (BACKLOG B-244) ---
+
+// Each source of the stage-cleared moment's sounds joins the playing ones
+// as 'stage' until it ends, so the mute stops it, and so does leaving the
+// round end.
+function keepStage(...sources) {
+    for (const src of sources) {
+        const entry = { src, kind: 'stage' };
+        live.add(entry);
+        src.onended = () => live.delete(entry);
+    }
+}
+
+// The stage-cleared moment's sounds (celebrate.js calls it as the round
+// end of a round that cleared its stage shows): `schedule` ([[name, at s
+// from now]], celebrate.js stageSounds: the power-up as the bulb flares,
+// the cackle as the thief pops up), each of STAGE_SFX at its time through
+// one gain of SFX_GAIN. Effects: they may overlap anything (the fanfare,
+// his line). Muted or before the first gesture: nothing.
+export function stageSound(schedule) {
+    if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;
+    try {
+        if (ctx.state !== 'running') {
+            const p = ctx.resume();
+            if (p && p.catch) p.catch(() => {});
+        }
+        const t0 = ctx.currentTime || 0;
+        let kit = null;
+        for (const [name, at] of schedule) {
+            if (!hasOwn(STAGE_SFX, name) || typeof at !== 'number') continue;
+            if (!kit) {
+                const out = ctx.createGain();
+                out.gain.value = SFX_GAIN;
+                out.connect(ctx.destination);
+                kit = sfxKit(ctx, out, keepStage);
+            }
+            STAGE_SFX[name](kit, t0 + at);
+        }
+    } catch (e) {
+        // no sound here; the moment still plays
+    }
+}
+
+// The stage-cleared moment's sounds still playing or due stop (the kid
+// left the round end before they played).
+export function stopStageSound() {
+    for (const entry of [...live]) {
+        if (entry.kind === 'stage') stopSource(entry);
     }
 }
 

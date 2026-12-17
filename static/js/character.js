@@ -90,6 +90,15 @@ export const MIRROR_HANDS = {
     pointUpLeft: { L: mirrored(HANDS.pointUp.R), R: { ...HANDS.rest.R } },
 };
 
+// His double pump on the round end (BACKLOG B-244, stageCleared), outside
+// HANDS as well: pump2's fists (its height, turn and shape) raised straight
+// up over their rest points, so his left fist stays inside the frame's
+// safe area while he stands left of the stars (pump2's own would reach
+// past it at 360 wide).
+export const MENU_HANDS = {
+    pump2Up: { L: { x: HANDS.rest.L.x, y: HANDS.pump2.L.y, r: HANDS.pump2.L.r, s: 'ball' }, R: { x: HANDS.rest.R.x, y: HANDS.pump2.R.y, r: HANDS.pump2.R.r, s: 'ball' } },
+};
+
 // The mitten shapes (static/images/ui/robot/hand-<file>.png, 2x density,
 // placed by their centre) and their width in puppet px. The left hand
 // uses the right-hand shapes mirrored, except rest, which has its own.
@@ -257,7 +266,8 @@ export const FX = {
 //     that leaves one bulb lit), on its first it is "Wrong";
 //   - "Round end": clapping for 2-3 stars, his rest pose for 0-1 (never
 //     sad); menurobot.js draws him there, left of the stars (BACKLOG
-//     B-243).
+//     B-243); a round that cleared its stage has his cheer instead,
+//     whatever the stars (stageCleared, BACKLOG B-244).
 // Not in the reference: blockReturned (a block back to the bench, B-108)
 // is "Letter placed" too, and hintGiven (his letter on the second miss,
 // B-206: glad, not a win) is happy, a small pop and pointing up at his
@@ -501,6 +511,26 @@ export const MOMENTS = {
         lines: { by: 'stars', 2: ['end-mid'], 3: ['end-high'] },
     },
     roundEnd: { steps: [{ at: 0, sink: 0, head: 0, eyes: 'idle', brows: 'calm', hands: 'rest' }], sound: 'fanfare', lines: ['end-low'] },
+    // A stage cleared (BACKLOG B-244): on the round end of a round that
+    // cleared its stage, whatever the stars, in place of roundEndGood or
+    // roundEnd. menurobot.js starts it as the cleared stage's bulb flares
+    // (celebrate.js STAGE_CLEAR): the streak look, two fists pumping with a
+    // double pop and his cap's sparks, happy eyes (his fists straight up,
+    // MENU_HANDS pump2Up, so they stay in the frame); then he claps (cut by
+    // keyEarned's point when the round brought a key, as the key pops in).
+    // His line, after the fanfare as ever: a clip of pool `stage` (always,
+    // CHATTER), else the end line his stars would have had.
+    stageCleared: {
+        steps: [
+            { at: 0, sink: 0, head: 0, eyes: 'happy', brows: 'up', hands: 'pump2Up', pop: 2 },
+            { at: 0.25, fx: 'pump2' },
+            { at: 1.2, head: 5, brows: 'happy', hands: 'clap' },
+            { at: 1.4, fx: 'clap' },
+            { at: 2.6, hands: 'rest' },
+        ],
+        sound: 'fanfare',
+        lines: { by: 'stars', 0: ['stage', 'end-low'], 1: ['stage', 'end-low'], 2: ['stage', 'end-mid'], 3: ['stage', 'end-high'] },
+    },
     // Theme keys (human, 2026-10-24; keys.js): after his round-end line,
     // the round brought a key; on the theme screen, a key opened a theme.
     // menurobot.js draws them there (BACKLOG B-243): his point at the key
@@ -832,6 +862,7 @@ export const CHATTER = {
         speakerLocked: { tier: 'always', chance: 1 },
         roundEndGood: { tier: 'always', chance: 1 },
         roundEnd: { tier: 'always', chance: 1 },
+        stageCleared: { tier: 'always', chance: 1 },
         greet: { tier: 'always', chance: 1 },
         keyEarned: { tier: 'always', chance: 1 },
         themeOpen: { tier: 'always', chance: 1 },
@@ -969,7 +1000,7 @@ export function handsSink(px, reduced) {
 // puppet px, the turn, and the mitten shape (its file and width, and
 // whether it is mirrored).
 export function handPose(name) {
-    const pose = HANDS[name] || MIRROR_HANDS[name];
+    const pose = HANDS[name] || MIRROR_HANDS[name] || MENU_HANDS[name];
     if (!pose) throw new Error(`character: unknown hand pose "${name}"`);
     const out = {};
     for (const side of ['L', 'R']) {
@@ -1078,7 +1109,8 @@ export const MENU_POP = { px: 20, up: 180, down: 140, small: 0.5, ease: 'ease-ou
 // plays them): the stage map showing (from any other screen) is
 // stagesShown; the theme screen's and the round end's are momentsFor's
 // (greet from the start screen, themeOpen as a key opens a theme,
-// roundEndGood or roundEnd and then keyEarned), the ones audio.js says the
+// roundEndGood or roundEnd, or stageCleared for a round that cleared its
+// stage, BACKLOG B-244, and then keyEarned), the ones audio.js says the
 // lines of. [] off the menu screens.
 export function menuMoments(prev, now) {
     if (!MENU_SCREENS.includes(now.screen)) return [];
@@ -1347,6 +1379,9 @@ export function snapshot(state) {
         // theme keys (keys.js): the round brought a key (round end), and
         // the themes opened with a key so far (one more: themeOpen)
         keyEarned: screen === 'round-end' && !!round.keyEarned,
+        // a stage cleared (BACKLOG B-244): the round cleared its stage
+        // (round end; stageCleared in place of his round-end moment)
+        justCleared: screen === 'round-end' && !!round.justCleared,
         opened: state.keys && Array.isArray(state.keys.opened) ? state.keys.opened.length : 0,
         // the boss (BACKLOG B-232): its run, and its beat (one more: a
         // boss moment)
@@ -1398,7 +1433,9 @@ export function momentsFor(prev, now) {
     if (now.screen === 'theme' && prev.screen === 'theme' && now.opened > prev.opened) return ['themeOpen'];
     if (now.screen === 'round-end') {
         if (prev.screen === 'round-end') return [];
-        const end = now.stars >= 2 ? 'roundEndGood' : 'roundEnd';
+        // a round that cleared its stage (BACKLOG B-244): his cheer, whatever
+        // the stars
+        const end = now.justCleared ? 'stageCleared' : now.stars >= 2 ? 'roundEndGood' : 'roundEnd';
         return now.keyEarned ? [end, 'keyEarned'] : [end];
     }
     if (!now.key) return [];
@@ -1713,7 +1750,7 @@ export function pressDue(state, armed) {
 
 // The snapshot before any state was seen: where renderRobot and audio.js's
 // renderSound start comparing from.
-export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, gateHint: 0, gateDir: null, lane: null, bump: 0, demoTap: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
+export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, gateHint: 0, gateDir: null, lane: null, bump: 0, demoTap: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
 
 // --- Render ---
 
