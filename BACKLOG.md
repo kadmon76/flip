@@ -948,6 +948,7 @@ Planned by Claude on 2026-12-15 (ROADMAP.md). M9, the music machine, comes first
     - `music-stages.png`.
     - In the PR body: the music's level read from a stand-in or an analyser on the theme screen, on the play screen and while the word plays.
     - Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/144
 
 ### B-246 Sounds that belong to the lab
 - why: the block's swipe and the prototype character's voice clips are placeholders from before the lab (ROADMAP M10: "Game sounds that fit the lab in place of the prototype ones"; "Later / not now": replace the placeholder game sounds, and a clink as each cog lands).
