@@ -965,6 +965,7 @@ Planned by Claude on 2026-12-15 (ROADMAP.md). M9, the music machine, comes first
     - The bytes fetched before the start screen is idle are no more than today.
   - **Docs**: DESIGN.md "Sound" (the new effects; the prototype clips gone); CHARACTER.md, the moment map's Sound column (swipe → clack; the error, correct and hmm no clips gone); CLAUDE.md, "Project-specific rules" (the sound files line) and the audio.js bullet.
   - **Screenshots**: sound only, so none new beyond the checklist's `play-empty.png`, unchanged. The PR body lists each new sound with its moment and its schedule on a stand-in context. Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/145
 
 ## M11 — Playtest fixes (2026-12-16)
 Decided by the human on 2026-12-16, after he and his kid played the preview. Three changes: the boss gets tuned and its clock made simpler; the screw puzzle gets a new concept (it replaces M8a's rules); and the part a boss wins now goes into its machine. Values marked "starting value" go in DECISIONS; the human tunes them after playtests.
