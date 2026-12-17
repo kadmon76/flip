@@ -908,6 +908,7 @@ Planned by Claude on 2026-12-15 (ROADMAP.md). M9, the music machine, comes first
     - `stage-reduced.png`.
     - The page's scroll size, read on every frame during the moment, stated.
     - Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/143
 
 ### B-245 Music on the menus, made in code, with its own toggle
 - why: the menus are silent between the robot's lines, and a real game has music (ROADMAP M10: "A background music loop for the menus, its own toggle, quiet under play"; "Later / not now": a background music loop with its own toggle).
