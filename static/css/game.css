@@ -70,13 +70,23 @@
     --static-light: color-mix(in srgb, var(--cream) 70%, transparent);
     --static-dark: color-mix(in srgb, var(--ink) 55%, transparent);
     --puff-shade: color-mix(in srgb, var(--ink) 14%, transparent);   /* the win's exhaust puffs, their shaded side (B-222) */
-    /* the boss (BACKLOG B-232): the thief's red tin lit and shaded, the
-       lamps red behind him and his antenna lamp's glow, the lab dimmed
-       red, the zap's light, the end card's scrim */
+    /* the boss (BACKLOG B-232): the thief's red tin lit and shaded, his
+       antenna lamp's glow, the lab dimmed red, the zap's light, the end
+       card's scrim */
     --error-hi: color-mix(in srgb, var(--error) 85%, #fff);
     --error-lo: color-mix(in srgb, var(--error) 85%, #000);
     --glow-error: color-mix(in srgb, var(--error) 60%, transparent);
     --dim-error: color-mix(in srgb, var(--error) 28%, transparent);
+    /* the boss's fuse bar (BACKLOG B-247): its green, "go" (a new colour,
+       DECISIONS 2026-12-18: the human's green -> amber -> red; a warm
+       yellow-green that sits with the brass), its amber (--amber-deep lit
+       15%: --amber alone read pale next to the green), its cord's light
+       and shade and its braid */
+    --fuse-go: #7ac242;
+    --fuse-amber: color-mix(in srgb, var(--amber-deep) 85%, #fff);
+    --fuse-hi: color-mix(in srgb, var(--cream) 55%, transparent);
+    --fuse-lo: color-mix(in srgb, var(--ink) 30%, transparent);
+    --fuse-braid: color-mix(in srgb, var(--ink) 13%, transparent);
     --dim-deep: color-mix(in srgb, var(--bench-deep) 72%, transparent);
     --alarm-sweep: color-mix(in srgb, var(--error) 30%, transparent);
     --glow-zap: color-mix(in srgb, var(--teal-glow) 55%, transparent);
@@ -3603,15 +3613,17 @@ body[data-screen="boss"] #screen-play .console::after {
 }
 
 /* The boss's column under the logo, the play screen's sides: the pairs
-   found and the kid's gears, the thief's track, the card table. At 360
-   wide: 70-96, 102-232, from 238 the table (3 rows end about 495, over
-   the bench, clear of the robot's head at 585 and the console). */
+   found and the kid's gears, the thief's track (the fuse bar, BACKLOG
+   B-247), the card table. At 360 wide: 70-96, 102-256, from 262 the table
+   (3 rows end about 520, over the bench, clear of the robot's head at 585
+   and the console). */
 .boss {
     --thief-w: calc(116 * var(--u));
-    /* his walk: from --thief-start right of the rail's left end (clear of
-       the frame) until his front is --thief-past into the vent */
+    /* his walk: from --thief-start right of the fuse bar's left end
+       (clear of the frame) until his front is --thief-past into the vent
+       (BACKLOG B-247: past the fuse's run, the vent's mouth) */
     --thief-start: 14px;
-    --thief-past: 6px;
+    --thief-past: 10px;
     position: absolute;
     top: var(--below-logo);
     left: 14px;
@@ -3661,76 +3673,184 @@ body[data-screen="boss"] #screen-play .console::after {
     --flap-font: var(--flap-w);
 }
 
-/* The track: a brass rail from his start to the vent, its lamps (red
-   behind him: bossview.js), the vent at its end with its alarm lamp, and
-   the thief standing on it. His x is set every frame from the clock
-   (bossview.js renderBossClock, boss.js thiefAt); the lamps lie on the
-   stretch his middle walks. */
+/* The track (BACKLOG B-247; the lamps and the vent's alarm lamp of B-232
+   are gone): one thick fuse bar across the top of the table, full width
+   into the vent at its right end, is the clock a kid reads at a glance,
+   and the thief stands on it, riding its burning end. Every frame from
+   the clock (bossview.js renderBossClock, boss.js fuseLeft, fuseTone,
+   isHurry): --burn on #boss-fuse, where its cord starts (0 full, 1
+   empty), its colour (green, .is-amber, .is-red), its spark lit while the
+   boss is in play (.is-lit), its last seconds' shake (.is-hurry); a
+   knock-back's flash (.fuse-flash.is-on); his x from his clock too. */
 .boss-track {
     position: relative;
     flex: 0 0 auto;
-    height: calc(146 * var(--u));
+    height: calc(154 * var(--u));
     pointer-events: none;
 }
 
-.boss-rail {
+/* The bar's brass casing, lit from the upper left, its right end under the
+   vent; inside it the dark run the cord lies in, from the casing's left
+   end to the vent's mouth. */
+.boss-fuse {
+    --fuse-c: var(--fuse-go);
     position: absolute;
     left: 0;
-    right: calc(44 * var(--u));
-    bottom: 4px;
-    height: 12px;
-    border-radius: 6px;
+    right: calc(24 * var(--u));
+    bottom: 2px;
+    height: calc(22 * var(--u));
+    border-radius: calc(11 * var(--u));
     background: linear-gradient(to bottom, var(--brass-hi), var(--brass) 45%, var(--brass-dark));
     box-shadow: inset 0 0 0 1.5px var(--ink), 2px 4px 5px var(--shadow-contact);
 }
 
-.boss-lamps {
-    position: absolute;
-    top: 2px;
-    bottom: 2px;
-    left: calc(var(--thief-start) + var(--thief-w) / 2);
-    right: calc(var(--thief-w) / 2 - var(--thief-past));
+.boss-fuse.is-amber {
+    --fuse-c: var(--fuse-amber);
 }
 
-.boss-lamp {
+.boss-fuse.is-red {
+    --fuse-c: var(--error);
+}
+
+.fuse-run {
+    position: absolute;
+    top: calc(4 * var(--u));
+    bottom: calc(4 * var(--u));
+    left: calc(4 * var(--u));
+    right: calc(24 * var(--u));
+    border-radius: calc(7 * var(--u));
+    background: var(--bench-deep);
+    box-shadow: inset 1px 2px 3px var(--ink);
+}
+
+/* The cord: from the burning end (--burn of the run) to the vent, its
+   colour lit from above and shaded below, a braid that stays still as it
+   burns (anchored at the vent's end). The entrance fills it once from
+   empty to full, from him to the vent (bossfx.js: scaleX from its left). */
+.fuse-cord {
     position: absolute;
     top: 0;
-    width: 8px;
-    height: 8px;
-    margin-left: -4px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 38% 32%, var(--bulb-off-hi), var(--bulb-off) 45%, var(--bulb-off-lo));
-    box-shadow: 0 0 0 1px var(--ink);
+    bottom: 0;
+    right: 0;
+    left: calc(var(--burn, 0) * 100%);
+    border-radius: calc(7 * var(--u));
+    background-color: var(--fuse-c);
+    background-image:
+        linear-gradient(to bottom, var(--fuse-hi), transparent 45%, transparent 60%, var(--fuse-lo)),
+        repeating-linear-gradient(115deg, transparent 0 5px, var(--fuse-braid) 5px 7px);
+    background-position: 0 0, right center;
+    box-shadow: inset 0 0 0 1px var(--ink);
+    transform-origin: 0 50%;
+    transition: background-color 0.3s ease;
 }
 
-.boss-lamp.is-red {
-    background: radial-gradient(circle at 38% 32%, var(--error-hi), var(--error) 45%, var(--error-lo));
-    box-shadow: 0 0 0 1px var(--ink), 0 0 6px 1px var(--glow-error);
+/* a knock-back refills it a little with a flash of the zap's light */
+.fuse-flash {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--teal-glow);
+    opacity: 0;
 }
 
-/* lit once from him to the vent at the start (bossfx.js), so the kid
-   sees the goal */
-.boss-lamp.is-lit {
-    background: radial-gradient(circle at 38% 32%, var(--amber-hi), var(--amber) 45%, var(--amber-deep));
-    box-shadow: 0 0 0 1px var(--ink), 0 0 7px 2px var(--glow-amber);
+.fuse-flash.is-on {
+    animation: fuse-flash 0.5s ease-out;
 }
 
-/* a knock-back turns red lamps back off with a flash of the zap's light */
-.boss-lamp.is-flash {
-    animation: boss-lamp-flash 0.5s ease-out;
-}
-
-@keyframes boss-lamp-flash {
+@keyframes fuse-flash {
     from {
-        background: var(--teal-glow);
-        box-shadow: 0 0 0 1px var(--ink), 0 0 10px 4px var(--glow-zap);
+        opacity: 1;
+        box-shadow: 0 0 10px 4px var(--glow-zap);
+    }
+    to {
+        opacity: 0;
+        box-shadow: 0 0 0 0 transparent;
     }
 }
 
+/* the burning end: a glowing bead that flickers, sparks spinning off it;
+   lit while the boss is in play (bossview.js .is-lit) */
+.fuse-spark {
+    position: absolute;
+    left: calc(-9 * var(--u));
+    top: 50%;
+    width: calc(18 * var(--u));
+    height: calc(18 * var(--u));
+    margin-top: calc(-9 * var(--u));
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--cream-hi) 0 22%, var(--amber) 40%, var(--glow-amber) 62%, transparent 72%);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.fuse-spark::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 3px;
+    height: 3px;
+    margin: -1.5px 0 0 -1.5px;
+    border-radius: 50%;
+    box-shadow:
+        calc(10 * var(--u)) calc(-7 * var(--u)) 0 0 var(--amber),
+        calc(-8 * var(--u)) calc(-9 * var(--u)) 0 0 var(--cream-hi),
+        calc(3 * var(--u)) calc(-12 * var(--u)) 0 0 var(--amber-deep),
+        calc(-11 * var(--u)) calc(2 * var(--u)) 0 0 var(--amber);
+}
+
+.boss-fuse.is-lit .fuse-spark {
+    opacity: 1;
+    animation: fuse-spark 0.24s ease-in-out infinite alternate;
+}
+
+/* in the red its flame burns red too, so the last bit reads red at a
+   glance even where the cord is a stub under it */
+.boss-fuse.is-red .fuse-spark {
+    background: radial-gradient(circle, var(--cream-hi) 0 18%, var(--error-hi) 40%, var(--glow-error) 62%, transparent 72%);
+}
+
+.boss-fuse.is-lit .fuse-spark::before {
+    animation: fuse-sparks 0.6s linear infinite;
+}
+
+@keyframes fuse-spark {
+    to {
+        transform: scale(1.25);
+        opacity: 0.8;
+    }
+}
+
+@keyframes fuse-sparks {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* its last seconds (boss.js FUSE.hurry, while he walks): it shakes a
+   little; inside the column, so it never makes the page scroll */
+.boss-fuse.is-hurry {
+    animation: fuse-shake 0.16s linear infinite;
+}
+
+@keyframes fuse-shake {
+    25% {
+        transform: translate(1.5px, -0.5px);
+    }
+    50% {
+        transform: translate(-1px, 0.5px);
+    }
+    75% {
+        transform: translate(-1.5px, -0.5px);
+    }
+}
+
+/* The vent at the bar's right end (thief.js ventSvg): a charcoal grille
+   box, the fuse running in under it. */
 .boss-vent {
     position: absolute;
     right: 0;
-    bottom: 2px;
+    bottom: 0;
     width: calc(48 * var(--u));
 }
 
@@ -3765,59 +3885,15 @@ body[data-screen="boss"] #screen-play .console::after {
     fill: var(--brass);
 }
 
-.v-base {
-    fill: var(--brass-dark);
-    stroke: var(--ink);
-    stroke-width: 2;
-}
-
-.v-lamp {
-    fill: var(--error-lo);
-    stroke: var(--ink);
-    stroke-width: 2.5;
-}
-
-.v-lamp-hi {
-    fill: none;
-    stroke: var(--error-hi);
-    stroke-width: 2;
-    stroke-linecap: round;
-}
-
-.v-halo {
-    fill: var(--glow-error);
-    opacity: 0;
-}
-
-/* past three quarters (boss.js NEAR) the alarm lamp flashes */
-.boss-vent.is-near .v-lamp {
-    animation: boss-vent-lamp 0.5s steps(2) infinite;
-}
-
-.boss-vent.is-near .v-halo {
-    animation: boss-vent-halo 0.5s ease-in-out infinite;
-}
-
-@keyframes boss-vent-lamp {
-    50% {
-        fill: var(--error-hi);
-    }
-}
-
-@keyframes boss-vent-halo {
-    50% {
-        opacity: 1;
-    }
-}
-
 /* The thief on his track: the outer box is placed from the clock every
    frame (translateX), the inner one takes bossfx.js's one-shot moves
    (dropping in, hopping to the table, diving into the vent), his pose is
-   a class on .thief. Over the table (he hops onto it). */
+   a class on .thief. Over the table (he hops onto it) and the fuse bar,
+   his feet on its top edge (BACKLOG B-247). */
 .boss-thief {
     position: absolute;
     left: 0;
-    bottom: 12px;
+    bottom: calc(2px + 22 * var(--u) - 4px);
     z-index: 3;
     width: var(--thief-w);
     will-change: transform;
@@ -4136,7 +4212,7 @@ body[data-screen="boss"] #screen-play .console::after {
     transform: rotate(28deg);
 }
 
-/* point: an arm points along the track to the vent */
+/* point: an arm points along the fuse bar to the vent */
 .thief.is-point .t-point {
     display: inline;
 }
@@ -4691,9 +4767,14 @@ body[data-screen="boss"] #screen-play .console::after {
 }
 
 /* Reduced motion: no shake or bounce; the thief slides, the cards turn
-   at once, the alarm and the pulses stand still. The clock still runs. */
+   at once, the alarm and the pulses stand still, the fuse bar does not
+   shake and its spark glows still (its colour, its flash and the ticking
+   stay; BACKLOG B-247). The clock still runs. */
 @media (prefers-reduced-motion: reduce) {
     .boss-alarm.is-on,
+    .boss-fuse.is-hurry,
+    .boss-fuse.is-lit .fuse-spark,
+    .boss-fuse.is-lit .fuse-spark::before,
     .thief.is-walk .t-all,
     .thief.is-walk .t-leg-l,
     .thief.is-walk .t-leg-r,

@@ -2,13 +2,14 @@
 // design/reference/boss-thief.html): the only place a boss beat's motion
 // starts, as feedback.js is for the play screen's. On a new boss: the
 // entrance (the lights flicker and dim red, the alarm turns, the thief
-// drops in with a clank, points along his track to the vent and laughs
-// while the track lights up once from him to the vent, the cards are
-// dealt onto the table). On a new beat (state.boss.beat.seq): a pair (a
+// drops in with a clank, points along the fuse bar to the vent and laughs
+// while the bar fills once from empty to full, from him to the vent,
+// BACKLOG B-247, the cards are dealt onto the table). On a new beat
+// (state.boss.beat.seq): a pair (a
 // zap flies from the console's dome to the thief, he is hit, the pair
 // flies off the table; a bigger zap for a second pair in a row; the
 // knock-back itself is his clock, boss.js thiefAt), a miss (he laughs),
-// his swap (he hops onto the table, grabs two face-down cards, slides
+// his swap on every second miss (BACKLOG B-247; he hops onto the table, grabs two face-down cards, slides
 // them to each other's places, hops back), a fake caught (it shakes, the
 // bubble pops up, he laughs), a fake fixed at the end (its wrong letters
 // spin out and the right ones drop in, it zaps him), a fake called out by
@@ -24,14 +25,14 @@
 // last saw) tells a new beat from a re-render; its steps' timers drop out
 // when the boss or the beat they belong to is gone. Web Animations (and a
 // few classes for the thief's poses: is-laugh, is-hit, is-swap, is-point;
-// lamps is-lit; #boss is-firing while the dome zaps), each cleared when
-// it ends. Reduced motion: no shake, no flying cards (they fade), the
-// thief slides without bouncing and fades in and out, no sparks or bolts;
-// the clock still runs.
+// #boss is-firing while the dome zaps), each cleared when it ends.
+// Reduced motion: no shake, no flying cards (they fade), the thief slides
+// without bouncing and fades in and out, no sparks or bolts, the fuse
+// fades in instead of filling; the clock still runs.
 
 import { BEAT, ENTRANCE, zapMs, letterMarks } from './boss.js';
 import { partIcon } from './thief.js';
-import { wordEl, splitAt, LAMPS } from './bossview.js';
+import { wordEl, splitAt } from './bossview.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -222,17 +223,20 @@ function entrance(boss) {
         { duration: reduced ? 200 : drop * 1.3, delay: s(e.drop), easing: 'ease-in', fill: 'backwards' });
     }
     later(s(e.land), () => shake(10, 400));
-    // he points along his track to the vent and laughs; the track lights
-    // up once from him to the vent
+    // he points along the fuse bar to the vent and laughs; the bar fills
+    // once from empty to full, from him to the vent (BACKLOG B-247), empty
+    // until then (fill backwards; the clock render keeps it full after)
     later(s(e.point), () => {
         pose('point', s(e.deal - e.point));
         pose('laugh', 900);
-        const lamps = [...document.querySelectorAll('#boss-lamps .boss-lamp')];
-        lamps.forEach((lamp, i) => {
-            later(reduced ? 0 : (s(e.sweep) * i) / LAMPS, () => lamp.classList.add('is-lit'));
-            later(s(e.sweep) + 400, () => lamp.classList.remove('is-lit'));
-        });
     });
+    const cord = document.querySelector('#boss-fuse .fuse-cord');
+    if (cord) {
+        cord.animate(reduced
+            ? [{ opacity: 0 }, { opacity: 1 }]
+            : [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
+        { duration: s(e.sweep), delay: s(e.point), easing: 'ease-out', fill: 'backwards' });
+    }
     // the cards are dealt onto the table
     boss.cards.forEach((card, k) => {
         const el = cardEl(card.id);
@@ -476,7 +480,7 @@ function escape() {
 // Leaving the boss, or a new one: every boss motion stops and what it set
 // goes (the elements of a new boss are new anyway).
 function stopAll() {
-    const ids = ['boss-cards', 'boss-thief', 'boss-bubble', 'boss-fx', 'boss-window'];
+    const ids = ['boss-cards', 'boss-thief', 'boss-bubble', 'boss-fx', 'boss-window', 'boss-fuse'];
     for (const a of document.getAnimations ? document.getAnimations() : []) {
         const t = a.effect && a.effect.target;
         if (!t || (typeof CSSAnimation === 'function' && a instanceof CSSAnimation) || (typeof CSSTransition === 'function' && a instanceof CSSTransition)) continue;
@@ -490,7 +494,6 @@ function stopAll() {
     document.querySelectorAll('.boss-flying-part').forEach((p) => p.remove());
     const boss = $('boss');
     if (boss) boss.classList.remove('is-firing');
-    document.querySelectorAll('#boss-lamps .is-lit').forEach((l) => l.classList.remove('is-lit'));
     const art = thiefArt();
     if (art) {
         art.classList.remove('is-laugh', 'is-hit', 'is-swap', 'is-point');

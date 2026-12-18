@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=51">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=52">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -256,11 +256,14 @@
              .boss-dim lights the lab dim red and its .boss-alarm turns the
              alarm (under the robot and the console, clipped to the scene). #boss holds the pairs
              found and the kid's gears (#boss-gears, cogs.js), the thief's
-             track (#boss-lamps, the lamps red behind him; #boss-vent, the
-             vent and its alarm lamp; #boss-thief, the thief drawn in code,
-             thief.js) and the card table (#boss-cards); bossview.js renders
-             them from state.boss, bossfx.js moves them. No text: the cards'
-             words are the target words; every label is aria only. -->
+             track (#boss-fuse, the fuse bar across the top of the table,
+             the clock, BACKLOG B-247: its cord drains from full to empty,
+             green, amber, red, its spark at the burning end; #boss-vent,
+             the vent at its end; #boss-thief, the thief drawn in code,
+             thief.js, riding the burning end) and the card table
+             (#boss-cards); bossview.js renders them from state.boss,
+             bossfx.js moves them. No text: the cards' words are the target
+             words; every label is aria only. -->
         <div class="boss-dim" aria-hidden="true"><div class="boss-alarm"></div></div>
         <div id="boss" class="boss" role="group" aria-label="Boss">
             <div class="boss-hud">
@@ -268,7 +271,7 @@
                 <span id="boss-gears" class="gear-counter boss-gears" role="img" aria-label="gears"></span>
             </div>
             <div id="boss-track" class="boss-track" aria-hidden="true">
-                <div class="boss-rail"><div id="boss-lamps" class="boss-lamps"></div></div>
+                <div id="boss-fuse" class="boss-fuse"><div class="fuse-run"><div class="fuse-cord"><i class="fuse-flash"></i><i class="fuse-spark"></i></div></div></div>
                 <div id="boss-vent" class="boss-vent"></div>
                 <div id="boss-thief" class="boss-thief"></div>
             </div>

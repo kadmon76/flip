@@ -4,20 +4,24 @@
 // A memory game against the clock: the stage's words as a picture card
 // and a word card each, plus fake word cards (a near spelling), dealt face
 // down in rows of ROW; the kid flips two cards at a time and matches each
-// picture with its word before the thief walks his track to the vent with
+// picture with its word before the thief walks the fuse to the vent with
 // the stolen part (on a stage with fakes a second tap on the first card
-// up, a word card, calls it a fake instead, BACKLOG B-234). The clock is the thief: his place on the track is a
+// up, a word card, calls it a fake instead, BACKLOG B-234). The clock is the thief: his place on the way is a
 // pure function of time (thiefAt), from the boss's start and its events
-// (he stops, walks on, is knocked back by a pair, jumps ahead on a fake).
+// (he stops, walks on, is knocked back by a pair, jumps ahead on a fake),
+// and the fuse bar he rides shows what is left of it (BACKLOG B-247:
+// fuseLeft, fuseTone, isHurry).
 //
 // This module is the pure part: the stage table (BOSS, rulesOf), the deck
 // (dealDeck: pairs, the theme's missed words of the stage first, fakes),
 // the fake maker (fakesOf, fakeOf) and the letter diff (diffSpan,
 // letterMarks), the pair check (judge), the second tap on a word card
 // that calls it a fake (canDecline, declineOf, RETAP_MS; BACKLOG B-234),
-// the swap (swapPick, swapCards),
+// the swap on every second miss (swapsOn, SWAP_EVERY; BACKLOG B-247;
+// swapPick, swapCards),
 // the clock (startClock, withEvent, hold, release, thiefAt, reachesAt,
-// tickEvery, lampsBehind), stars and gears (bossStars, pairGears,
+// knocksBy, tickEvery) and the fuse bar (FUSE, fuseLeft, fuseTone,
+// secsLeft, isHurry; BACKLOG B-247), stars and gears (bossStars, pairGears,
 // BOSS_GEARS), the slower walk after losses (slowerBy) and the beats'
 // numbers (BEAT, ENTRANCE, entranceMs, endingMs) that main.js's timers,
 // bossfx.js's motion and audio.js's sounds all read, so they stay in
@@ -29,16 +33,17 @@ import { STAGES, isStage } from './stage.js';
 
 // Per stage (one table, starting values the human tunes, DECISIONS
 // 2026-11-16): how many pairs, how many fake word cards, the seconds he
-// takes from his start to the vent at his own speed, and when the robot
+// takes from his start to the vent at his own speed (about 20% less than
+// B-232's since BACKLOG B-247, human 2026-12-16), and when the robot
 // reads a word card: 'flip' (as it is flipped) or 'match' (only on a
 // match). A stage with fewer words than its pairs uses all it has.
 export const BOSS = {
-    1: { pairs: 5, fakes: 0, secs: 75, read: 'flip' },
-    2: { pairs: 5, fakes: 0, secs: 70, read: 'flip' },
-    3: { pairs: 6, fakes: 2, secs: 85, read: 'match' },
-    4: { pairs: 6, fakes: 2, secs: 80, read: 'match' },
-    5: { pairs: 6, fakes: 3, secs: 75, read: 'match' },
-    long: { pairs: 6, fakes: 3, secs: 95, read: 'match' },
+    1: { pairs: 5, fakes: 0, secs: 60, read: 'flip' },
+    2: { pairs: 5, fakes: 0, secs: 56, read: 'flip' },
+    3: { pairs: 6, fakes: 2, secs: 68, read: 'match' },
+    4: { pairs: 6, fakes: 2, secs: 64, read: 'match' },
+    5: { pairs: 6, fakes: 3, secs: 60, read: 'match' },
+    long: { pairs: 6, fakes: 3, secs: 76, read: 'match' },
 };
 
 // Cards are dealt face down in rows of ROW.
@@ -243,6 +248,18 @@ export function declineOf(card) {
     return null;
 }
 
+// The thief swaps two cards on every SWAP_EVERY-th miss of a boss (BACKLOG
+// B-247, human 2026-12-16; a starting value): on misses 2, 4, ...; on the
+// others he only laughs. A miss is two cards that are not a pair (judge
+// 'miss') or a real word card called a fake (BACKLOG B-234, declineOf
+// 'forfeit'); a fake caught with its own picture is not one.
+export const SWAP_EVERY = 2;
+
+// Whether the boss's `misses`-th miss (1 the first) brings a swap (pure).
+export function swapsOn(misses) {
+    return Number.isInteger(misses) && misses > 0 && misses % SWAP_EVERY === 0;
+}
+
 // The two cards the thief swaps after a miss (pure): two different face
 // down cards on the table (not in `up`, not `gone`), picked at random, as
 // [id, id]; null when fewer than 3 are face down (as the mock: nothing to
@@ -280,7 +297,7 @@ export function pairGears(row) {
 }
 
 // Stars by how far he was from the vent when the last pair was found
-// (pure): under 45% of the track 3, under 75% 2, else 1.
+// (pure): under 45% of the way 3, under 75% 2, else 1.
 export const STARS_AT = [0.45, 0.75];
 
 export function bossStars(p) {
@@ -288,17 +305,16 @@ export function bossStars(p) {
     return p < STARS_AT[0] ? 3 : 2;
 }
 
-// --- The clock: he walks the track ---
+// --- The clock: he walks the fuse to the vent ---
 
-// A pair knocks him back `by` of the track (`big` times as far for a
+// A pair knocks him back `by` of the way (`big` times as far for a
 // second pair in a row, or the last pair), easing out over `ms`; a fake
 // caught pushes him on `by`, over `ms`, never past `cap` (he always walks
-// the last bit himself). NEAR: past three quarters the vent's alarm lamp
-// flashes and his ticking speeds up (TICK: seconds between ticks).
+// the last bit himself). TICK: seconds between his ticks, faster in the
+// fuse's last seconds (`hurry`, FUSE.hurry; BACKLOG B-247).
 export const KNOCK = { by: 0.13, big: 1.4, ms: 450 };
 export const PUSH = { by: 0.05, ms: 250, cap: 0.99 };
-export const NEAR = 0.75;
-export const TICK = { every: 0.5, near: 0.25 };
+export const TICK = { every: 0.5, hurry: 0.25 };
 
 // A clock that starts now (`now`, performance.now() ms) with `secs` to
 // the vent: he walks from `start`.
@@ -337,7 +353,7 @@ export function release(boss, reason, now) {
 const easeOut = (k) => 1 - Math.pow(1 - k, 3);
 
 // Where he is at time `now` (pure): { p, walking }, `p` his place on the
-// track (0 his start, 1 the vent). He walks 1 / secs of it a second
+// way (0 his start, 1 the vent). He walks 1 / secs of it a second
 // while walking (from `start` until a 'stop', again from a 'go'); each
 // 'knock' and 'push' moves him by its `by` (a knock never past his start,
 // a push never past PUSH.cap), eased over its time, from the place he is
@@ -386,18 +402,56 @@ export function reachesAt(clock, now) {
     return settled + Math.max(0, 1 - there.p) * clock.secs * 1000;
 }
 
-// Seconds between his ticks at place `p`: faster past NEAR.
-export function tickEvery(p) {
-    return p > NEAR ? TICK.near : TICK.every;
+// How many knock-backs have landed on `clock` by `now` (pure; a knock is
+// dated ahead, as its zap lands): bossview.js flashes the fuse as each
+// one lands (BACKLOG B-247).
+export function knocksBy(clock, now) {
+    if (!clock) return 0;
+    return clock.events.filter((e) => e.kind === 'knock' && e.at <= now).length;
 }
 
-// How many of the track's `n` lamps (his start to the vent, evenly
-// spaced, each at the middle of its stretch) are behind him at `p`: they
-// are red.
-export function lampsBehind(p, n) {
-    let k = 0;
-    for (let i = 0; i < n; i++) if ((i + 0.5) / n < p) k++;
-    return k;
+// Seconds between his ticks: faster in the fuse's last seconds (`hurry`,
+// isHurry).
+export function tickEvery(hurry) {
+    return hurry ? TICK.hurry : TICK.every;
+}
+
+// --- The fuse bar (BACKLOG B-247, human 2026-12-16) ---
+
+// One thick fuse bar across the top of the table is the clock a kid reads
+// at a glance: it drains from full to empty as he walks (what is left of
+// his way, 1 - thiefAt's `p`), green while more than `amber` of it is
+// left, amber down to `red`, then red; in its last `hurry` seconds (at his
+// speed now) it shakes a little and ticks. Starting values the human
+// tunes.
+export const FUSE = { amber: 0.5, red: 0.25, hurry: 5 };
+
+// What is left of the fuse at `now` (pure): 1 full (also with no clock
+// yet, during the entrance) to 0 empty, a pure function of time, the
+// knock-backs (it refills) and the pushes (it drains a step), as thiefAt.
+export function fuseLeft(clock, now) {
+    return 1 - thiefAt(clock, now).p;
+}
+
+// The fuse's colour for `left` of it (pure): 'green' above FUSE.amber,
+// 'amber' above FUSE.red, else 'red'.
+export function fuseTone(left) {
+    if (left > FUSE.amber) return 'green';
+    return left > FUSE.red ? 'amber' : 'red';
+}
+
+// The seconds left until he reaches the vent at his speed now (pure): what
+// is left of the fuse times the clock's `secs` (the slower walk counted);
+// Infinity with no clock.
+export function secsLeft(clock, now) {
+    if (!clock) return Infinity;
+    return Math.max(0, fuseLeft(clock, now)) * clock.secs;
+}
+
+// Whether the fuse is in its last FUSE.hurry seconds (pure): it shakes and
+// ticks (bossview.js, while he walks).
+export function isHurry(clock, now) {
+    return secsLeft(clock, now) <= FUSE.hurry;
 }
 
 // --- The beats (ms): main.js's timers, bossfx.js's motion and audio.js's
@@ -407,9 +461,10 @@ export function lampsBehind(p, n) {
 //   - pair: after the zap he is knocked back (KNOCK.ms), then `rest`
 //     before he walks on.
 //   - miss: he laughs `laugh`, then the two cards turn back; `turn`
-//     later he swaps two cards: hops to the table (`hop`), grabs them
-//     (`lift`), slides them to each other's place (`slide`), hops back
-//     (`back`).
+//     later, on every second miss (swapsOn, BACKLOG B-247), he swaps two
+//     cards: hops to the table (`hop`), grabs them (`lift`), slides them
+//     to each other's place (`slide`), hops back (`back`); on the others
+//     the kid plays on then.
 //   - fake: the fake shakes (`shake`), then its bubble, the word and his
 //     laugh and jump; the bubble stays `bubble`, fades `fade`; then the
 //     two cards turn back and `turn` later the kid plays on.
@@ -478,10 +533,10 @@ export function endingMs(fakes) {
 // boss-thief.html's intro): the lights flicker and dim red (`flicker`,
 // five 110ms beats), the alarm turns with its sound and a drumroll
 // (`alarm`), the robot ducks behind the console (`duck`), the thief drops
-// in (`drop`, landing `land` with a clank), he points along the track to
-// the vent and laughs while the track lights up once from him to the vent
-// (`point`; lamp by lamp over `sweep`, all of them going off together
-// 0.4 s later), the alarm stops and the cards are
+// in (`drop`, landing `land` with a clank), he points along the fuse bar
+// to the vent and laughs while the bar fills once from empty to full, from
+// him to the vent (`point`, over `sweep`; BACKLOG B-247), so the kid sees
+// what it is before it runs, the alarm stops and the cards are
 // dealt onto the table (`deal`, one every `every`, each `fly` long), and
 // the clock starts when the last has landed (entranceMs).
 export const ENTRANCE = { flicker: 0, beats: 5, beat: 0.11, alarm: 0.55, duck: 1.05, drop: 1.75, land: 2.24, point: 2.5, sweep: 0.8, deal: 3.5, every: 0.055, fly: 0.36 };

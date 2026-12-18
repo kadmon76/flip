@@ -985,6 +985,7 @@ Decided by the human on 2026-12-16, after he and his kid played the preview. Thr
   - Tests through `node`: `SWAP_EVERY` (a swap on misses 2, 4, …), the new table, the bar's value from the clock, its colour thresholds.
   - Docs: PROGRESSION.md "Bosses" (the swap rule, the table); DESIGN.md (the boss screen's clock).
   - Screenshots at 360x740: the start (bar filling), mid-boss (amber), the last 5 s (red), a knock-back's flash, a miss with no swap. Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/146
 
 ### B-248 Screw puzzle, new concept: one board, the round's words, a tray
 - why: the per-word panel plays like the classic game with a different look. The human wants a real puzzle where the kid's choices matter, not one that guides his hand (human, 2026-12-16). This replaces M8a's rules (B-235, B-236); the new-game moment and demo (B-237) stay, with the demo redone for the new rules.

@@ -1,0 +1,185 @@
+[
+ [
+  "start-bar-filling",
+  {
+   "ms": 4077,
+   "phase": "entrance",
+   "cls": "boss-fuse",
+   "burn": "0.0000",
+   "misses": 0,
+   "beat": "entrance",
+   "sw": 360,
+   "sh": 768
+  }
+ ],
+ [
+  "entrance frames",
+  {
+   "frames": 230,
+   "sizes": [
+    "360x740",
+    "360x742",
+    "360x748",
+    "360x754",
+    "360x758",
+    "360x762",
+    "360x764",
+    "360x766",
+    "360x767",
+    "360x768",
+    "362x766",
+    "363x765",
+    "365x764",
+    "367x763",
+    "368x763",
+    "370x762",
+    "367x764",
+    "360x769",
+    "360x770",
+    "360x772",
+    "360x773",
+    "360x774",
+    "360x775",
+    "363x776",
+    "365x777",
+    "364x775",
+    "363x774",
+    "363x772",
+    "362x771",
+    "361x769"
+   ]
+  }
+ ],
+ [
+  "play-start-full",
+  {
+   "phase": "play",
+   "cls": "boss-fuse is-lit",
+   "burn": "0.0117",
+   "misses": 0,
+   "beat": "start",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "mid-boss-amber",
+  {
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-amber",
+   "burn": "0.6434",
+   "misses": 0,
+   "beat": "start",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "knock-back-flash",
+  {
+   "ms": 1104,
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-amber",
+   "burn": "0.5234",
+   "misses": 0,
+   "beat": "pair",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "knock-back-after",
+  {
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-amber",
+   "burn": "0.5429",
+   "misses": 0,
+   "beat": "pair",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "miss-no-swap",
+  {
+   "ms": 1061,
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-amber",
+   "burn": "0.5626",
+   "misses": 1,
+   "beat": "miss",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "miss-no-swap-after",
+  {
+   "ms": 2407,
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-amber",
+   "burn": "0.5851",
+   "misses": 1,
+   "beat": "miss",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "second-miss-swap",
+  {
+   "ms": 2395,
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-amber",
+   "burn": "0.6139",
+   "misses": 2,
+   "beat": "swap",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "last-5s shift",
+  {
+   "before": 22.27910000002384,
+   "after": 3.5996000000238415
+  }
+ ],
+ [
+  "last-5s-red",
+  {
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-red is-hurry",
+   "burn": "0.9515",
+   "misses": 2,
+   "beat": "swap",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "last-5s frames",
+  {
+   "frames": 82,
+   "sizes": [
+    "360x740"
+   ]
+  }
+ ],
+ [
+  "escape",
+  {
+   "phase": "lost",
+   "cls": "boss-fuse is-red",
+   "burn": "1.0000",
+   "misses": 2,
+   "beat": "lost",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "errors",
+  []
+ ]
+]

@@ -60,7 +60,7 @@ one. A replay earns gears and stickers like any round.
 Every stage ends with a boss, the thief bot (B-232, human 2026-11-07; the
 approved mock is `design/reference/boss-thief.html`): a memory game
 against the clock. Match each picture with its word before the thief
-walks his track to the vent with the stolen part. The boss trains
+walks the fuse to the vent with the stolen part. The boss trains
 reading the stage's words (the rounds train spelling them); its fake
 cards train telling a right spelling from an almost-right one.
 
@@ -81,24 +81,26 @@ cards train telling a right spelling from an almost-right one.
   neighbouring letters swapped, or a look-alike letter: c/k, s/z, b/d,
   i/e, o/u and the like; the first letter kept; never a real word). Fakes
   look exactly like word cards. Dealt face down in rows of 5.
-- **The table** (one table, starting values to tune in play):
+- **The table** (one table, starting values to tune in play; the seconds
+  to the vent about 20% less than B-232's since B-247, human 2026-12-16):
 
   | Stage | Pairs | Fakes | Seconds to the vent | The robot reads a word card |
   | --- | --- | --- | --- | --- |
-  | 1 | 5 | 0 | 75 | when flipped |
-  | 2 | 5 | 0 | 70 | when flipped |
-  | 3 | 6 | 2 | 85 | only on a match |
-  | 4 | 6 | 2 | 80 | only on a match |
-  | 5 | 6 | 3 | 75 | only on a match |
-  | long | 6 | 3 | 95 | only on a match |
+  | 1 | 5 | 0 | 60 | when flipped |
+  | 2 | 5 | 0 | 56 | when flipped |
+  | 3 | 6 | 2 | 68 | only on a match |
+  | 4 | 6 | 2 | 64 | only on a match |
+  | 5 | 6 | 3 | 60 | only on a match |
+  | long | 6 | 3 | 76 | only on a match |
 
   A stage with fewer words than its pairs uses all it has. The robot
   reads with the word's own clip; a fake is never read.
 - **Play.** The kid flips two cards. A picture and its own word card: a
-  pair; the robot says the word, a zap knocks the thief back along his
-  track (two pairs in a row: further), the pair leaves the table. Any
-  other two: they turn back, and the thief swaps two face-down cards in
-  plain sight. A fake with its own word's picture: its wrong letters turn
+  pair; the robot says the word, a zap knocks the thief back along the
+  fuse (two pairs in a row: further), the pair leaves the table. Any
+  other two, a miss: he laughs and they turn back; on every second miss
+  (misses 2, 4, ...; `SWAP_EVERY` 2, a starting value; B-247, human
+  2026-12-16) he also swaps two face-down cards in plain sight. A fake with its own word's picture: its wrong letters turn
   red, a bubble shows the right spelling, the robot says the right word,
   the thief jumps a step ahead; the fake stays on the table.
   A second tap on the first card up, a word card, calls it a fake (B-234;
@@ -111,13 +113,20 @@ cards train telling a right spelling from an almost-right one.
   zaps the thief back (the small knock-back), +1 gear, and it leaves the
   table (it is not shown at the end); he stops meanwhile, as for a pair,
   and the pairs in a row stay. A real word card: the second flip is given
-  up, as a miss (he laughs, it turns back, he swaps two cards).
-- **The clock is the thief.** He walks his track at the stage's speed;
-  the lamps behind him turn red, the vent's alarm lamp flashes past three
-  quarters. When the last pair is found, the fakes still on the table are
-  shown and fix themselves, and he bursts.
+  up, as a miss (he laughs, it turns back, and on every second miss he
+  swaps two cards).
+- **The clock is the thief.** He walks to the vent at the stage's speed,
+  riding the burning end of one thick fuse bar across the top of the
+  table (B-247, human 2026-12-16, in place of B-232's lit track, its lamps
+  and the vent's alarm lamp): the bar is what is left of his way, full at
+  the start, empty at the vent, green while more than half is left, amber
+  down to a quarter, then red (starting values); a knock-back refills it
+  a little, a push drains a step; in its last 5 seconds it shakes a
+  little and ticks. No numbers, no words. When the last pair is found,
+  the fakes still on the table are shown and fix themselves, and he
+  bursts.
 - **Win and lose.** Win: 1 to 3 stars by how far he was from the vent
-  (under 45% of the track 3, under 75% 2, else 1), gears 1 per pair, +1
+  (under 45% of the way 3, under 75% 2, else 1), gears 1 per pair, +1
   for a second pair in a row, +1 per fake called out (B-234), +2 for the win, the boss beaten. Lose (he
   reaches the vent): the gears earned stay, nothing else is lost; a retry
   is offered. After 2 losses on the same boss he walks 10% slower, 10% more

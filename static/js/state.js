@@ -266,7 +266,9 @@ export const state = {
     //     comes within boss.js RETAP_MS of its flip is ignored (BACKLOG
     //     B-234, boss.js canDecline); gone: the pairs off the table, and
     //     the fakes called out by a second tap; found, row (pairs in a
-    //     row), gears (earned this boss, added to state.gears as earned);
+    //     row), misses (the misses so far: he swaps two cards on every
+    //     second one, boss.js swapsOn, BACKLOG B-247), gears (earned this
+    //     boss, added to state.gears as earned);
     //   holds: what stops him ('pair', 'swap', 'away', 'end', 'catch' (a
     //     fake called out, BACKLOG B-234); boss.js hold,
     //     release) and clock: his walk (boss.js startClock: { start, secs,
