@@ -11,12 +11,14 @@
 // needsDemo): on a player's first round of a game with a demo
 // (newgame.js DEMOS), its first word (`state.demo`, main.js), the same
 // ghost mitten shows the game. Its step is the round's game's (demoCoach,
-// by `state.round.game`). The screw puzzle's (screwCoach, B-237): it taps
-// a plain bolt, which spins out to the cup, then the bolt of the next
-// slot's letter, which flies to its slot, and then lets the kid go on;
-// its taps are real taps of the round's game (renderCoach's `onTap`,
-// main.js onDemoTap), and a tap of the kid's first ends a step or the
-// demo. The runner's (runnerCoach, B-241): the word's first row waits at
+// by `state.round.game`). The screw puzzle's (screwCoach, B-248, which
+// redoes B-237's): it taps a plain bolt, which spins out to the cup, then
+// the bolt of the word's first letter, which flies to its slot, then a
+// later letter of the word, which goes to the tray, then the next letter,
+// which goes in and snaps the tray's letter in after it, and then lets the
+// kid go on; its taps are real taps of the round's game (renderCoach's
+// `onTap`, main.js onDemoTap), and a tap of the kid's first ends a step or
+// the demo. The runner's (runnerCoach, B-241): the word's first row waits at
 // the track's right edge (main.js onTuned, runner.js startRow's `wait`)
 // and the mitten taps the right gate's lane, over and over, until the kid
 // taps a lane; then the row runs. Its taps only show the kid where to tap
@@ -33,7 +35,7 @@
 // step does not restart the motion; neither is read to decide game
 // logic.
 
-import { hintPlan, free } from './screw.js';
+import { free, spelled } from './screw.js';
 
 // The ghost mitten: the robot's pointing mitten (a puppet part), its
 // fingertip at the target. Its numbers: shown this wide (CSS px), the
@@ -93,29 +95,45 @@ export function dragTarget(current) {
     return tile ? { index, tileId: tile.id } : null;
 }
 
-// The screw puzzle's demo step for `state` (BACKLOG B-237): the bolt the
-// mitten taps next, `{ kind: 'plain' | 'letter', bolt }`, or null (no
+// The screw puzzle's demo step for `state` (BACKLOG B-248, which redoes
+// B-237's): the bolt the mitten taps next, `{ kind, bolt }`, or null (no
 // demo, not on the play screen, not a screw word, the picture not tuned
-// in yet, a tap on its way (`pressed`), a wrong bolt waiting for the next
-// tap, the word answered, or the demo over: a letter of the word placed
-// that was not given). The plain bolt: the first that holds a plate over
-// the next letter's bolt (screw.js hintPlan's `clear`, the top plate's
-// first), else, while the cup is empty, the first free plain bolt; then
-// the next letter's bolt (hintPlan's `bolt`).
+// in yet, a tap on its way (`pressed`), the word not in play (spelled,
+// answered or stuck), or the demo over). On the demo word, in order, each
+// a free bolt, the first in the board's order: while the cup and the tray
+// are empty and none of the word's letters is in, a plain bolt ('plain',
+// to the cup); then its first letter ('letter', to its slot); then, with
+// one letter in, the tray empty and none sent there yet, the letter after
+// the next ('tray': a later letter of the word, to the tray; only when it
+// is not the same letter as the next); then, with that letter alone in the
+// tray, the next letter ('snap': it goes in, and the tray's letter snaps
+// in after it). The tray costs the demo word nothing (main.js onBolt,
+// newgame.js freeMiss). screw.js makeBoard made the demo's board with
+// those bolts free.
 export function screwCoach(state) {
     const current = state && state.current;
-    if (!state || !state.demo || state.screen !== 'play' || !current || !current.panel || !state.tuned || state.pressed) return null;
-    if (current.status !== 'playing') return null;
-    if ((current.tray || []).some((t) => t && !t.given)) return null;
-    const plan = hintPlan(current);
-    if (!plan) return null;
-    if (plan.clear.length) return { kind: 'plain', bolt: plan.clear[0] };
-    const panel = current.panel;
-    if (!(panel.cup || []).length) {
-        const plain = free(panel).find((id) => panel.bolts[id].letter === null);
-        if (plain) return { kind: 'plain', bolt: plain };
+    const board = state && state.round ? state.round.board : null;
+    if (!state || !state.demo || state.screen !== 'play' || !current || !current.screw || !board || !state.tuned || state.pressed) return null;
+    if (current.status !== 'playing' || spelled(current)) return null;
+    const open = free(board);
+    const bolt = (letter) => open.find((id) => board.bolts[id].letter === letter) || null;
+    const step = (kind, id) => (id ? { kind, bolt: id } : null);
+    const given = new Set((current.tray || []).filter((t) => t.given).map((t) => t.id));
+    const placed = current.placed.filter((p) => p && !given.has(p.tileId)).length;
+    const held = board.tray.filter((id) => id !== null);
+    const next = current.placed.findIndex((p) => !p);
+    const later = current.word[next + 1];
+    const traySteps = !!later && later !== current.word[next];
+    if (placed === 0 && !held.length) {
+        if (!board.cup.length) {
+            const plain = step('plain', bolt(null));
+            if (plain) return plain;
+        }
+        return step('letter', bolt(current.word[next]));
     }
-    return { kind: 'letter', bolt: plan.bolt };
+    if (placed === 1 && !held.length && !(current.trays > 0) && traySteps) return step('tray', bolt(later));
+    if (placed === 1 && held.length === 1 && traySteps && board.bolts[held[0]].letter === later) return step('snap', bolt(current.word[next]));
+    return null;
 }
 
 // The runner's demo step for `state` (BACKLOG B-241): `{ kind: 'tap',
@@ -193,7 +211,7 @@ function stop() {
     hand.style.opacity = '0';
 }
 
-// The screw demo's mitten (BACKLOG B-237) on bolt `step.bolt`: it fades in
+// The screw demo's mitten (BACKLOG B-237, B-248) on bolt `step.bolt`: it fades in
 // near it (or, after a tap, lifts, rests while that bolt spins out and
 // moves over), presses it and then calls `onTap(step)`, once, if the step
 // is still the one shown; then it lifts. Reduced motion: it shows at the
@@ -317,7 +335,7 @@ function demoOut() {
 }
 
 // `onTap(step)`: the demo's tap of its step (main.js onDemoTap; BACKLOG
-// B-237: the screw puzzle's bolt); the runner's mitten calls none
+// B-237, B-248: the screw puzzle's bolt); the runner's mitten calls none
 // (B-241). The demo's step is the round's game's (demoCoach).
 export function renderCoach(state, onTap = () => {}) {
     const demo = demoCoach(state);

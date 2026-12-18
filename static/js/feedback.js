@@ -31,9 +31,11 @@
 //     clean-up's extra blocks puff away; the boost tray pops open; a boost
 //     the kid can't afford (`lockedTaps` one more) flickers the console's
 //     gear counter
-// On the screw puzzle (BACKLOG B-236, a word with `panel`) only the bulb,
-// the static and the joint's glow are this module's: its bolts, plates,
-// letters and the robot's letter move in screwfx.js. On the runner
+// On the screw puzzle (BACKLOG B-248, a word marked `screw`) only the
+// joint's glow is this module's: its bolts, plates and letters move in
+// screwfx.js, and so do its bulbs, which are its tray (a letter landing
+// in a slot turns its bulb off, a snap turns it on; no wrong check, no
+// static). On the runner
 // (BACKLOG B-239, a word with `row`) only the bulb and the static: its
 // rows, gates and signs move in runnerview.js, its one-shots (his rise,
 // lean, bumps and passes, the letters flying from the sign) in runnerfx.js
@@ -82,6 +84,9 @@ export function renderFeedback(state) {
     if (onWord && prev.key !== now.key) glowJoint();
     // A new word or another screen: nothing else to react to yet.
     if (!onWord || prev.key !== now.key) return;
+    // the screw puzzle's bulbs are its tray: they go off and on in
+    // screwfx.js (B-248), and nothing else moves here
+    if (current.screw) return;
 
     // a wrong check: one of the round's bulbs out (none on the tutorial
     // word, BACKLOG B-231, nor on a new game's demo word's first, B-237,
@@ -90,10 +95,10 @@ export function renderFeedback(state) {
     const missed = now.lives < prev.lives || now.misses > prev.misses;
     if (now.lives < prev.lives) flickerBulb(now.lives);
     if (missed) staticTv();
-    // the screw puzzle's blocks and bolts move in screwfx.js (B-236); the
-    // runner's gates in runnerview.js (B-239) and its one-shots (his bumps
-    // and passes, the letters flying to the slots) in runnerfx.js (B-240)
-    if (current.panel || current.row) return;
+    // the runner's gates move in runnerview.js (B-239) and its one-shots
+    // (his bumps and passes, the letters flying to the slots) in
+    // runnerfx.js (B-240)
+    if (current.row) return;
     if (now.status === 'wrong' && (prev.status !== 'wrong' || missed)) {
         wiggleWrong(current);
     }

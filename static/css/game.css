@@ -94,6 +94,15 @@
     --scrim-light: color-mix(in srgb, var(--bench-deep) 50%, transparent);   /* a new game's crate (B-237) */
     --lane-floor: color-mix(in srgb, var(--bench-deep) 30%, transparent);   /* the runner's lanes, the bench a shade darker (B-239) */
     --lane-dash: color-mix(in srgb, var(--cream) 50%, transparent);         /* the runner's lane dashes (B-239) */
+    /* the screw puzzle's see-through plates (B-248): tinted acrylic,
+       teal and amber by turns, a brighter rim, a cream shine; and the
+       ring a bolt leaves */
+    --acrylic-teal: color-mix(in srgb, var(--teal-glow) 30%, transparent);
+    --acrylic-teal-rim: color-mix(in srgb, var(--teal-glow) 75%, transparent);
+    --acrylic-amber: color-mix(in srgb, var(--amber) 34%, transparent);
+    --acrylic-amber-rim: color-mix(in srgb, var(--amber-deep) 80%, transparent);
+    --acrylic-shine: color-mix(in srgb, var(--cream) 70%, transparent);
+    --acrylic-hole: color-mix(in srgb, var(--ink) 45%, transparent);
 
     /* type (DESIGN.md "Type"): Andika Bold for the letter blocks,
        Courier Prime Bold for the split-flap logo and counter. The interim
@@ -4792,19 +4801,22 @@ body[data-screen="boss"] #screen-play .console::after {
     }
 }
 
-/* --- The screw puzzle (BACKLOG B-236, M8a; screwview.js, screwfx.js) ---
+/* --- The screw puzzle (BACKLOG B-248, which redoes B-236's; screwview.js,
+   screwfx.js) ---
    A round of the screw puzzle (screens.js mirrors state.round.game onto
-   body[data-game] on the play screen) shows its panel in the bench's
+   body[data-game] on the play screen) shows its board in the bench's
    place and its cup at the lever's place on the console; the bench and
    the lever are hidden (no block is dragged, nothing is sent back). The
-   panel is the bench's box: from the rail's bottom to the console's top
+   board's box is the bench's: from the rail's bottom to the console's top
    (the 4px flex gaps taken back by its margins), at least 198px tall so a
    bolt's sites stay about 48px apart (a shorter window pans, as the bench
-   does). It is its own stacking context: plates and bolts stack inside it
-   (screwview.js plateZ, boltZ), and a letter flying to its slot
-   (screwfx.js, z-index 30) passes over it. Drawn in code, lit from the
-   upper left, in the palette; a new scene object until a design pass
-   (DECISIONS 2026-12-12). */
+   does); screwview.js draws the board at its bottom. It is its own
+   stacking context: plates and bolts stack inside it (screwview.js
+   plateZ, boltZ), and a letter flying to its slot or its tray slot
+   (screwfx.js, z-index 30) passes over it. Drawn in code, in the palette:
+   see-through tinted plates, light cream letter bolts (DECISIONS
+   2026-12-18). The tray is the round's bulbs on the TV's plate (card.js,
+   below). */
 .screw-panel,
 .screw-cup {
     display: none;
@@ -4851,21 +4863,21 @@ body[data-game="screw"] #reset-btn {
 .st-brass-hi { stop-color: var(--brass-hi); }
 .st-brass { stop-color: var(--brass); }
 .st-brass-dark { stop-color: var(--brass-dark); }
-.st-brass-dark-lo { stop-color: var(--brass-dark-lo); }
 .st-cream-hi { stop-color: var(--cream-hi); }
 .st-cream { stop-color: var(--cream); }
-.st-cream-lo { stop-color: var(--cream-lo); }
 .st-charcoal-hi { stop-color: var(--charcoal-hi); }
 .st-charcoal { stop-color: var(--charcoal); }
 
-/* A plate: a brass sheet (every other layer a deeper brass), a darker
-   rim, a highlight along its top and left edges, a hole under each of its
-   bolts and a soft contact shadow down-right. It takes no taps; a fallen
-   one is hidden (screwfx.js lets a copy of it fall). */
+/* A plate: a see-through sheet of tinted acrylic (teal or amber by its
+   height in the pile, screwview.js toneOf), a brighter rim, a cream shine
+   along its top and left edges, a ring where each of its bolts held it
+   (seen once the bolt is out) and a soft contact shadow down-right. A bolt
+   under it shows through. It takes no taps; a fallen one is hidden
+   (screwfx.js lets a copy of it fall). */
 .screw-plate {
     position: absolute;
     pointer-events: none;
-    filter: drop-shadow(2px 4px 4px var(--shadow-contact));
+    filter: drop-shadow(2px 3px 3px var(--shadow-lift));
 }
 
 .screw-plate svg {
@@ -4879,35 +4891,42 @@ body[data-game="screw"] #reset-btn {
     visibility: hidden;
 }
 
-.plate-rim {
-    stroke: var(--brass-dark);
-    stroke-width: 0.5;
+.tone-teal .plate-face {
+    fill: var(--acrylic-teal);
 }
 
-.tone-deep .plate-rim {
-    stroke: var(--brass-dark-lo);
+.tone-amber .plate-face {
+    fill: var(--acrylic-amber);
+}
+
+.plate-rim {
+    stroke-width: 0.7;
+}
+
+.tone-teal .plate-rim {
+    stroke: var(--acrylic-teal-rim);
+}
+
+.tone-amber .plate-rim {
+    stroke: var(--acrylic-amber-rim);
 }
 
 .plate-shine {
-    stroke: var(--brass-hi);
-    stroke-width: 0.5;
+    stroke: var(--acrylic-shine);
+    stroke-width: 0.6;
     stroke-linecap: round;
 }
 
-.tone-deep .plate-shine {
-    stroke: var(--brass);
-}
-
 .plate-hole {
-    fill: var(--charcoal);
-    stroke: var(--brass-dark-lo);
-    stroke-width: 0.4;
+    fill: none;
+    stroke: var(--acrylic-hole);
+    stroke-width: 0.7;
 }
 
 /* A bolt: its tap area (at least 48px square, screwview.js VIEW.hit) with
    its head in the middle, --head wide (screwview.js: the bolt's radius at
-   the panel's scale). A covered bolt is dimmed and takes no tap; a bolt
-   out of the panel is hidden. */
+   the board's scale). A covered bolt shows through the plate over it,
+   dimmed, and takes no tap; a bolt out of the board is hidden. */
 .screw-bolt {
     position: absolute;
     margin: 0;
@@ -4951,7 +4970,7 @@ body[data-game="screw"] #reset-btn {
 }
 
 .screw-bolt.covered .bolt-head {
-    filter: brightness(0.68);
+    filter: brightness(0.86);
 }
 
 .screw-bolt:not(:disabled):active .bolt-head {
@@ -4979,7 +4998,7 @@ body[data-game="screw"] #reset-btn {
     stroke-width: 0.6;
 }
 
-/* a letter bolt's letter: Andika Bold in ink, as the blocks' */
+/* a letter bolt's letter: big, Andika Bold in ink, as the blocks' */
 .bolt-letter {
     position: absolute;
     inset: 0;
@@ -4989,7 +5008,7 @@ body[data-game="screw"] #reset-btn {
     padding-bottom: 0.08em;
     font-family: var(--font-block);
     font-weight: 700;
-    font-size: calc(var(--head, 36px) * 0.62);
+    font-size: calc(var(--head, 36px) * 0.66);
     font-variant-ligatures: none;
     line-height: 1;
     color: var(--ink);
@@ -5051,50 +5070,128 @@ body[data-game="screw"] #reset-btn {
 }
 
 /* While screwfx.js moves anything (a `screw-temp` copy in the scene: a
-   bolt turning, flying or dropping, a plate falling out of view, the
-   flash, the glow, his mitten), the play screen clips it, so a falling
-   plate or a turned one never widens or lengthens the page (BACKLOG B-236
-   review; as the TV's win clips its sides, B-227). */
+   bolt turning, flying or dropping, a plate falling out of view, a tray
+   bulb's light or letter), the play screen clips it, so a falling plate or
+   a turned one never widens or lengthens the page (BACKLOG B-236 review;
+   as the TV's win clips its sides, B-227). */
 #screen-play:has(.screw-temp) {
     overflow: clip;
 }
 
-/* his mitten tapping his bolt (screwfx.js tap; coach.js's mitten image):
-   in the panel over its plates and bolts, no taps */
-.screw-mitten {
-    position: absolute;
-    left: 0;
-    top: 0;
-    z-index: 40;
-    height: auto;
-    opacity: 0;
-    pointer-events: none;
-    user-select: none;
-    -webkit-user-drag: none;
-    filter: drop-shadow(3px 6px 6px var(--shadow-contact));
+/* The tray (BACKLOG B-248; card.js renders it, screwfx.js moves it): in a
+   screw puzzle's round the round's bulbs on the TV's plate are its slots,
+   bigger than the bulbs (3: 28px, 4: 22px, 5: 18px, starting values), and
+   the counter's flaps smaller (14 x 19, font 14), so both fit the plate
+   at 360 wide. A free slot is a lit bulb; a slot holding a letter a dark
+   bulb with the letter on a light cream disc, big in ink (Andika Bold).
+   While one slot is left it pulses gently (`last-free`); reduced motion:
+   a steady amber ring. */
+body[data-game="screw"] #screen-play .plate {
+    padding-left: calc(10 * var(--u));
 }
 
-/* screwfx.js: the red flash on the slot a wrong bolt was tapped for, and
-   the amber ring round his bolt before he unscrews it */
-.slot-flash {
+body[data-game="screw"] .hearts {
+    --tray: calc(28 * var(--u));
+    gap: calc(6 * var(--u));
+    margin-left: 0;
+}
+
+body[data-game="screw"] .hearts[data-count="4"] {
+    --tray: calc(22 * var(--u));
+    gap: calc(4 * var(--u));
+}
+
+body[data-game="screw"] .hearts[data-count="5"] {
+    --tray: calc(18 * var(--u));
+    gap: calc(2.5 * var(--u));
+}
+
+body[data-game="screw"] .hearts span {
+    width: var(--tray);
+    height: var(--tray);
+}
+
+body[data-game="screw"] .word-counter {
+    gap: calc(2 * var(--u));
+    --flap-w: calc(14 * var(--u));
+    --flap-h: calc(19 * var(--u));
+    --flap-font: calc(14 * var(--u));
+}
+
+body[data-game="screw"] .word-counter .flap-slash {
+    --flap-w: calc(10 * var(--u));
+}
+
+.tray-letter {
     position: absolute;
+    inset: 12%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, var(--cream-hi) 0, var(--cream-hi) 45%, var(--cream) 100%);
+    box-shadow: 0 0 0 1px var(--cream-lo), 1px 2px 2px var(--shadow-contact);
+    font-family: var(--font-block);
+    font-weight: 700;
+    font-style: normal;
+    font-size: calc(var(--tray, 28px) * 0.58);
+    font-variant-ligatures: none;
+    line-height: 1;
+    padding-bottom: 0.06em;
+    color: var(--ink);
+    pointer-events: none;
+    user-select: none;
+}
+
+/* screwfx.js: a bulb's light held on until a letter lands in it, the dark
+   bulb and its letter held until it snaps out, and the red flash of a
+   full tray */
+.tray-light,
+.tray-held,
+.tray-flash {
+    display: block;
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+}
+
+.tray-light {
+    background: radial-gradient(circle at 38% 32%, var(--amber-hi) 0, var(--amber) 18%, var(--amber-deep) 52%, var(--amber-deep-lo) 78%);
+    box-shadow: 0 0 calc(6 * var(--u)) var(--glow-amber);
+}
+
+.tray-held {
+    background: radial-gradient(circle at 38% 32%, var(--bulb-off-hi) 0, var(--bulb-off) 22%, var(--bulb-off-lo) 72%);
+}
+
+.tray-flash {
     inset: -3px;
-    border-radius: 9px;
     background: var(--glow-error);
     box-shadow: 0 0 10px var(--error);
     opacity: 0;
 }
 
-.screw-glow {
+.hearts span.last-free::after {
+    content: '';
     position: absolute;
-    left: 50%;
-    top: 50%;
-    width: calc(var(--head, 36px) * 1.2);
-    height: calc(var(--head, 36px) * 1.2);
-    margin: calc(var(--head, 36px) * -0.6) 0 0 calc(var(--head, 36px) * -0.6);
+    inset: -3px;
     border-radius: 50%;
-    box-shadow: 0 0 0 3px var(--amber), 0 0 14px 6px var(--glow-amber);
+    box-shadow: 0 0 0 2px var(--amber), 0 0 calc(8 * var(--u)) var(--glow-amber);
     opacity: 0;
+    animation: tray-last 1.4s ease-in-out infinite;
+}
+
+@keyframes tray-last {
+    0%, 100% { opacity: 0; transform: scale(0.92); }
+    50% { opacity: 1; transform: scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hearts span.last-free::after {
+        animation: none;
+        opacity: 1;
+        transform: none;
+    }
 }
 
 /* --- The runner, gates mode (BACKLOG B-239, M8b; runnerview.js) ---
