@@ -4,8 +4,9 @@
 // up, gone, a fake caught with its wrong letters red, a fake shown or
 // fixed at the end or called out by a second tap, BACKLOG B-234), the
 // bubble over a fake caught (the right spelling,
-// its fixed letters marked), the thief's track (#boss-lamps, #boss-vent,
-// #boss-thief), the console's window with the part once he is beaten, the
+// its fixed letters marked), the thief's track (#boss-fuse, the fuse bar
+// that is the clock, BACKLOG B-247; #boss-vent at its end; #boss-thief
+// riding its burning end), the console's window with the part once he is beaten, the
 // lab dimmed red, and the end card (#boss-end: the part, the stars and
 // the gears won, or the thief getting away). The boss screen is the play
 // scene with state.screen 'boss' (screens.js); everything here is the
@@ -16,32 +17,48 @@
 // a card calls taps.onCard(id) (main.js onBossCard; also a second tap on
 // the card up, which may call it a fake, BACKLOG B-234). renderBossClock(state,
 // now, onTick) runs every frame (main.js, gsap.ticker): the thief's place
-// on his track is a pure function of time (boss.js thiefAt), so the clock
-// is never a per-frame setState; it places him, turns the lamps behind
-// him red (a lamp a knock-back turns back off flashes), flashes the vent's
-// alarm lamp past three quarters and calls onTick (main.js: audio.js
-// bossTick) at his ticking's pace, faster near the vent. Neither mutates
-// state. Its caches: a DOM cache (`built`: the elements it made, per run)
-// and a render cache (`shown`: the lamps it last lit red, when it last
-// ticked); nothing reads them to decide game logic. No text: the cards'
+// on his way is a pure function of time (boss.js thiefAt), so the clock
+// is never a per-frame setState; it draws the fuse bar (BACKLOG B-247:
+// what is left of it, boss.js fuseLeft; its colour, fuseTone, green,
+// amber, red; its spark lit while the boss is in play; a flash as each
+// knock-back lands and refills it, knocksBy; in its last seconds,
+// isHurry, while he walks, it shakes, game.css), places him riding its
+// burning end and calls onTick (main.js: audio.js bossTick) at his
+// ticking's pace, faster and louder in the fuse's last seconds. Neither
+// mutates state. Its caches: a DOM cache (`built`: the elements it made,
+// per run) and a render cache (`shown`: the knock-backs it last saw
+// landed, when it last ticked); nothing reads them to decide game logic. No text: the cards'
 // words are the target words (a fake is one misspelt), every label is
 // aria only.
 
-import { thiefAt, lampsBehind, NEAR, tickEvery, letterMarks } from './boss.js';
+import { thiefAt, fuseLeft, fuseTone, isHurry, knocksBy, tickEvery, letterMarks } from './boss.js';
 import { thiefSvg, ventSvg, windowSvg, partIcon, cardBackSvg } from './thief.js';
 
 const $ = (id) => document.getElementById(id);
 
-// How many lamps the track has, from his start to the vent.
-export const LAMPS = 12;
-
 // DOM cache: the boss run its elements were made for, its card buttons by
-// card id, its lamps. Rebuilt for every new boss.
+// card id, the fuse's parts. Rebuilt for every new boss.
 let built = null;
 
-// Render cache: how many lamps were red last frame, when he last ticked
-// (performance.now() ms), and the run it belongs to.
-let shown = { run: null, red: 0, tickAt: -Infinity };
+// Render cache: how many knock-backs had landed last frame, when he last
+// ticked (performance.now() ms), and the run it belongs to.
+let shown = { run: null, knocks: 0, tickAt: -Infinity };
+
+// Where the fuse's burning end is (pure, BACKLOG B-247): its cord runs
+// from there to the vent, `left` of the bar, so the burning end is at
+// 1 - left of the bar's run (0 its start, 1 the vent).
+export function burnAt(left) {
+    return Math.min(1, Math.max(0, 1 - left));
+}
+
+// The fuse bar's classes for `left` of it (pure, BACKLOG B-247): its tone
+// (boss.js fuseTone; green is the bar's own look), whether its spark is lit
+// (`lit`: the boss in play) and whether it shakes (`hurry`: its last
+// seconds while he walks). { amber, red, lit, hurry }.
+export function fuseView(left, lit, hurry) {
+    const tone = fuseTone(left);
+    return { amber: tone === 'amber', red: tone === 'red', lit: !!lit, hurry: !!(lit && hurry) };
+}
 
 // The letters of `text` as spans (class `bl`), each marked by `marks`
 // (per letter: 'bad', 'fix' or nothing), in one line or, for 7 letters
@@ -131,8 +148,8 @@ function cardEl(card, onCard) {
     return btn;
 }
 
-// The elements of a new boss (run): its cards, the lamps, the vent, the
-// thief and the console's window.
+// The elements of a new boss (run): its cards, the fuse's parts, the
+// vent, the thief and the console's window.
 function build(boss, onCard) {
     const table = $('boss-cards');
     table.innerHTML = '';
@@ -142,16 +159,10 @@ function build(boss, onCard) {
         cards.set(card.id, el);
         table.appendChild(el);
     }
-    const lampsEl = $('boss-lamps');
-    lampsEl.innerHTML = '';
-    const lamps = [];
-    for (let i = 0; i < LAMPS; i++) {
-        const lamp = document.createElement('span');
-        lamp.className = 'boss-lamp';
-        lamp.style.left = `${((i + 0.5) / LAMPS) * 100}%`;
-        lampsEl.appendChild(lamp);
-        lamps.push(lamp);
-    }
+    const fuse = $('boss-fuse');
+    fuse.className = 'boss-fuse';
+    fuse.style.setProperty('--burn', '0');
+    fuse.querySelector('.fuse-flash').classList.remove('is-on');
     const vent = $('boss-vent');
     if (!vent.firstElementChild) vent.appendChild(ventSvg());
     const thief = $('boss-thief');
@@ -165,15 +176,16 @@ function build(boss, onCard) {
         win.appendChild(windowSvg());
         win.appendChild(partIcon());
     }
-    shown = { run: boss.run, red: 0, tickAt: -Infinity };
-    return { run: boss.run, cards, lamps, words: new Map(), order: '', walk: null };
+    shown = { run: boss.run, knocks: 0, tickAt: -Infinity };
+    return { run: boss.run, cards, fuse, runEl: fuse.querySelector('.fuse-run'), flash: fuse.querySelector('.fuse-flash'),
+        words: new Map(), order: '', walk: null };
 }
 
 export function renderBoss(state, taps = {}) {
     if (state.screen !== 'boss' || !state.boss) return;
     const boss = state.boss;
     const onCard = taps.onCard || (() => {});
-    if (!built || built.run !== boss.run || !built.lamps[0] || !built.lamps[0].isConnected) built = build(boss, onCard);
+    if (!built || built.run !== boss.run || !built.fuse.isConnected) built = build(boss, onCard);
 
     // the cards in table order (the thief's swap changes it)
     const order = boss.cards.map((c) => c.id).join(',');
@@ -283,41 +295,53 @@ function renderEnd(boss) {
     $('boss-stars').setAttribute('aria-label', `stars: ${won ? boss.stars : 0}`);
 }
 
-// Every frame (main.js): the thief's place from the clock, the lamps, the
-// vent's alarm lamp, his ticking.
+// Every frame (main.js): the fuse bar from the clock (BACKLOG B-247), the
+// thief riding its burning end, his ticking.
 export function renderBossClock(state, now, onTick = () => {}) {
     if (state.screen !== 'boss' || !state.boss || !built || built.run !== state.boss.run) return;
     const boss = state.boss;
     const at = boss.clock ? thiefAt(boss.clock, now) : { p: 0, walking: false };
+    const left = fuseLeft(boss.clock, now);
+    const ticking = at.walking && boss.phase === 'play';
+    const hurry = ticking && isHurry(boss.clock, now);
+
+    // the fuse: its cord from the burning end to the vent, its colour, its
+    // spark lit while the boss is in play, its last seconds' shake
+    const fuse = built.fuse;
+    const view = fuseView(left, boss.phase === 'play', hurry);
+    fuse.style.setProperty('--burn', burnAt(left).toFixed(4));
+    fuse.classList.toggle('is-amber', view.amber);
+    fuse.classList.toggle('is-red', view.red);
+    fuse.classList.toggle('is-lit', view.lit);
+    fuse.classList.toggle('is-hurry', view.hurry);
+    // a knock-back refills it a little with a flash of the zap's light, as
+    // it lands
+    const knocks = knocksBy(boss.clock, now);
+    if (knocks > shown.knocks) {
+        built.flash.classList.remove('is-on');
+        void built.flash.offsetWidth;
+        built.flash.classList.add('is-on');
+    }
+
+    // the thief rides its burning end: from --thief-start right of the
+    // track's left end until his front is --thief-past into the vent
+    // (game.css); the fuse's burning end runs the whole bar meanwhile, from
+    // his heel at the start to his toes at the vent
     const thief = $('boss-thief');
-    const rail = thief.parentElement.querySelector('.boss-rail');
-    // from --thief-start right of the rail's left end until his front is
-    // --thief-past into the vent (game.css; the lamps lie on the stretch
-    // his middle walks)
     if (!built.walk) {
         const css = getComputedStyle(thief);
         built.walk = { start: parseFloat(css.getPropertyValue('--thief-start')) || 0, past: parseFloat(css.getPropertyValue('--thief-past')) || 0 };
     }
     const { start, past } = built.walk;
-    const travel = rail.offsetWidth - thief.offsetWidth + past - start;
+    const end = fuse.offsetLeft + built.runEl.offsetLeft + built.runEl.offsetWidth;
+    const travel = end - thief.offsetWidth + past - start;
     thief.style.transform = `translateX(${(start + at.p * travel).toFixed(1)}px)`;
     const art = thief.querySelector('.thief');
-    if (art) art.classList.toggle('is-walk', at.walking && boss.phase === 'play');
+    if (art) art.classList.toggle('is-walk', ticking);
 
-    const red = lampsBehind(at.p, LAMPS);
-    built.lamps.forEach((lamp, i) => {
-        lamp.classList.toggle('is-red', i < red);
-        if (i >= red && i < shown.red) {
-            lamp.classList.remove('is-flash');
-            void lamp.offsetWidth;
-            lamp.classList.add('is-flash');
-        }
-    });
-    $('boss-vent').classList.toggle('is-near', at.p > NEAR && boss.phase !== 'won');
-    const ticking = at.walking && boss.phase === 'play';
-    if (ticking && now - shown.tickAt >= tickEvery(at.p) * 1000) {
-        onTick(at.p > NEAR);
+    if (ticking && now - shown.tickAt >= tickEvery(hurry) * 1000) {
+        onTick(hurry);
         shown = { ...shown, tickAt: now };
     }
-    shown = { ...shown, red };
+    shown = { ...shown, knocks };
 }

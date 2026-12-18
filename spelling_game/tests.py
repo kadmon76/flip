@@ -14396,22 +14396,24 @@ class BossTests(TestCase):
             "out([B.BOSS, B.ROW, B.SLOWER, [0, 1, 2, 3, 4, 5, 9, -1, 1.5, 'x'].map(B.slowerBy),"
             " B.rulesOf(1), B.rulesOf(5, 2), B.rulesOf('long', 4), B.rulesOf('x'), B.rulesOf(3, 1)]);")
         table, row, slower, slow, one, five, long_, odd, three = res
-        # BACKLOG B-232's table, as it is (starting values the human tunes)
+        # BACKLOG B-232's table with B-247's seconds to the vent, about 20%
+        # less (starting values the human tunes)
         self.assertEqual(table, {
-            '1': {'pairs': 5, 'fakes': 0, 'secs': 75, 'read': 'flip'},
-            '2': {'pairs': 5, 'fakes': 0, 'secs': 70, 'read': 'flip'},
-            '3': {'pairs': 6, 'fakes': 2, 'secs': 85, 'read': 'match'},
-            '4': {'pairs': 6, 'fakes': 2, 'secs': 80, 'read': 'match'},
-            '5': {'pairs': 6, 'fakes': 3, 'secs': 75, 'read': 'match'},
-            'long': {'pairs': 6, 'fakes': 3, 'secs': 95, 'read': 'match'},
+            '1': {'pairs': 5, 'fakes': 0, 'secs': 60, 'read': 'flip'},
+            '2': {'pairs': 5, 'fakes': 0, 'secs': 56, 'read': 'flip'},
+            '3': {'pairs': 6, 'fakes': 2, 'secs': 68, 'read': 'match'},
+            '4': {'pairs': 6, 'fakes': 2, 'secs': 64, 'read': 'match'},
+            '5': {'pairs': 6, 'fakes': 3, 'secs': 60, 'read': 'match'},
+            'long': {'pairs': 6, 'fakes': 3, 'secs': 76, 'read': 'match'},
         })
         self.assertEqual(row, 5)
         self.assertEqual(slower, {'after': 2, 'per': 0.1, 'most': 0.3})
         # after 2 losses 10% slower, 10% more per loss, at most 30%
         self.assertEqual(slow, [0, 0, 0.1, 0.2, 0.3, 0.3, 0.3, 0, 0, 0])
-        self.assertEqual(one, {'pairs': 5, 'fakes': 0, 'secs': 75, 'read': 'flip', 'slower': 0})
-        self.assertEqual(five, {'pairs': 6, 'fakes': 3, 'secs': 83.333, 'read': 'match', 'slower': 0.1})
-        self.assertEqual(long_, {'pairs': 6, 'fakes': 3, 'secs': 135.714, 'read': 'match', 'slower': 0.3})
+        self.assertEqual(one, {'pairs': 5, 'fakes': 0, 'secs': 60, 'read': 'flip', 'slower': 0})
+        # B-232's slower walk stays: 10% slower after 2 losses, 30% after 4
+        self.assertEqual(five, {'pairs': 6, 'fakes': 3, 'secs': 66.667, 'read': 'match', 'slower': 0.1})
+        self.assertEqual(long_, {'pairs': 6, 'fakes': 3, 'secs': 108.571, 'read': 'match', 'slower': 0.3})
         self.assertEqual(odd, one)
         self.assertEqual(three['slower'], 0)
 
@@ -14554,8 +14556,8 @@ class BossTests(TestCase):
             "const ahead = at(B.withEvent(B.startClock(0, 10), 'knock', 5000, 0.2), 4000);"
             "const shuffled = B.withEvent(B.withEvent(B.startClock(0, 10), 'go', 4000), 'stop', 2000);"
             "out([walk, knock, walking, [at(early, 400), at(early, 2000)], [at(late, 9900), at(late, 12000)], ahead,"
-            " [at(shuffled, 3000), at(shuffled, 5000)], B.thiefAt(null, 5), B.KNOCK, B.PUSH, B.NEAR, B.TICK]);")
-        walk, knock, walking, early, late, ahead, shuffled, none, k, push, near, tick = res
+            " [at(shuffled, 3000), at(shuffled, 5000)], B.thiefAt(null, 5), B.KNOCK, B.PUSH, B.TICK, 'NEAR' in B, 'lampsBehind' in B]);")
+        walk, knock, walking, early, late, ahead, shuffled, none, k, push, tick, near, lamps = res
         self.assertEqual(walk, [0, 0, 0.5, 1, 1])
         # eased out: 0.875 of the way at half its time, there at its end
         self.assertEqual(knock, [0.5, 0.5, 0.3863, 0.37, 0.37, 0.37, 0.47])
@@ -14567,9 +14569,12 @@ class BossTests(TestCase):
         self.assertEqual(none, {'p': 0, 'walking': False})
         self.assertEqual(k, {'by': 0.13, 'big': 1.4, 'ms': 450})
         self.assertEqual(push, {'by': 0.05, 'ms': 250, 'cap': 0.99})
-        self.assertEqual([near, tick], [0.75, {'every': 0.5, 'near': 0.25}])
+        # his ticking: faster in the fuse's last seconds (BACKLOG B-247);
+        # the lamps and the vent's alarm lamp (NEAR) are gone
+        self.assertEqual(tick, {'every': 0.5, 'hurry': 0.25})
+        self.assertEqual([near, lamps], [False, False])
 
-    def test_when_he_reaches_the_vent_holds_ticks_and_lamps(self):
+    def test_when_he_reaches_the_vent_holds_ticks_and_knock_backs(self):
         res = self.run_node(
             "const c = B.startClock(0, 10);"
             "const knocked = B.withEvent(c, 'knock', 4000, 0.13);"
@@ -14580,9 +14585,10 @@ class BossTests(TestCase):
             "const noClock = B.hold({ holds: [] }, 'away', 5);"
             "out([B.reachesAt(c, 0), B.reachesAt(knocked, 4100), B.reachesAt(stopped, 5000), B.reachesAt(null, 0), B.reachesAt(c, 11000),"
             " [a, b, d, e].map((x) => [x.holds, x.clock.events]), same, f, noClock,"
-            " [0, 0.75, 0.76, 1].map(B.tickEvery), [0, 0.04, 0.05, 0.5, 0.96, 1].map((p) => B.lampsBehind(p, 12)),"
+            " [false, true].map(B.tickEvery), [0, 3999, 4000, 9000].map((t) => B.knocksBy(B.withEvent(knocked, 'knock', 6000, 0.1), t)),"
+            " B.knocksBy(null, 5), B.knocksBy(B.withEvent(stopped, 'push', 1000, 0.05), 2000),"
             " Math.round(B.thiefAt(e.clock, 4500).p * 1000) / 1000, B.thiefAt(e.clock, 4500).walking]);")
-        (r1, r2, r3, r4, r5, holds, same, f, no_clock, ticks, lamps, after, walking) = res
+        (r1, r2, r3, r4, r5, holds, same, f, no_clock, ticks, knocks, no_knocks, pushes, after, walking) = res
         self.assertEqual([r1, r2, r3, r4, r5], [10000, 11300, None, None, 11000])
         self.assertEqual(holds, [
             [['pair'], [{'kind': 'stop', 'at': 1000}]],
@@ -14592,16 +14598,66 @@ class BossTests(TestCase):
         ])
         self.assertEqual([same, f], [True, True])
         self.assertEqual(no_clock, {'holds': ['away']})
-        self.assertEqual(ticks, [0.5, 0.5, 0.25, 0.25])
-        self.assertEqual(lamps, [0, 0, 1, 6, 12, 12])
+        self.assertEqual(ticks, [0.5, 0.25])
+        # the knock-backs landed by then (each dated as its zap lands; a
+        # push is no knock-back): bossview.js flashes the fuse on each
+        self.assertEqual(knocks, [0, 0, 1, 2])
+        self.assertEqual([no_knocks, pushes], [0, 0])
         self.assertEqual([after, walking], [0.3, True])        # 1 s walked, stopped 1.5 s, 2 s walked
 
     def test_the_slower_walk_after_losses(self):
         res = self.run_node(
-            "const p = (losses) => Math.round(B.thiefAt(B.startClock(0, B.rulesOf(1, losses).secs), 75000).p * 1000) / 1000;"
+            "const p = (losses) => Math.round(B.thiefAt(B.startClock(0, B.rulesOf(1, losses).secs), 60000).p * 1000) / 1000;"
             "out([0, 1, 2, 3, 4, 7].map(p));")
-        # 75 s at stage 1's speed reaches the vent; 10%, 20%, 30% slower
+        # 60 s at stage 1's speed reaches the vent; 10%, 20%, 30% slower
         self.assertEqual(res, [1, 1, 0.9, 0.8, 0.7, 0.7])
+
+    # --- boss.js: the fuse bar and the swap on every second miss (BACKLOG B-247) ---
+
+    def test_the_fuse_bar_is_what_is_left_of_his_way(self):
+        res = self.run_node(
+            "const r = (x) => Math.round(x * 10000) / 10000;"
+            "const c = B.startClock(0, 60);"
+            "const left = (k, t) => r(B.fuseLeft(k, t));"
+            # walking: full, then draining smoothly to empty at the vent
+            "const walk = [0, 15000, 30000, 45000, 60000, 70000].map((t) => left(c, t));"
+            # a knock-back at 30 s refills it a little, eased; a push at 40 s drains a step; a stop holds it
+            "const k = B.withEvent(B.withEvent(c, 'knock', 30000, 0.13), 'push', 40000, 0.05);"
+            "const moves = [29999, 30000, 30225, 30450, 40000, 40125, 40250].map((t) => left(k, t));"
+            "const stopped = B.withEvent(c, 'stop', 10000);"
+            "const held = [10000, 20000, 50000].map((t) => left(stopped, t));"
+            # the same as his place: 1 - thiefAt's p, at any time
+            "const same = [0, 7000, 30100, 30300, 40100, 52000].every((t) => B.fuseLeft(k, t) === 1 - B.thiefAt(k, t).p);"
+            "const tones = [1, 0.75, 0.51, 0.5, 0.3, 0.26, 0.25, 0.1, 0].map(B.fuseTone);"
+            "const secs = [0, 30000, 54900, 55100, 60000].map((t) => r(B.secsLeft(c, t)));"
+            "const hurry = [0, 54900, 55100, 59000, 61000].map((t) => B.isHurry(c, t));"
+            # the slower walk: his secs are longer, so are the seconds left
+            "const slow = B.startClock(0, B.rulesOf(1, 2).secs);"
+            "out([B.FUSE, walk, moves, held, same, tones, secs, hurry, B.fuseLeft(null, 5), B.secsLeft(null, 5), B.isHurry(null, 5),"
+            " r(B.secsLeft(slow, 30000)), B.isHurry(stopped, 70000)]);")
+        fuse, walk, moves, held, same, tones, secs, hurry, no_clock, no_secs, no_hurry, slow, stopped = res
+        self.assertEqual(fuse, {'amber': 0.5, 'red': 0.25, 'hurry': 5})
+        self.assertEqual(walk, [1, 0.75, 0.5, 0.25, 0, 0])
+        # the knock refills 0.13 over KNOCK.ms (eased out), the push drains 0.05 over PUSH.ms
+        self.assertEqual(moves[:4], [0.5, 0.5, 0.61, 0.6225])          # 0.875 of it at half its time
+        self.assertEqual(moves[4:], [0.4633, 0.4175, 0.4092])
+        self.assertEqual(held, [0.8333, 0.8333, 0.8333])
+        self.assertTrue(same)
+        # green above 50% left, amber above 25%, then red
+        self.assertEqual(tones, ['green', 'green', 'green', 'amber', 'amber', 'amber', 'red', 'red', 'red'])
+        self.assertEqual(secs, [60, 30, 5.1, 4.9, 0])
+        # its last 5 s
+        self.assertEqual(hurry, [False, False, True, True, True])
+        self.assertEqual([no_clock, no_secs, no_hurry], [1, None, False])     # Infinity is null in JSON
+        self.assertEqual(slow, 36.667)                                         # 66.667 s at 10% slower
+        self.assertFalse(stopped)                                              # stopped at 10 s: 50 s left
+
+    def test_he_swaps_on_every_second_miss(self):
+        res = self.run_node("out([B.SWAP_EVERY, [0, 1, 2, 3, 4, 5, 6, -2, 1.5, '2', null].map(B.swapsOn)]);")
+        every, swaps = res
+        self.assertEqual(every, 2)
+        # misses 2, 4, 6, ... swap; on the others he only laughs
+        self.assertEqual(swaps, [False, False, True, False, True, False, True, False, False, False, False])
 
     def test_the_beats_numbers(self):
         res = self.run_node(
@@ -14714,16 +14770,16 @@ class BossTests(TestCase):
         const recordBoss = (t, s, won) => { calls.push(['record', t, s, won]); };
         const loadProgress = () => ({ read: calls.length });
         const { BEAT, KNOCK, PUSH, zapMs, pairMs, swapMs, fakeMs, judge, hold, release, withEvent, thiefAt, reachesAt, bossStars,
-            pairGears, BOSS_GEARS, swapPick, swapCards, startClock, entranceMs, canDecline, declineOf, RETAP_MS } = B;
+            pairGears, BOSS_GEARS, swapsOn, swapPick, swapCards, startClock, entranceMs, canDecline, declineOf, RETAP_MS } = B;
         const mk = (id, kind, word, text = null) => ({ id, kind, word, text, audio: '/' + word + '.mp3' });
         const CARDS = [mk('c0', 'pic', 'cat'), mk('c1', 'word', 'cat', 'cat'), mk('c2', 'pic', 'dog'), mk('c3', 'word', 'dog', 'dog'),
             mk('c4', 'fake', 'pig', 'pgi'), mk('c5', 'pic', 'pig'), mk('c6', 'word', 'pig', 'pig'), mk('c7', 'pic', 'hen'),
             mk('c8', 'word', 'hen', 'hen')];
         const fresh = (read = 'flip', o = {}) => ({ run: 1, theme: 'animals', stage: 3, rules: { pairs: 4, fakes: 1, secs: 100, read },
             cards: CARDS, pairs: 4, phase: 'play', busy: false, holds: [], clock: startClock(now, 100), up: [], upAt: null, gone: [], found: 0, row: 0,
-            gears: 0, caught: null, shown: [], fixed: [], stars: 0, card: false, beat: { kind: 'start', seq: 2 }, ...o });
+            misses: 0, gears: 0, caught: null, shown: [], fixed: [], stars: 0, card: false, beat: { kind: 'start', seq: 2 }, ...o });
         const b = () => state.boss;
-        const pick = () => ({ phase: b().phase, busy: b().busy, up: b().up, gone: b().gone, found: b().found, row: b().row, gears: b().gears,
+        const pick = () => ({ phase: b().phase, busy: b().busy, up: b().up, gone: b().gone, found: b().found, row: b().row, misses: b().misses, gears: b().gears,
             holds: b().holds, beat: b().beat, caught: b().caught, shown: b().shown, fixed: b().fixed, card: b().card, stars: b().stars });
         const tap = (...ids) => ids.forEach((id) => onBossCard(id));
     """
@@ -14770,9 +14826,10 @@ class BossTests(TestCase):
         self.assertEqual([silent, fake_flip, fake_on_flip], [None, None, None])
 
     def test_a_miss_and_his_swap_and_a_fake_caught(self):
+        # a second miss: he swaps (BACKLOG B-247, every second miss)
         res = self.run_beats(
             "Math.random = () => 0;"
-            "state.boss = fresh('match', { row: 1 });"
+            "state.boss = fresh('match', { row: 1, misses: 1 });"
             "tap('c4', 'c7'); advance(BEAT.flip); const miss = pick();"
             "advance(BEAT.miss.laugh); const back = pick();"
             "advance(BEAT.miss.turn); const swap = pick(); const order = b().cards.map((c) => c.id); const stop = b().clock.events.slice();"
@@ -14782,7 +14839,7 @@ class BossTests(TestCase):
             "advance(fakeMs()); const turned = pick(); advance(BEAT.fake.turn); const free = pick();"
             "out([miss, back, swap, order, stop, done, fake, push, at, turned, free]);")
         miss, back, swap, order, stop, done, fake, push, at, turned, free = res
-        self.assertEqual([miss['beat'], miss['row'], miss['busy']], [{'kind': 'miss', 'seq': 5}, 0, True])
+        self.assertEqual([miss['beat'], miss['row'], miss['busy'], miss['misses']], [{'kind': 'miss', 'seq': 5}, 0, True, 2])
         self.assertEqual(back['up'], [])                       # the two turn back
         self.assertEqual(swap['beat'], {'kind': 'swap', 'seq': 6, 'ids': ['c0', 'c1']})
         self.assertEqual(order[:2], ['c1', 'c0'])              # in each other's places
@@ -14796,6 +14853,45 @@ class BossTests(TestCase):
         self.assertEqual([turned['caught'], turned['up'], turned['busy']], [None, [], True])
         self.assertEqual(free['busy'], False)
         self.assertEqual(free['gone'], [])                     # the fake stays on the table
+        self.assertEqual(free['misses'], 2)                    # a fake caught with its picture is no miss
+
+    def test_he_only_laughs_on_a_first_miss_and_swaps_on_every_second(self):
+        # BACKLOG B-247 (human, 2026-12-16): fewer swaps
+        res = self.run_beats(
+            "Math.random = () => 0;"
+            "state.boss = fresh('match');"
+            "const table = () => b().cards.map((c) => c.id).join();"
+            # the first miss: he laughs, the two turn back, no swap
+            "tap('c4', 'c7'); advance(BEAT.flip); const first = pick();"
+            "advance(BEAT.miss.laugh); const back = pick();"
+            "advance(BEAT.miss.turn); const free = pick(); const same = table() === CARDS.map((c) => c.id).join(); const events = b().clock.events.length;"
+            "advance(swapMs()); const still = pick();"
+            # the second: he swaps two face-down cards
+            "tap('c4', 'c7'); advance(BEAT.flip + BEAT.miss.laugh + BEAT.miss.turn); const second = pick(); const swapped = table();"
+            "advance(swapMs()); const done = pick();"
+            # the third, a real word card called a fake (a miss too): he only laughs
+            "tap('c6'); advance(RETAP_MS); tap('c6'); advance(BEAT.miss.laugh + BEAT.miss.turn); const third = pick(); const kept = table() === swapped;"
+            # the fourth: he swaps
+            "tap('c0', 'c3'); advance(BEAT.flip + BEAT.miss.laugh + BEAT.miss.turn); const fourth = pick();"
+            "out([first, back, free, same, events, still, second, done, third, kept, fourth]);")
+        first, back, free, same, events, still, second, done, third, kept, fourth = res
+        self.assertEqual([first['beat'], first['misses'], first['busy'], first['row']], [{'kind': 'miss', 'seq': 5}, 1, True, 0])
+        self.assertEqual([back['up'], back['busy']], [[], True])
+        # free to flip again at the same time as after a swap-less miss
+        # before, no swap beat, nothing held, the table as it was
+        self.assertEqual([free['busy'], free['holds'], free['beat']['kind'], free['misses']], [False, [], 'miss', 1])
+        self.assertEqual([same, events], [True, 0])
+        self.assertEqual(still['beat']['kind'], 'miss')
+        self.assertEqual([second['beat'], second['misses'], second['holds']], [{'kind': 'swap', 'seq': 9, 'ids': ['c0', 'c1']}, 2, ['swap']])
+        self.assertEqual([done['busy'], done['holds']], [False, []])
+        self.assertEqual([third['beat']['kind'], third['misses'], third['busy'], third['holds'], kept], ['miss', 3, False, [], True])
+        self.assertEqual([fourth['beat']['kind'], fourth['misses'], fourth['holds']], ['swap', 4, ['swap']])
+        main = self.code('main.js')
+        miss = self.function('bossMiss')
+        self.assertIn('const misses = (b.misses || 0) + 1;', miss)
+        self.assertIn('const pick = swapsOn(misses) ? swapPick(w.cards, w.up, w.gone) : null;', miss)
+        self.assertIn('found: 0, row: 0, misses: 0,', self.function('startBoss'))
+        self.assertIn('swapsOn, swapPick, swapCards,', main)
 
     def test_the_last_pair_the_ending_and_the_win(self):
         res = self.run_beats(
@@ -14898,10 +14994,10 @@ class BossTests(TestCase):
         first, play = res
         self.assertEqual(first[:5], ['boss', 5, 5, 'entrance', True])
         self.assertIsNone(first[5])                            # no clock during the entrance
-        self.assertEqual(first[6], {'pairs': 6, 'fakes': 2, 'secs': 106.25, 'read': 'match', 'slower': 0.2})
+        self.assertEqual(first[6], {'pairs': 6, 'fakes': 2, 'secs': 85, 'read': 'match', 'slower': 0.2})
         self.assertEqual(first[7:], [5, 12, True, {'kind': 'entrance', 'seq': 1}, False])
         # hidden during the entrance: he starts stopped
-        self.assertEqual(play, ['play', False, 5665, 106.25, [{'kind': 'stop', 'at': 5665}], {'kind': 'start', 'seq': 2}])
+        self.assertEqual(play, ['play', False, 5665, 85, [{'kind': 'stop', 'at': 5665}], {'kind': 'start', 'seq': 2}])
         self.assertIn("if (state.startingRound) return;", start)
         self.assertIn("if (state.screen !== from || state.theme !== name) {", start)
 
@@ -14959,7 +15055,7 @@ class BossTests(TestCase):
             " A.bossFetches({ cards: [{ audio: '/a.mp3' }, { audio: '/a.mp3' }, { audio: null }, { audio: '/b.mp3' }] }), A.bossFetches(null)]);")
         (names, counts, entrance, pair, miss, swap, fake, fix, burst, won, escape, flip, start, none, fetches, no_fetch) = res
         # BACKLOG B-232's sounds, all made in code
-        for name in ('flip', 'drumroll', 'alarm', 'clank', 'cackle', 'tick', 'zap', 'hit', 'buzz', 'slide', 'boom', 'fanfare'):
+        for name in ('flip', 'drumroll', 'alarm', 'clank', 'cackle', 'tick', 'zap', 'hit', 'buzz', 'slide', 'boom', 'fanfare', 'fuseTick'):
             self.assertIn(name, names, name)
             self.assertGreater(counts[name], 0, name)
         self.assertEqual(entrance, ['alarm', 'drumroll', 'whoosh', 'clank', 'cackle', 'flip', 'flip', 'flip'])
@@ -14985,6 +15081,43 @@ class BossTests(TestCase):
         self.assertIn("start(buf, 'word', null, say.at || 0);", say)
         self.assertLess(say.index('stopVoice();'), say.index("start(buf, 'word'"))
         self.assertIn("onBoss ? bossFetches(s.boss) : []", self.function('loadWord', 'audio.js'))
+        # his ticking; in the fuse bar's last seconds the fuse's louder tick (BACKLOG B-247)
+        tick = self.function('bossTick', 'audio.js')
+        self.assertIn("export function bossTick(hurry = false) {", tick)
+        self.assertIn("bossPlay([[hurry ? 'fuseTick' : 'tick', 0]]);", tick)
+
+    def test_the_fuse_tick_is_louder_than_his_walking_tick(self):
+        res = self.run_node(
+            f"const A = await import('{(self.JS / 'audio.js').as_uri()}');"
+            "const peaks = []; const node = () => ({ connect() {}, start() {}, stop() {}, type: '',"
+            " frequency: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },"
+            " gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime(v) { peaks.push(v); } }, Q: { value: 0 } });"
+            "const ctx = { sampleRate: 100, currentTime: 0, createOscillator: node, createGain: node, createBiquadFilter: node,"
+            " createBufferSource: node, createBuffer: () => ({ getChannelData: () => new Float32Array(100) }) };"
+            "const kit = A.sfxKit(ctx, node());"
+            "const peak = (name) => { peaks.length = 0; A.BOSS_SFX[name](kit, 0); return Math.max(...peaks); };"
+            "out([peak('tick'), peak('fuseTick')]);")
+        tick, fuse = res
+        self.assertGreater(fuse, tick * 3)
+
+    def test_the_entrance_fills_the_fuse_once(self):
+        fx = self.code('bossfx.js')
+        entrance = self.function('entrance', 'bossfx.js')
+        # the bar fills once from empty to full, from him to the vent, as he
+        # points and laughs (ENTRANCE.point, over ENTRANCE.sweep); reduced
+        # motion: it fades in
+        self.assertIn("const cord = document.querySelector('#boss-fuse .fuse-cord');", entrance)
+        self.assertIn("[{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }]", entrance)
+        self.assertIn("[{ opacity: 0 }, { opacity: 1 }]", entrance)
+        self.assertIn("{ duration: s(e.sweep), delay: s(e.point), easing: 'ease-out', fill: 'backwards' }", entrance)
+        self.assertIn("pose('point', s(e.deal - e.point));", entrance)
+        self.assertIn("pose('laugh', 900);", entrance)
+        self.assertIn("'boss-fuse'];", self.function('stopAll', 'bossfx.js'))
+        for gone in ('lamp', 'LAMPS'):
+            self.assertNotIn(gone, fx, gone)
+        css = (self.ROOT / 'static' / 'css' / 'game.css').read_text()
+        cord = css[css.index('\n.fuse-cord {'):]
+        self.assertIn('transform-origin: 0 50%;', cord[:cord.index('}')])
 
     # --- character.js ---
 
@@ -15022,8 +15155,10 @@ class BossTests(TestCase):
             "out([V.faceOf(word, boss()), V.faceOf(pic, boss()), V.faceOf(fake, boss()), V.faceOf(fake, boss({ caught: 'f' })),"
             " V.faceOf(fake, boss({ shown: ['f'] })), V.faceOf(fake, boss({ shown: ['f'], fixed: ['f'] })),"
             " [boss(), boss({ up: ['f'] }), boss({ caught: 'f' }), boss({ shown: ['f'] }), boss({ fixed: ['f'] })].map((b) => V.isUp(fake, b)),"
-            " V.splitAt('cat', null), V.splitAt('octopus', 4), V.splitAt('giraffe', null), V.splitAt('butterfly', 6), V.splitAt('helicopter', 99), V.LAMPS]);")
-        word, pic, plain, caught, shown, fixed, up, s1, s2, s3, s4, s5, lamps = res
+            " V.splitAt('cat', null), V.splitAt('octopus', 4), V.splitAt('giraffe', null), V.splitAt('butterfly', 6), V.splitAt('helicopter', 99), 'LAMPS' in V,"
+            " [1, 0.75, 0, -0.2, 1.3].map(V.burnAt),"
+            " [[0.8, true, false], [0.5, true, false], [0.25, true, true], [0.1, true, false], [0.1, false, true], [1, false, false]].map((a) => V.fuseView(...a))]);")
+        word, pic, plain, caught, shown, fixed, up, s1, s2, s3, s4, s5, lamps, burn, views = res
         self.assertEqual(word, {'text': 'cat', 'marks': []})
         self.assertIsNone(pic)
         self.assertEqual(plain, {'text': 'tgier', 'marks': []})   # a fake looks exactly like a word card
@@ -15031,7 +15166,28 @@ class BossTests(TestCase):
         self.assertEqual(shown, caught)
         self.assertEqual(fixed, {'text': 'tiger', 'marks': ['', 'fix', 'fix', '', '']})
         self.assertEqual(up, [False, True, True, True, True])
-        self.assertEqual([s1, s2, s3, s4, s5, lamps], [0, 4, 4, 6, 5, 12])
+        self.assertEqual([s1, s2, s3, s4, s5, lamps], [0, 4, 4, 6, 5, False])
+        # the fuse bar (BACKLOG B-247): its burning end, 0 at the start (full)
+        # to 1 at the vent (empty); its classes: the tone, the spark lit in
+        # play, the shake only while lit and in its last seconds
+        self.assertEqual(burn, [0, 0.25, 1, 1, 0])
+        self.assertEqual(views, [
+            {'amber': False, 'red': False, 'lit': True, 'hurry': False},
+            {'amber': True, 'red': False, 'lit': True, 'hurry': False},
+            {'amber': False, 'red': True, 'lit': True, 'hurry': True},
+            {'amber': False, 'red': True, 'lit': True, 'hurry': False},
+            {'amber': False, 'red': True, 'lit': False, 'hurry': False},
+            {'amber': False, 'red': False, 'lit': False, 'hurry': False},
+        ])
+        view = self.code('bossview.js')
+        clock = self.function('renderBossClock', 'bossview.js')
+        self.assertIn("import { thiefAt, fuseLeft, fuseTone, isHurry, knocksBy, tickEvery, letterMarks } from './boss.js';", view)
+        for line in ("const left = fuseLeft(boss.clock, now);", "const hurry = ticking && isHurry(boss.clock, now);",
+                     "fuse.style.setProperty('--burn', burnAt(left).toFixed(4));", "if (knocks > shown.knocks) {",
+                     "onTick(hurry);", "now - shown.tickAt >= tickEvery(hurry) * 1000"):
+            self.assertIn(line, clock, line)
+        for gone in ('lamp', 'NEAR', 'is-near'):
+            self.assertNotIn(gone, view, gone)
 
     def test_the_thief_is_drawn_in_code(self):
         thief = (self.JS / 'thief.js').read_text()
@@ -15042,6 +15198,8 @@ class BossTests(TestCase):
                    'export function windowSvg(', 'export function cardBackSvg('):
             self.assertIn(fn, thief, fn)
         self.assertNotRegex(thief, r'#[0-9a-fA-F]{3,6}\b')       # colours from game.css
+        for gone in ('v-lamp', 'v-halo', 'v-base'):                # the vent's alarm lamp is gone (BACKLOG B-247)
+            self.assertNotIn(gone, thief, gone)
         self.assertNotRegex(self.code('thief.js'), r'(?m)^(let|var) ')
         css = (self.ROOT / 'static' / 'css' / 'game.css').read_text()
         for pose in ('.thief.is-walk .t-all', '.thief.is-laugh .t-squint', '.thief.is-hit .t-dizzy', '.thief.is-hit .t-spring',
@@ -15050,7 +15208,7 @@ class BossTests(TestCase):
 
     def test_the_template_and_css(self):
         html = self.client.get('/').content.decode()
-        for id_ in ('boss', 'boss-pairs', 'boss-gears', 'boss-track', 'boss-lamps', 'boss-vent', 'boss-thief', 'boss-cards', 'boss-window',
+        for id_ in ('boss', 'boss-pairs', 'boss-gears', 'boss-track', 'boss-fuse', 'boss-vent', 'boss-thief', 'boss-cards', 'boss-window',
                     'boss-fx', 'boss-bubble', 'boss-end', 'boss-end-art', 'boss-stars', 'boss-end-gears', 'boss-back-btn', 'boss-again-btn', 'boss-btn'):
             self.assertIn(f'id="{id_}"', html, id_)
         play = html[html.index('<div id="screen-play"'):html.index('<div id="screen-round-end"')]
@@ -15060,16 +15218,38 @@ class BossTests(TestCase):
         # no English in the boss markup
         boss = re.sub(r'<!--.*?-->', '', play[play.index('<div class="boss-dim"'):], flags=re.S)
         self.assertNotRegex(re.sub(r'<[^>]+>', ' ', boss), r'[A-Za-z]')
+        # B-247 changed the boss's CSS: a phone fetches it again
+        page = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", page).group(1)), 52)
         css = re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
         for rule in ('body[data-screen="boss"] .boss {', 'body[data-screen="boss"] .play-back-btn {',
-                     'body[data-screen="boss"] #console-gears {', '.boss-card.is-up .bc-in {', '.bl.is-bad {', '.boss-lamp.is-red {',
-                     '.boss-vent.is-near .v-lamp {', '.station-badge {', '#screen-round-end .actions:has(#boss-btn:not([hidden])) {'):
+                     'body[data-screen="boss"] #console-gears {', '.boss-card.is-up .bc-in {', '.bl.is-bad {', '.boss-fuse {',
+                     '.boss-fuse.is-amber {', '.boss-fuse.is-red {', '.boss-fuse.is-hurry {', '.fuse-flash.is-on {', '.boss-fuse.is-lit .fuse-spark {',
+                     '.station-badge {', '#screen-round-end .actions:has(#boss-btn:not([hidden])) {'):
             self.assertIn(rule, css, rule)
+        # the lamps and the vent's alarm lamp are gone (BACKLOG B-247)
+        self.assertNotIn('boss-lamp', html)
+        for gone in ('boss-lamp', 'boss-rail', 'is-near', 'v-lamp', 'v-halo'):
+            self.assertNotIn(gone, css, gone)
+        self.assertIn('<div id="boss-fuse" class="boss-fuse"><div class="fuse-run"><div class="fuse-cord"><i class="fuse-flash"></i><i class="fuse-spark"></i></div></div></div>', html)
+        # its green, the one new colour (DECISIONS 2026-12-18), and its amber and red from the palette
+        self.assertIn('--fuse-go: #7ac242;', css)
+        self.assertIn('--fuse-amber: color-mix(in srgb, var(--amber-deep) 85%, #fff);', css)
+        for sel, tone in (('.boss-fuse {', 'var(--fuse-go)'), ('.boss-fuse.is-amber {', 'var(--fuse-amber)'), ('.boss-fuse.is-red {', 'var(--error)')):
+            body = css[css.index('\n' + sel):]
+            self.assertIn(f'--fuse-c: {tone};', body[:body.index('}')], sel)
+        # the shake is slight and inside the column (a translate of 1.5px at most)
+        shake = css[css.index('@keyframes fuse-shake {'):]
+        shake = shake[:shake.index('\n}\n')]
+        self.assertEqual(sorted(set(re.findall(r'-?\d+(?:\.\d+)?px', shake))), ['-0.5px', '-1.5px', '-1px', '0.5px', '1.5px'])
         # the boss's reduced-motion block: the last one before the screw
         # puzzle's section (B-236; the runner's, B-239, has its own after it)
         reduced = css[css.rindex('@media (prefers-reduced-motion: reduce)', 0, css.index('.screw-panel,')):]
-        for sel in ('.thief.is-walk .t-all', '.boss-alarm.is-on', '.bc-in'):
+        for sel in ('.thief.is-walk .t-all', '.boss-alarm.is-on', '.bc-in', '.boss-fuse.is-hurry', '.boss-fuse.is-lit .fuse-spark'):
             self.assertIn(sel, reduced, sel)
+        # under reduced motion the colour and the flash stay
+        for sel in ('.boss-fuse.is-red', '.fuse-flash'):
+            self.assertNotIn(sel + ' {', reduced, sel)
         # one glyph per letter where single letters are coloured (review,
         # B-232: Andika joins f and i into one "fi" glyph)
         for sel in ('.boss-bubble {', '.bc-word {'):
@@ -15084,24 +15264,36 @@ class BossTests(TestCase):
         progression = (self.ROOT / 'PROGRESSION.md').read_text()
         bosses = progression[progression.index('## Bosses'):progression.index('## Repetition and stickers')]
         for phrase in ('The gate.', 'The next\n  stage opens only when the boss is beaten', '`bosses`', '`bossLosses`', 'nobody\n  loses an open stage',
-                       'The deck.', 'missed words of this stage first', '| 3 | 6 | 2 | 85 | only on a match |', '| long | 6 | 3 | 95 | only on a match |',
-                       'Win and lose.', 'under 45% of the track 3', '+2 for the win', 'at most 30% slower'):
+                       'The deck.', 'missed words of this stage first', '| 3 | 6 | 2 | 68 | only on a match |', '| long | 6 | 3 | 76 | only on a match |',
+                       '| 1 | 5 | 0 | 60 | when flipped |', '| 2 | 5 | 0 | 56 | when flipped |', '| 4 | 6 | 2 | 64 | only on a match |',
+                       '| 5 | 6 | 3 | 60 | only on a match |',
+                       'on every second miss\n  (misses 2, 4, ...; `SWAP_EVERY` 2', 'one thick fuse bar across the top of the\n  table',
+                       'green while more than half is left, amber\n  down to a quarter, then red', 'in its last 5 seconds it shakes a\n  little and ticks',
+                       'Win and lose.', 'under 45% of the way 3', '+2 for the win', 'at most 30% slower'):
             self.assertIn(phrase, bosses, phrase)
+        for gone in ('lamps behind him turn red', "vent's alarm lamp flashes", '| 1 | 5 | 0 | 75 |'):
+            self.assertNotIn(gone, bosses, gone)
         self.assertIn("The stage's boss then opens, and the\nnext stage opens once the boss is beaten", progression)
         self.assertNotIn('robot revealed does not count). The next stage then opens.', progression)
         claude = (self.ROOT / 'CLAUDE.md').read_text()
         for phrase in ('- Bosses (M7, B-232', '"bosses": [stage, ...], "bossLosses"', '`recordBoss`', '`afterBoss(progress, stage, won)`',
                        '`stations(stages, progress)` (one `{ stage, cleared, beaten, boss, start, open }`', '  - The boss (B-232',
                        '`boss.js` is the pure part', '`bossview.js` renders the screen', '`bossfx.js` is the only place a boss beat',
-                       '`thief.js` draws the thief', "`'boss'` shows `#screen-play`"):
+                       '`thief.js` draws the thief', "`'boss'` shows `#screen-play`", '`#boss-fuse` (the fuse bar, B-247)',
+                       '`FUSE`, `fuseLeft`', '`boss-track`, `boss-fuse`, `boss-vent`,'):
             self.assertIn(phrase, claude, phrase)
+        for gone in ('boss-lamps', 'lampsBehind', '`NEAR`'):
+            self.assertNotIn(gone, claude, gone)
         design = (self.ROOT / 'DESIGN.md').read_text()
         self.assertIn('Exception (the boss, BACKLOG B-232)', design)
         board = design[design.index('## Boss screen (BACKLOG B-232)'):design.index('## Screenshots')]
         for phrase in ('**The thief:**', 'one big lens eye', 'a grille mouth', 'wind-up key', 'thin brass legs', 'a claw holding the stolen part',
-                       'Poses: sneak', 'burst (bolts, springs and his key fly apart)', '**The clock is the thief:**', '**Entrance:**',
-                       '**End card:**', '**Reduced motion:**'):
+                       'Poses: sneak', 'burst (bolts, springs and his key fly apart)', '**The clock is the thief**', '**Entrance:**',
+                       '**End card:**', '**Reduced motion:**', 'one thick fuse bar is the clock a kid reads at a glance',
+                       'the bar fills once from empty to full', 'In its last 5 s, while he walks, the bar shakes slightly',
+                       'its colour, its flash and the ticking stay', 'on every second miss (B-247)'):
             self.assertIn(phrase.replace('a grille', 'a brass grille'), board, phrase)
+        self.assertNotIn('12 small lamps', board)
         character = (self.ROOT / 'CHARACTER.md').read_text()
         during = character[character.index('## During a boss (BACKLOG B-232)'):character.index('## Moment map')]
         # bossPair's row as the human's answer to #127 (A) worded it (DECISIONS 2026-12-12)
@@ -15193,6 +15385,7 @@ class BossTests(TestCase):
         self.assertEqual(p0, 0.506)                            # stopped at the second tap
         # the beat over: he walks on from where the knock left him, the kid plays
         self.assertEqual([done['up'], done['busy'], done['holds'], done['row'], done['found'], done['gone']], [[], False, [], 1, 0, ['c4']])
+        self.assertEqual(done['misses'], 0)                    # a fake called out is no miss (BACKLOG B-247)
         self.assertEqual(go, {'kind': 'go', 'at': at + 700 + 1500})
         self.assertEqual(p1, 0.376)
         self.assertEqual([pair['beat']['kind'], pair['row'], pair['beat']['big'], pair['gears']], ['pair', 2, True, 3])
@@ -15214,20 +15407,20 @@ class BossTests(TestCase):
         res = self.run_beats(
             "Math.random = () => 0;"
             # a second tap on a real word card
-            "state.boss = fresh('match', { row: 1 });"
+            "state.boss = fresh('match', { row: 1, misses: 1 });"
             "tap('c6'); advance(RETAP_MS); const at = now; tap('c6'); const miss = pick();"
             "advance(BEAT.miss.laugh); const back = pick();"
             "advance(BEAT.miss.turn); const swap = pick(); const order = b().cards.map((c) => c.id);"
             "advance(swapMs()); const done = pick(); const gear = calls.length;"
             # and a miss of two cards, from the same table, for comparison
-            "now = 1000; timers.length = 0; state.boss = fresh('match', { row: 1 });"
+            "now = 1000; timers.length = 0; state.boss = fresh('match', { row: 1, misses: 1 });"
             "tap('c6', 'c0'); advance(BEAT.flip); const two = [pick()];"
             "advance(BEAT.miss.laugh); two.push(pick()); advance(BEAT.miss.turn); two.push(pick()); advance(swapMs()); two.push(pick());"
             "out([miss, back, swap, order, done, gear, two]);")
         miss, back, swap, order, done, gear, two = res
         # he laughs (the 'miss' beat), the card turns back, he swaps two
         # face-down cards: exactly a miss; the pairs in a row are broken
-        self.assertEqual([miss['beat'], miss['row'], miss['busy'], miss['up']], [{'kind': 'miss', 'seq': 4}, 0, True, ['c6']])
+        self.assertEqual([miss['beat'], miss['row'], miss['busy'], miss['up'], miss['misses']], [{'kind': 'miss', 'seq': 4}, 0, True, ['c6'], 2])
         self.assertEqual([back['up'], back['busy']], [[], True])
         self.assertEqual([swap['beat']['kind'], swap['holds']], ['swap', ['swap']])
         self.assertEqual(order[:2], ['c1', 'c0'])

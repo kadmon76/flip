@@ -20,7 +20,8 @@
 // boss at the end of every stage (BACKLOG B-232, boss.js; the thief bot,
 // a memory game against his clock): started from the stage map's station
 // of a cleared stage whose boss waits, or the round end's thief button;
-// its beats (flip, pair, miss and his swap, a fake caught, a fake called
+// its beats (flip, pair, miss and his swap on every second one (BACKLOG
+// B-247), a fake caught, a fake called
 // out by a second tap (BACKLOG B-234), the ending, his escape) are timers
 // here, its screen bossview.js's and bossfx.js's.
 // The game slot (BACKLOG B-233, games.js; PROGRESSION.md "Games"): a
@@ -70,7 +71,7 @@ import { renderCoach, resetCoach, demoCoach } from './coach.js';
 import { load as loadKeys, open as openTheme, record as recordKeys, isOpen, held as keysHeld } from './keys.js';
 import { load as loadSpares, record as recordBulbs, startBulbs, afterCheck, missKind, roundOver, BULBS } from './bulbs.js';
 import { renderLocks, padlock } from './locks.js';
-import { rulesOf, dealDeck, judge, canDecline, declineOf, swapPick, swapCards, startClock, withEvent, hold, release, thiefAt, reachesAt,
+import { rulesOf, dealDeck, judge, canDecline, declineOf, swapsOn, swapPick, swapCards, startClock, withEvent, hold, release, thiefAt, reachesAt,
     bossStars, pairGears, BOSS_GEARS, BEAT, KNOCK, PUSH, zapMs, pairMs, swapMs, fakeMs, entranceMs } from './boss.js';
 import { renderBoss, renderBossClock } from './bossview.js';
 import { renderBossFx } from './bossfx.js';
@@ -1317,7 +1318,7 @@ async function startBoss({ name, dataUrl }, stage) {
         boss: {
             run, theme: name, stage, rules, cards: deck.cards, pairs: deck.pairs,
             phase: 'entrance', busy: true, holds: [], clock: null,
-            up: [], upAt: null, gone: [], found: 0, row: 0, gears: 0,
+            up: [], upAt: null, gone: [], found: 0, row: 0, misses: 0, gears: 0,
             caught: null, shown: [], fixed: [], stars: 0, card: false,
             beat: { kind: 'entrance', seq: 1 },
         },
@@ -1437,19 +1438,21 @@ function bossCatch(b, card, seq) {
     });
 }
 
-// Any other two: he laughs, they turn back, then he hops onto the table
-// and swaps two face-down cards in plain sight (boss.js swapPick: none
-// when fewer than 3 are face down), stopped meanwhile. Also a real word
-// card called a fake by a second tap (BACKLOG B-234): the second flip is
-// given up, exactly as a miss.
+// Any other two: he laughs, they turn back; on every second miss of the
+// boss (boss.js swapsOn, SWAP_EVERY; BACKLOG B-247) he then hops onto the
+// table and swaps two face-down cards in plain sight (boss.js swapPick:
+// none when fewer than 3 are face down), stopped meanwhile; on the others
+// he only laughs. Also a real word card called a fake by a second tap
+// (BACKLOG B-234): the second flip is given up, exactly as a miss.
 function bossMiss(b, seq) {
     const m = BEAT.miss;
-    setState({ boss: { ...b, row: 0, beat: { kind: 'miss', seq } } });
+    const misses = (b.misses || 0) + 1;
+    setState({ boss: { ...b, row: 0, misses, beat: { kind: 'miss', seq } } });
     bossLater(m.laugh, () => {
         setState({ boss: { ...state.boss, up: [] } });
         bossLater(m.turn, () => {
             const w = state.boss;
-            const pick = swapPick(w.cards, w.up, w.gone);
+            const pick = swapsOn(misses) ? swapPick(w.cards, w.up, w.gone) : null;
             if (!pick) {
                 setState({ boss: { ...w, busy: false } });
                 return;
@@ -1744,7 +1747,8 @@ gsap.ticker.add(() => renderTalk(voiceWave()));
 gsap.ticker.add(() => renderMenuTalk(voiceWave()));
 // Every frame on the boss screen, the thief's place from his clock (BACKLOG
 // B-232: a pure function of time, boss.js thiefAt; never a setState), the
-// lamps behind him and his ticking (audio.js bossTick).
+// fuse bar he rides (BACKLOG B-247: what is left, its colour, its last
+// seconds' shake) and his ticking (audio.js bossTick).
 gsap.ticker.add(() => renderBossClock(state, performance.now(), bossTick));
 // Every frame on a runner word, its row's place from its clock (BACKLOG
 // B-239: runner.js rowAt, a pure function of time; never a setState).

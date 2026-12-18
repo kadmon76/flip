@@ -1,0 +1,157 @@
+[
+ [
+  "start-bar-filling",
+  {
+   "ms": 3282,
+   "phase": "entrance",
+   "cls": "boss-fuse",
+   "burn": "0.0000",
+   "misses": 0,
+   "beat": "entrance",
+   "sw": 360,
+   "sh": 768
+  }
+ ],
+ [
+  "entrance frames",
+  {
+   "frames": 231,
+   "sizes": [
+    "360x740",
+    "360x768"
+   ]
+  }
+ ],
+ [
+  "play-start-full",
+  {
+   "phase": "play",
+   "cls": "boss-fuse is-lit",
+   "burn": "0.0113",
+   "misses": 0,
+   "beat": "start",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "mid-boss-amber",
+  {
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-amber",
+   "burn": "0.6430",
+   "misses": 0,
+   "beat": "start",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "knock-back-flash",
+  {
+   "ms": 1110,
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-amber",
+   "burn": "0.5232",
+   "misses": 0,
+   "beat": "pair",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "knock-back-after",
+  {
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-amber",
+   "burn": "0.5428",
+   "misses": 0,
+   "beat": "pair",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "miss-no-swap",
+  {
+   "ms": 1046,
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-amber",
+   "burn": "0.5622",
+   "misses": 1,
+   "beat": "miss",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "miss-no-swap-after",
+  {
+   "ms": 2390,
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-amber",
+   "burn": "0.5845",
+   "misses": 1,
+   "beat": "miss",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "second-miss-swap",
+  {
+   "ms": 2386,
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-amber",
+   "burn": "0.6135",
+   "misses": 2,
+   "beat": "swap",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "last-5s shift",
+  {
+   "before": 22.31579999995232,
+   "after": 3.5994999999999933
+  }
+ ],
+ [
+  "last-5s-red",
+  {
+   "phase": "play",
+   "cls": "boss-fuse is-lit is-red is-hurry",
+   "burn": "0.9512",
+   "misses": 2,
+   "beat": "swap",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "last-5s frames",
+  {
+   "frames": 82,
+   "sizes": [
+    "360x740"
+   ]
+  }
+ ],
+ [
+  "escape",
+  {
+   "phase": "lost",
+   "cls": "boss-fuse is-red",
+   "burn": "1.0000",
+   "misses": 2,
+   "beat": "lost",
+   "sw": 360,
+   "sh": 740
+  }
+ ],
+ [
+  "errors",
+  []
+ ]
+]

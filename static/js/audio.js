@@ -54,9 +54,11 @@
 //     code as the mock design/reference/boss-thief.html makes them
 //     (BOSS_SFX: flip, unflip, alarm, drumroll, whoosh, clank, cackle,
 //     tick, zap, hit, buzz, swap slide, gear, boom, swell, fanfare,
-//     escape), each beat's at its times (bossSounds, boss.js's numbers;
+//     escape; and the fuse's louder tick, fuseTick, BACKLOG B-247), each
+//     beat's at its times (bossSounds, boss.js's numbers;
 //     also a fake called out by a second tap, BACKLOG B-234),
-//     his ticking as bossview.js calls bossTick; and the robot's voice in
+//     his ticking as bossview.js calls bossTick (in the fuse bar's last
+//     seconds the fuse's tick, BACKLOG B-247); and the robot's voice in
 //     a boss is only the words he reads (a beat's `say`: the word's own
 //     clip as his voice, fetched as the boss starts, bossFetches; no
 //     lines);
@@ -447,6 +449,13 @@ export const BOSS_SFX = {
         k.noise(t, { dur: 0.4, peak: 0.05, f: 3000, q: 4 });
     },
     tick(k, t) { k.tone(t, { type: 'square', f0: 1800, dur: 0.02, peak: 0.025 }); },
+    // the fuse bar's tick in its last seconds (BACKLOG B-247; not the
+    // mock's, a starting value): a clock's tick, louder and lower than his
+    // walking tick, a woody knock under a short bright click
+    fuseTick(k, t) {
+        k.noise(t, { dur: 0.03, peak: 0.16, f: 3200, q: 4 });
+        k.tone(t, { type: 'triangle', f0: 1250, f1: 1000, dur: 0.05, peak: 0.1 });
+    },
     zap(k, t, big = false) {
         k.tone(t, { type: 'sawtooth', f0: 2200, f1: 160, dur: big ? 0.6 : 0.35, peak: big ? 0.22 : 0.15 });
         k.noise(t, { dur: big ? 0.5 : 0.25, peak: 0.18, type: 'highpass', f: 4000 });
@@ -2047,11 +2056,12 @@ function bossPlay(schedule) {
     }
 }
 
-// His ticking as he walks (bossview.js calls it at his pace; faster near
-// the vent, `near`), on the boss screen only.
-export function bossTick(near = false) {
+// His ticking as he walks (bossview.js calls it at his pace), on the boss
+// screen only; in the fuse bar's last seconds (`hurry`, boss.js isHurry;
+// BACKLOG B-247) faster, and the fuse's louder tick.
+export function bossTick(hurry = false) {
     if (state.screen !== 'boss') return;
-    bossPlay([['tick', 0]]);
+    bossPlay([[hurry ? 'fuseTick' : 'tick', 0]]);
 }
 
 // --- The screw puzzle (BACKLOG B-236) ---

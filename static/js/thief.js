@@ -54,7 +54,7 @@ const THIEF = '<g class="t-all">'
     + '<path class="t-wire-o" d="M66 34 V14"/><path class="t-wire" d="M66 34 V14"/><circle class="t-lamp-halo" cx="66" cy="10" r="9"/><circle class="t-lamp" cx="66" cy="10" r="5.5"/>'
     // the spring that pops out on a hit
     + '<path class="t-spring" d="M86 34 l8 -4 l-8 -4 l8 -4 l-8 -4 l8 -4 l-8 -4"/>'
-    // the arm that points along the track (pose `point`)
+    // the arm that points along the fuse bar (pose `point`)
     + '<g class="t-point"><path class="t-limb-o t-arm" d="M100 56 L116 50 L128 50"/><path class="t-limb t-arm" d="M100 56 L116 50 L128 50"/><path class="t-brass t-tip" d="M126 45 L136 50 L126 55 Z"/></g>'
     // the body: a red tin can, a highlight down its lit side, a seam, rivets
     + '<rect class="t-tin" x="28" y="32" width="76" height="82" rx="15"/>'
@@ -106,17 +106,14 @@ export function thiefFace() {
     return el;
 }
 
-// The vent at the end of his track (a grille box in the lab's metal) and
-// its big alarm lamp on top, in a 56x76 box.
+// The vent at the end of his way, where the fuse bar runs in (a grille
+// box in the lab's metal; its alarm lamp is gone since BACKLOG B-247, the
+// fuse is the clock), in a 56x58 box.
 export function ventSvg() {
     const el = document.createElement('span');
     el.className = 'boss-vent-art';
     el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = '<svg viewBox="0 0 56 76">'
-        + '<rect class="v-base" x="20" y="14" width="16" height="7" rx="2"/>'
-        + '<circle class="v-halo" cx="28" cy="12" r="15"/>'
-        + '<path class="v-lamp" d="M17 15 A11 11 0 0 1 39 15 Z"/>'
-        + '<path class="v-lamp-hi" d="M22 11 A6 6 0 0 1 28 7"/>'
+    el.innerHTML = '<svg viewBox="0 18 56 58">'
         + '<rect class="v-box" x="3" y="21" width="50" height="53" rx="7"/>'
         + '<rect class="v-hole" x="9" y="27" width="38" height="41" rx="4"/>'
         + '<path class="v-slats" d="M10 33 H46 M10 40 H46 M10 47 H46 M10 54 H46 M10 61 H46"/>'
