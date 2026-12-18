@@ -136,7 +136,8 @@ cards train telling a right spelling from an almost-right one.
 A round plays one game for all of its words (B-233, M8; human
 2026-11-26/27), on the same words, bulbs, gears, missed words, stage
 progress and bosses. The games and the stage each opens with (`games.js`
-`GAMES`; classic and the screw puzzle are built (B-236), and the runner is
+`GAMES`; classic and the screw puzzle are built (B-236; one board per
+round since B-248), and the runner is
 built (B-239), gates mode; each game joins the table when it is built,
 and build order is not unlock order):
 
@@ -174,33 +175,47 @@ and build order is not unlock order):
   word is not spelling it; it comes back in a spelling game). Its gears,
   bulbs, stars and misses are as in any round. Bosses stay as they are,
   whichever games a stage's rounds played.
-- **The screw puzzle** (M8a, B-235; `screw.js`; on the play screen,
-  built (B-236): it opens at stage 3, since the runner is built (B-239);
-  stage 2 before). A spelling game: the word's letters are bolts on a panel of
-  overlapping metal plates, in the bench's place (the TV, the rail, the
-  speaker and the dome stay). A tap on an uncovered plain bolt (no
-  letter) unscrews it into a cup on the console, at the lever's place: free, never a miss.
-  A tap on an uncovered letter bolt that is the next letter (either bolt
-  of a doubled letter) sends it into the next empty slot, where it stays.
-  A tap on any other uncovered letter bolt is a wrong check, as in
-  classic: a bulb off, the robot's letter on the word's second miss (he
-  unscrews whatever covers it first), the reveal on its third or when
-  the round's last bulb goes off; the same wrong bolt tapped again with
-  no bolt out since is no new check. A bolt under a plate above it is
-  covered and takes no tap; a plate falls once all its bolts are out,
-  uncovering what was under it. The word is done when its last slot
-  fills (settled as classic's correct check once its last letter has
-  landed): there is no check press and no lever; the dome only goes on
-  to the next word. The stage's rules carry
-  over: `givenFirst` (stage 1) puts the first letter in its slot from
-  the start, with no bolt for it; `extras` become letter bolts with
-  wrong letters (always a wrong check; they stay on the panel); and
-  boosts are off in this game for now. Every panel is solvable in the
-  word's order whatever the kid taps (a free plain bolt at any time,
-  either bolt of a doubled letter), and in a word of 3 letters or more
-  one of its letters from the second on starts covered. The plates (3 to
-  6) and plain bolts per word length are starting values to tune in play
-  (`PANEL`).
+- **The screw puzzle** (M8a, B-235, B-236; redone by B-248 after the
+  2026-12-16 playtest; `screw.js`; on the play screen `screwview.js` and
+  `screwfx.js`): it opens at stage 3, since the runner is built (B-239);
+  stage 2 before. A spelling game on one board for the whole round: every
+  letter of the round's words is a bolt on a pile of see-through plates (3
+  to 5 layers deep), in the bench's place (the TV with its picture and
+  tune-in, the rail's slots, the speaker and the dome stay as in classic).
+  The game serves the round's words one at a time, in the round's order;
+  there are no levels inside a round. A tap on an uncovered plain bolt (no
+  letter) unscrews it into a cup on the console, at the lever's place:
+  free. A tap on an uncovered letter bolt that is the word's next letter
+  (any bolt of it) sends it into the next empty slot. Any other letter (a
+  later letter of the word, a later word's, a spare) goes to the first
+  free slot of the tray, and the tray is the round's bulbs: as many slots
+  as the round has bulbs (3, up to 5 with spare bulbs, `bulbs.js`), drawn
+  as those bulbs on the TV's plate; a letter in a slot turns its bulb off,
+  a slot freed turns it back on, and a letter in the tray costs nothing
+  else. After every move, and when a new word starts, a letter in the tray
+  that is the word's next one snaps into its slot, again and again while
+  one is there. A letter that needs a tray slot when the tray is full
+  stays on its bolt and the round is over (the round's usual end, as when
+  its last bulb goes off): the words not finished are missed. A bolt under
+  a plate above it is covered (seen through it, dimmed) and takes no tap;
+  a plate falls once all its bolts are out. A word is done when its last
+  slot fills (the TV's win and the robot's correct moment, then the dome
+  goes on to the next word); it is clean (its sticker) when no letter went
+  to the tray while it was the word on the TV, and it counts toward the
+  stage. There is no check press, no lever, no hint, no robot letter and
+  no reveal, and boosts are off. On stage 1 each word's first letter
+  starts in its slot with no bolt for it; the stage's extra letters are
+  not used (the board's spare letters take their place). The board
+  (`makeBoard`): every letter the words need, 2 to 4 plain bolts and 0 to
+  2 spare copies of their most common letters (never a letter that is in
+  none of the words), at most about 12 bolts free at a time, no plate
+  edge across a bolt's head; a solver (`solve`) keeps only a board won
+  with the round's tray in at least 2 ways (different orders the plates
+  fall in, counted to 10), drawing again up to 200 times, then with a
+  layer less. A round has 5 words when their letters fit one board, else
+  4, down to 2 (long words; `fitRound`), and a stage where not even 2 fit
+  plays classic. Its numbers are starting values to tune in play
+  (`BOARD`).
 - **The runner, gates mode** (M8b, B-238; `runner.js`, its rules; on the
   play screen, built (B-239): `runnerview.js`; it opens at stage 2). It is a
   recognition game: a picture shows on the TV and the kid steers the
@@ -238,7 +253,7 @@ and build order is not unlock order):
   picture's lock to the word's first row, `gapMs` 900 from a row passing
   him to the next, `slideMs` 180 for his slide between lanes, and
   `runnerX` 0.22, his place across the track.
-- **A new game** (B-237; `newgame.js`). When a game unlocks (a boss won, or a round's end), the next stage map or round end the kid sees opens with its crate: about 2 s, the robot excited, the game's icon flying to the shelf of game icons under the stage map's picture; a tap skips it. The player's first round of a game with a demo (the screw puzzle; the runner, B-241) shows it on its first word with the ghost mitten (on the screw puzzle it taps a plain bolt, then the next letter's bolt, then lets the kid go on; on the runner the first row waits at the track's right edge while it taps the right gate's sign, until the kid taps a lane, and the robot points at that gate), and that word's first wrong tap or pass costs no bulb. Each is kept once per player (`flip.newgame.v1`); a player who had the game before B-237 gets both once, and one who played the runner before B-241 gets its demo once.
+- **A new game** (B-237; `newgame.js`). When a game unlocks (a boss won, or a round's end), the next stage map or round end the kid sees opens with its crate: about 2 s, the robot excited, the game's icon flying to the shelf of game icons under the stage map's picture; a tap skips it. The player's first round of a game with a demo (the screw puzzle; the runner, B-241) shows it on its first word with the ghost mitten (on the screw puzzle, B-248, it taps a plain bolt, the word's first letter, a later letter of the word, which goes to the tray, and then the next letter, which goes in as the tray's letter snaps in after it, then lets the kid go on; on the runner the first row waits at the track's right edge while it taps the right gate's sign, until the kid taps a lane, and the robot points at that gate), and that word's first wrong pass costs no bulb (on the screw puzzle its first letter in the tray does not cost the word its sticker). Each is kept once per player (`flip.newgame.v1`); a player who had the game before B-237 gets both once, and one who played the runner before B-241 gets its demo once.
 
 ## Repetition and stickers
 - **Missed words return** in the next rounds of their stage or a later
@@ -301,14 +316,17 @@ glows, never depends on whether a placed letter is right.
   human 2026-10-28, from stage 1). A round starts with 3 bulbs plus the
   kid's spare bulbs; the TV shows them (up to 5) and they do not refill
   on a new word. Each wrong check, on any word, turns one off; the first
-  word's tutorial costs none, nor does a new game's demo word's first wrong tap or pass (B-237, B-241). Per word nothing else changes: the robot's
+  word's tutorial costs none, nor does a new game's demo word's first wrong pass (B-237, B-241). Per word nothing else changes: the robot's
   letter after the word's own second miss, the reveal after its own
   third, the lever rule. When the last bulb goes off, the word on screen
   is revealed (it counts as missed and comes back later) and the round
   ends after it: the round end shows the stars for the words solved out
   of the round's 5 and records the round as any finished round (progress,
   missed words, gears, keys). Words not reached are not played and not
-  counted as missed.
+  counted as missed. In the screw puzzle (B-248) the bulbs are its tray:
+  a letter in the tray turns one off and a letter snapping out of it
+  turns it on again; there is no wrong check, and the round ends when a
+  letter finds no free slot (the words not finished are missed).
 - **A spare bulb for a perfect round** (B-231). Every word of the round
   correct on the first check with no boost earns one spare bulb for the
   next round, at most 2 held. The next round starts with them; a wrong

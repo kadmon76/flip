@@ -139,9 +139,10 @@ export function fxPlan(prev, now) {
         step({ kind: 'fall', plate, at: F.spin.ms, ms: F.fall.ms });
         sound('clang', F.spin.ms);
     });
-    // the tray's letters that snapped to their slots: after the letter
-    // that let them in has landed, or, as a word starts, a moment after
-    const snapped = P.tray.filter((id) => id !== null && !N.tray.includes(id) && slotOf(id) !== -1);
+    // the tray's letters that snapped to their slots, in the order they
+    // fill them: after the letter that let them in has landed, or, as a
+    // word starts, a moment after
+    const snapped = P.tray.filter((id) => id !== null && !N.tray.includes(id) && slotOf(id) !== -1).sort((a, b) => slotOf(a) - slotOf(b));
     const first = out.length ? landed : F.snap.lead;
     snapped.forEach((id, k) => {
         const at = first + k * F.snap.gap;

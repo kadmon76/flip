@@ -2088,7 +2088,7 @@ export function bossTick(hurry = false) {
     bossPlay([[hurry ? 'fuseTick' : 'tick', 0]]);
 }
 
-// --- The screw puzzle (BACKLOG B-236) ---
+// --- The screw puzzle (BACKLOG B-236, B-248) ---
 
 // Each source of the screw puzzle's sounds joins the playing ones as
 // 'screw' until it ends, so the mute stops it.

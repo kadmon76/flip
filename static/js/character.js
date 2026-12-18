@@ -1464,7 +1464,7 @@ function bossMoments(prev, now) {
 // The moments between two snapshots, in the order they happen; [] when
 // nothing he reacts to changed. On the play screen they are the round's
 // game's (BACKLOG B-233: GAME_MOMENTS by the snapshot's `game`:
-// classic's, the screw puzzle's, B-236, and the runner's, B-239).
+// classic's, the screw puzzle's, B-236, B-248, and the runner's, B-239).
 export function momentsFor(prev, now) {
     // the boss (BACKLOG B-232): his moments on its beats only
     if (now.screen === 'boss') return now.bossRun === null ? [] : bossMoments(prev, now);

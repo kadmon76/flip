@@ -9,7 +9,8 @@
 // settle), and which keeps a word on the missed list even when right
 // (missed.js afterRound). Built: classic (today's spelling game), the
 // runner's gates mode (BACKLOG B-239, M8b; runner.js, runnerview.js), a
-// recognition game, and the screw puzzle (BACKLOG B-236, M8a; screw.js);
+// recognition game, and the screw puzzle (BACKLOG B-236, M8a; one board
+// per round since B-248; screw.js);
 // each later game adds its row when it is built.
 //
 // Pure: no DOM, no storage, no module state; a Django test runs it through
@@ -38,8 +39,8 @@ export const GAMES = [
 // word's.
 export const CLASSIC = 'classic';
 
-// The games whose words take no boost (BACKLOG B-236; M8a: boosts are off
-// in the screw puzzle for now; B-239: the runner's words have no letters to
+// The games whose words take no boost (BACKLOG B-236, B-248: the screw
+// puzzle has no help, its tray is the round's bulbs; B-239: the runner's words have no letters to
 // boost): boosttray.js keeps the boost button off while a round of one
 // plays.
 export const NO_BOOSTS = ['screw', 'runner'];

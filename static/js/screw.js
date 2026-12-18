@@ -76,8 +76,10 @@ import { BULBS } from './bulbs.js';
 //               bolts of plates under it (then more while too many are
 //               free), its box then at most `w` x `h` sites
 //   layers      the deepest pile of plates on a board (by its letters:
-//               `by`, the most a board of up to that many bolts gets);
-//               when no board passes in `tries`, one layer less
+//               `by`, the most a board of up to that many bolts gets; a
+//               board's pile is at least `least` deep, BACKLOG B-248's 3 to
+//               5 layers); when no board passes in `tries`, one layer less
+//               (the least then that many too), `min` at least
 //   plain       plain bolts on a board: one per `per` letters, `min` to
 //               `max`
 //   spares      spare copies of the words' most common letters: 0 to `max`
@@ -104,7 +106,7 @@ export const BOARD = {
     span: { w: 4, h: 2 },
     reach: { chance: 0.5, w: 4, h: 3 },
     perPlate: { min: 2, max: 4 },
-    layers: { by: [[12, 3], [20, 4], [Infinity, 5]], min: 2 },
+    layers: { by: [[12, 3], [20, 4], [Infinity, 5]], least: 3, min: 2 },
     plain: { per: 6, min: 2, max: 4 },
     spares: { max: 2 },
     maxFree: 12,
@@ -513,6 +515,9 @@ function lettering(pileOf, need, spares, plain, rand, { demo = false, swap = tru
     return { labels, order };
 }
 
+// How deep a pile's plates go (its deepest pile: the top tier and one).
+const depthOf = (pileOf) => pileOf.plates.reduce((m, p) => Math.max(m, p.tier + 1), 0);
+
 // The board object of a pile and its letters: plates bottom first (`p0`),
 // bolts row by row, left to right (`b0` first), the tray `traySize` slots,
 // all free.
@@ -542,7 +547,7 @@ function boardOf(pileOf, labels, meta, traySize) {
         fallen: [],
         tray: new Array(traySize).fill(null),
         snaps: 0,
-        layers: pileOf.plates.reduce((m, p) => Math.max(m, p.tier + 1), 0),
+        layers: depthOf(pileOf),
     };
 }
 
@@ -583,9 +588,10 @@ function demoReady(board, need) {
 // then one layer less (BOARD.layers.min at least), then the first board
 // the solver wins at all, then the board drawn with no letters swapped
 // (always won: taking its bolts in the order it was made spells the
-// round). The board says how many ways (`ways`), its deepest pile
-// (`layers`) and how many boards were drawn (`tries`). null for a round
-// that does not fit (fits).
+// round). A board passes only with a pile BOARD.layers.least deep (or as
+// deep as the layers it was drawn for, when fewer). The board says how
+// many ways (`ways`), its deepest pile (`layers`) and how many boards
+// were drawn (`tries`). null for a round that does not fit (fits).
 export function makeBoard(words, stage, rand = Math.random, { tray = BULBS, demo = false, newId = null } = {}) {
     const list = wordsOf(words);
     if (!fits(list, stage)) return null;
@@ -606,7 +612,7 @@ export function makeBoard(words, stage, rand = Math.random, { tray = BULBS, demo
         for (let t = 0; t < BOARD.tries; t++) {
             tries += 1;
             const p = pile(rows, total, layers, rand);
-            if (!p) continue;
+            if (!p || depthOf(p) < Math.min(layers, BOARD.layers.least)) continue;
             const lettered = lettering(p, need, spares, plain, rand, { demo });
             if (!lettered) continue;
             const board = boardOf(p, lettered.labels, meta, traySize);

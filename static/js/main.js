@@ -902,6 +902,8 @@ function onNext(extra = {}) {
         // or the safety key after rounds with none
         const all = loadProgress();
         const keys = recordKeys(state.progress, all, (state.themes || []).map((t) => t.name));
+        // (in the screw puzzle the bulbs still lit are its tray's free
+        // slots, BACKLOG B-248)
         const spare = recordBulbs(state.lives, results, round.size);
         setState({
             round: { ...round, results, cleared: progress.cleared, justCleared, keyEarned: keys.earned, spareEarned: spare.earned },
