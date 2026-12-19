@@ -1113,6 +1113,7 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
     - PROGRESSION.md: a new section "Coming back" (the day, the streak, the box and when it is ready, its gifts, `BOX`).
     - CLAUDE.md: a `daily.js` bullet, and daily.js joins players.js's list of save modules that import `keyOf`.
   - No screen change. Screenshots are not needed beyond the checklist's `play-empty.png` and B-243's `menu-theme.png`, both unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/150
 
 ### B-251 Lab decorations: the catalogue, the drawings and the store
 - why: gears have one job today (boosts, at most one per word), so the counter only grows. Decorations give them a second job and give the kid a lab of their own (ROADMAP M11: "Lab decorations bought with gears", approved 2026-11-02). This item makes the decorations' rules, their store and their drawings, tested before any screen shows them.
