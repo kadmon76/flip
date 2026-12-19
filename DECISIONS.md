@@ -3341,3 +3341,61 @@ Append-only. One entry per choice an agent made without asking (per ask-rule).
 - [judgment] skipped: DESIGN.md "Screen checklist", "No visible element of a screen below the header (a station, a picture, a machine) lies inside a header toggle's or the back arrow's tap area, at 360x740 and at 360x640." (the second review's). because: the checklist already has the header's line, and the case that raised it (the stage map's small machine, `pointer-events: none`) lost no tap and is fixed (fix round 2); widened to every screen below the header the line would reopen screens approved before without anyone having measured them against it.
 - files: CLAUDE.md, DESIGN.md.
 - reversible: yes.
+
+## 2026-12-19 — The record cleaned field by field (B-250)
+- chose: daily.js `clean` reads anything that is not a record (null, a string, a number, an array) as the empty record `{ played: null, streak: 0, opened: null, openedOn: null, boxes: 0 }`, and a broken field as the empty record's value for that field, keeping the record's own rules: `played` a real calendar day ('YYYY-MM-DD', `isDay`) or null; `streak` a whole number, at least 1 with a day played (a broken or 0 streak with a day reads 1) and 0 without; `opened` a day no later than `played`, else null; `openedOn` a day, only with `opened`; `boxes` a whole number, at least 1 once a box was opened.
+- because: the item says "anything broken reads as the empty record"; field by field it does so for each part while a broken streak or day never costs the boxes count (B-255's first-box coach reads it), as players.js and keys.js drop only what is corrupt. Nothing is ever taken from a player (BACKLOG M11).
+- considered: the whole record empty when any field is broken (a stray field would reset the boxes count and replay B-255's coach).
+- reversible: yes.
+
+## 2026-12-19 — The day before is counted on the calendar (B-250)
+- chose: `dayBefore(day)` takes a day off on the calendar in UTC (`Date.UTC(y, m - 1, d - 1)`), which has no daylight saving; `dayOf(date)` is the device's local `getFullYear`/`getMonth`/`getDate`. Days compare as strings ('YYYY-MM-DD' sorts as time does).
+- because: 24 hours off a local midnight misses a day where a day is 23 hours long: Jerusalem's 2026-03-28 (daylight saving starts 2026-03-27 02:00) and São Paulo's 2018-11-05 (midnight skipped) both give the day two before; the test shows that way's mistake and that `dayBefore` does not make it, in four time zones.
+- considered: month-length arithmetic by hand (the same result, more code); local `new Date(y, m, d - 1)` (right in practice, but at the mercy of the zone's rules on a day whose midnight is skipped).
+- reversible: yes.
+
+## 2026-12-19 — The streak with the clock set back (B-250)
+- chose: `streakOf(record, today)` is `streak` while `played` is today or yesterday, and also when `played` is later than today (the clock set back); else 0. `afterPlay` with a day before `played` changes nothing, as the item says, and `boxState` keeps a ready box ready.
+- because: the item's calls say "A clock set back changes nothing"; reading the acceptance's "else 0" literally, a phone set back a day would show the streak as 0 until the clock is right again, and B-254's lamps would go dark. Only the shown value is concerned; the record is never changed by a clock set back.
+- considered: 0 whenever `played` is not today or yesterday (the acceptance's line read on its own).
+- reversible: yes.
+
+## 2026-12-19 — Opening a box that is not ready does nothing (B-250)
+- chose: daily.js `open(today)` opens only a ready box (`boxState` 'ready') on a real day: `opened` becomes `played`, `openedOn` today, `boxes` one more, written. On any other box (waiting, opened, a double tap) it returns the record as it is and writes nothing. `played(today)` writes only when the record changes (the same day twice writes nothing), as bulbs.js `record` does.
+- because: the store keeps "at most one box" by itself, so a second tap or a caller's slip can never count a box twice or move `openedOn`; B-254's `onDayBox` calls it on a ready box only anyway.
+- considered: always applying it (as the item's one-line description reads), leaving the guard to B-254.
+- reversible: yes.
+
+## 2026-12-19 — The gift's draw and its seed (B-250)
+- chose:
+  - The seed: FNV-1a (32 bit) over `'<player id>|<day>'` (`seedOf`), into mulberry32 (`seeded`, `boxRand(player, day)`), with the box's day being its `played` (the day the box is from), not the day it is opened, so the same box gives the same gift whenever it is opened. With no `rand` given, `giftFor` uses `boxRand(null, played)`.
+  - mulberry32 is a copy in daily.js (8 lines), not an import of screw.js `seeded`: daily.js stays a save module importing only players.js `keyOf` and bulbs.js `SPARE_MAX`. A test checks it gives screw.js's numbers for the same seeds.
+  - The draw: one number picks the kind, walking gears, bulb, decor by their weights (a kind left out has 0 and its weight is added to gears); a second picks the decoration among those of the price (cheapest, or on a week's day dearest) in the order `notOwned` gives them. A malformed `notOwned` entry (no string id, no price) is ignored; `spares` that is not a whole number reads as 0; `n` is the streak, at least 1 (a record never played is day 1, never a week's day).
+  - The gears: `gearsOn(n)` = `min(maxGears, gears + perDay × (n − 1))`. With today's table it is the item's `gears + perDay × min(n − 1, maxGears − gears)` (4, 5, 6, 7, 8, 8, ...), and it keeps `maxGears` a cap if `perDay` is tuned above 1 (the item's formula would give 12 with `perDay` 2).
+  - Measured over 10,000 seeded boxes (5 players × 2000 days in a row, streak 3): gears 0.60, bulb 0.20, decor 0.20, each within ±0.03 of `BOX.weights`; with the bulb left out 0.8/0/0.2, with the decorations left out 0.8/0.2/0, both 1/0/0.
+- because: the item asks for a seeded draw from the player's id and the day, mulberry32 as screw.js's; the rest are gaps it leaves.
+- considered: seeding by the opening day (the same box could give another gift if opened later); a plain sum of the day and the player's number as the seed (neighbouring boxes would draw neighbouring seeds); importing screw.js.
+- exports beyond the item's list: `isDay`, `gearsOn`, `seeded`, `seedOf`, `boxRand` (the pure helpers B-254 and the tests use).
+- reversible: yes.
+
+## 2026-12-19 — main.js and state (B-250)
+- chose: main.js imports `load as loadDaily, played as recordDay, dayOf` (as bulbs.js's `record as recordBulbs`); `state.daily` is set at start-up (after the new-game record) and in `startAs`; `recordDay(dayOf(new Date()))` runs once in `onNext`'s round-end branch right after bulbs.js `record` (its return in the same setState as the round end), once in `bossPair` beside `recordBoss(..., true)` when the last pair is found (into the same patch), and once in `bossEscape` beside `recordBoss(..., false)`. A round or a boss left with the back arrow calls none of them. state.js starts `daily` as the empty record.
+- reversible: yes.
+
+## 2026-12-19 — Doc lines, code comments and files (B-250)
+- The item asks for the docs; edited as it lists them, for the human to read on review: PROGRESSION.md a new section "Coming back" (after "Guardrails": the day, the streak, the box and when it is ready, its gifts, `BOX`); CLAUDE.md a `daily.js` bullet (after bulbs.js's) and daily.js in players.js's list of save modules that import `keyOf`.
+- code comments: main.js's header (the days played), state.js (`daily`). No rule changed, so no old wording to chase. players.js's own comment naming four save modules was already incomplete before this item and is left as it is.
+- files: new static/js/daily.js; changed static/js/main.js, static/js/state.js, spelling_game/tests.py, PROGRESSION.md, CLAUDE.md, DECISIONS.md; screenshots .agent/screenshots/B-250/.
+- reversible: yes (doc lines).
+
+## 2026-12-19 — Tests and screenshots (B-250)
+- tests (876, all passing; 19 new in DailyTests, run through node with `TZ=Asia/Jerusalem`, and São Paulo, Auckland and UTC where named): `dayOf` near midnight, the night daylight saving starts and ends, and where midnight is skipped; `dayBefore` at month and year ends, leap years, daylight-saving days in four zones (and the 24-hour way's mistake there); `clean`; `afterPlay` (a first play, the same day, the next day, a gap, the clock set back, a year end, a spring-forward day); `streakOf`; `boxState` (ready after a play, still ready past midnight, opened, waiting the next day, yesterday's box opened today then today's round, three days played and one box, never two at once through the store); `giftFor` (the 7th, 14th and 21st days, the weights over 10,000 seeded boxes within ±0.03, no bulb at `SPARE_MAX`, no decoration when all are owned and 16 gears on a week's day, the gears 4 to 8 by the streak, the cheapest and dearest price left, the same seed the same gift, mulberry32 as screw.js's); `BOX`; `load`, `played` and `open` with a storage that throws (on every call, on reading `localStorage` itself, on writes only); two players kept apart; only daily.js names its key, no DOM, its imports; main.js through RoundBulbsTests' and BossTests' harnesses with the real daily.js: a round its last bulb ended records once (after bulbs.js, before the round end's gears), a word in the middle and the back arrow nothing; a boss won (at its last pair) and lost (at the vent) once each, nothing more to the end card, a boss left nothing even when his time comes; the wiring, the state and the docs. A mutation run (`BOX.gears` 5, `dayBefore` 24 hours off local midnight) fails 4 of them. Updated: RoundBulbsTests (its onNext harness has the day's stand-ins and its call lists `['day', 'today']` after the bulbs; `test_docs` reads the new keyOf list), BossTests' beats harness, ScrewPlayTests' and GearsTests' round-end harnesses (the day's stand-ins).
+- screenshots (`.agent/screenshots/B-250/`, 360x740 saved at 2x, headless Chromium against runserver, a throwaway copy of `tools/shot.mjs` in /tmp/b250 that prints the page's values, not committed; a tutored player, fox, whose `flip.daily.v1@p1` holds a ready box (played 2026-12-18, a 3-day streak, not opened)): `menu-theme.png` 2.84 s after the theme screen (the player card tapped): unchanged from B-243's apart from the header B-245 changed and the player's picture, nothing of the box; `play-empty.png` 905 ms after the picture's lock (animals station 1, classic, pig, 3 bulbs): unchanged. scrollWidth/scrollHeight 360/740 on both.
+- real flow, read from the page (not a screenshot): a round left with the back arrow left the record as it was; the next round, its last word answered and the dome pressed, reached the round end with `state.daily` and the store both `{ played: '2026-12-19', streak: 4, opened: null, openedOn: null, boxes: 0 }` (the day before was played, so 3 became 4).
+- reversible: n/a.
+
+## 2026-12-19 — Rule suggestions from the B-250 review (B-250)
+- chose: the reviewer's three [housekeeping] lines applied verbatim to BACKLOG.md's B-250 acceptance, so it states what was built: `streakOf` is `streak` while `played` is today or yesterday "(or later than today: the clock set back changes nothing)"; the gears are `min(maxGears, gears + perDay × (n − 1))`, so 4 to 8; `open(today)` acts "on a ready box only" and "anything else writes nothing".
+- chose: the [judgment] suggestion for B-254 applied: its `onDayBox` line now passes `boxRand(state.player, state.daily.played)` as `giftFor`'s `rand`. Why: B-250's own acceptance says the box's draw is seeded from the player's id and the day, and `giftFor`'s fallback seed (with no `rand`) leaves the id out, so without this line two players' boxes of the same day would give the same gift. `state.player` is the current player's id string (players.js `current`), as `boxRand` expects. It agrees with ROADMAP.md M11, CLAUDE.md and the human's decisions; no rule of play changes.
+- not fixed (reviewer's minor findings, PASS): `giftFor(record, null)` throws (only `undefined` takes the `{}` default; no caller passes null), and players.js's comment still names 4 of the save modules that use `keyOf` (already behind before this item). Left for the item that next touches them.
+- reversible: yes (doc lines).

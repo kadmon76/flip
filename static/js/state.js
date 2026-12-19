@@ -63,6 +63,15 @@ export const state = {
     // after each round's record. Which themes are locked and how many keys
     // are held are keys.js keysView of it and state.progress.
     keys: { opened: [], bonus: 0, dry: 0 },
+    // The player's days as daily.js load() reads them ({ played, streak,
+    // opened, openedOn, boxes }; BACKLOG B-250, PROGRESSION.md "Coming
+    // back"): main.js sets it at start-up, when a player starts (startAs),
+    // and to daily.js played()'s return when a round reaches its end and
+    // when a boss ends (won or lost). The streak and the day's box are
+    // daily.js streakOf and boxState of it; nothing shows them yet (the
+    // box is BACKLOG B-254). daily.js stays the only reader and writer of
+    // the stored record.
+    daily: { played: null, streak: 0, opened: null, openedOn: null, boxes: 0 },
     // The data file of the round's theme ({ "cat": { image, audio, stage,
     // break }, ... }), set by startRound with the round and kept to its
     // round-end screen (the round's stage's words, progress.js afterRound;
