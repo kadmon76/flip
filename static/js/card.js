@@ -1,6 +1,6 @@
 // card.js — renders the play screen from state: the picture on the TV
-// screen, the round's bulbs (BACKLOG B-231) and split-flap counter on the
-// brass plate, the slots on the rail (#letter-boxes) and the letter blocks on the bench
+// screen, the round's bulbs (BACKLOG B-231; in the screw puzzle its tray,
+// B-248) and split-flap counter on the brass plate, the slots on the rail (#letter-boxes) and the letter blocks on the bench
 // (#letter-tray). Tile elements are keyed by tile id and kept alive
 // across renders: they are moved between their bench spot and the slots,
 // never recreated, so a re-render can't destroy a tile that is mid-drag.
@@ -23,7 +23,8 @@ export function renderCard(state) {
     const { current, lives, round } = state;
 
     renderImage(current);
-    renderHearts(lives, round.bulbs);
+    if (current.screw && round.board) renderTray(round.board);
+    else renderHearts(lives, round.bulbs);
     renderCounter(round);
     // A runner word (BACKLOG B-239, `current.row`) shows no slots until it
     // is answered (its gate passed, or revealed): their count would give
@@ -49,17 +50,17 @@ export function renderCard(state) {
 
     // Placed tiles live inside their box, upright; a locked one (class
     // `locked`: the riveted brass look in game.css, BACKLOG B-211) cannot
-    // be moved… On the screw puzzle (BACKLOG B-236, `current.panel`) every
+    // be moved… On the screw puzzle (BACKLOG B-248, `current.screw`) every
     // letter in a slot is locked, as nothing there moves a letter once it
-    // is in, but only the given letter and his letter (`hint`) wear the
-    // brass look: the kid's bolts and a reveal's look like placed blocks.
-    // So do a runner word's letters, which its gate put there (BACKLOG
-    // B-239).
+    // is in, but only the given letter wears the brass look: the letters
+    // from its bolts and its tray look like placed blocks. So do a runner
+    // word's letters, which its gate put there (BACKLOG B-239), but his
+    // letter (`hint`).
     const boxes = $('letter-boxes').children;
     const locked = new Set();
     const given = new Set(current.tray.filter((t) => t.given).map((t) => t.id));
     slots.forEach((slot, i) => {
-        const brass = isLocked(slot) && (!(current.panel || current.row) || !!slot.hint || given.has(slot.tileId));
+        const brass = isLocked(slot) && (!(current.screw || current.row) || !!slot.hint || given.has(slot.tileId));
         boxes[i].classList.toggle('filled', !!slot);
         boxes[i].classList.toggle('locked', brass);
         if (isLocked(slot)) locked.add(slot.tileId);
@@ -78,7 +79,7 @@ export function renderCard(state) {
     // Nothing drags on the screw puzzle: its letters come from its bolts;
     // nor on the runner (BACKLOG B-239): its letters come from its gate.
     const play = current.status === 'playing' || current.status === 'wrong';
-    setDragEnabled(play && !current.panel && !current.row, new Set([...locked, ...gone]));
+    setDragEnabled(play && !current.screw && !current.row, new Set([...locked, ...gone]));
 }
 
 // No alt text: it would be English on screen if the picture failed to
@@ -102,8 +103,45 @@ function renderHearts(lives, count) {
     while (row.children.length > n) row.lastElementChild.remove();
     while (row.children.length < n) row.appendChild(document.createElement('span'));
     row.dataset.count = String(n);
+    row.classList.remove('is-tray');
     Array.from(row.children).forEach((heart, i) => {
         heart.classList.toggle('lost', i >= lives);
+        heart.classList.remove('last-free');
+        heart.querySelectorAll('.tray-letter').forEach((el) => el.remove());
+    });
+}
+
+// The screw puzzle's tray (BACKLOG B-248): the round's bulbs are its slots
+// (board.tray, one per bulb, as many as the round started with). A slot
+// holding a letter is a dark bulb with the letter on it (a cream disc,
+// keyed by its bolt id: screwfx.js flies it in and out), a free one a lit
+// bulb; while one slot is left it pulses gently (`last-free`, game.css).
+// The discs are a DOM cache, made and removed as the tray's slots fill and
+// free.
+function renderTray(board) {
+    const row = $('tv-bulbs');
+    if (!row) return;
+    const n = board.tray.length;
+    while (row.children.length > n) row.lastElementChild.remove();
+    while (row.children.length < n) row.appendChild(document.createElement('span'));
+    row.dataset.count = String(n);
+    row.classList.add('is-tray');
+    const left = board.tray.filter((id) => id === null).length;
+    Array.from(row.children).forEach((bulb, i) => {
+        const id = board.tray[i];
+        bulb.classList.toggle('lost', id !== null);
+        bulb.classList.toggle('last-free', id === null && left === 1);
+        let disc = bulb.querySelector(':scope > .tray-letter');
+        if (disc && disc.dataset.bolt !== id) {
+            disc.remove();
+            disc = null;
+        }
+        if (id === null || disc) return;
+        disc = document.createElement('i');
+        disc.className = 'tray-letter';
+        disc.dataset.bolt = id;
+        disc.textContent = board.bolts[id].letter;
+        bulb.appendChild(disc);
     });
 }
 

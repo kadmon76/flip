@@ -1488,7 +1488,7 @@ class CharacterTests(TestCase):
             'tutorialWave', 'tutorialDrag', 'tutorialPress', 'tutorialDone', 'greet',
             'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'stageCleared', 'keyEarned', 'themeOpen', 'stagesShown',
             'speakerLocked', 'hintGiven', 'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
-            'boltPlaced', 'plateFell', 'gateHint', 'runnerBump', 'runnerLane', 'runnerDemo'])
+            'boltPlaced', 'trayLetter', 'traySnap', 'trayFull', 'plateFell', 'gateHint', 'runnerBump', 'runnerLane', 'runnerDemo'])
         # the idle peek: up to his eyes, looks left, right and ahead, sinks again
         # (B-224: a whisper of pool `peek`, only while he is quiet)
         self.assertEqual(self.run_node("out(c.PEEK);"), {'wait': 1.6, 'every': 4.8, 'steps': [
@@ -1607,9 +1607,9 @@ class CharacterTests(TestCase):
             # the boss's (B-232): its sounds are made in code by its beats
             # (audio.js bossSounds), none of his clips
             'bossIn': [], 'bossReady': [], 'bossPair': [], 'bossFix': [], 'bossOops': [], 'bossWon': [], 'bossLost': [],
-            # the screw puzzle's (B-236): its sounds are made in code by its
-            # motion (audio.js screwSound), none of his clips
-            'boltPlaced': [], 'plateFell': [],
+            # the screw puzzle's (B-236, B-248): its sounds are made in code
+            # by its motion (audio.js screwSound), none of his clips
+            'boltPlaced': [], 'plateFell': [], 'trayLetter': [], 'traySnap': [], 'trayFull': [],
             # the runner's point at the glowing gate (B-239): no clip; nor
             # its bump and its lane change (B-240): its sounds are made in
             # code by its motion (audio.js runnerSound)
@@ -1923,8 +1923,11 @@ class PuppetTests(TestCase):
             'bossIn': ['gasp'], 'bossReady': ['rest'], 'bossPair': ['pump'], 'bossFix': ['pointUp'], 'bossOops': ['shrug'],
             'bossWon': ['pump2'], 'bossLost': ['cover'],
             # the screw puzzle (B-236): rest as a letter bolt lands, and as
-            # a plate falls (his glance), or a gasp (his excited look)
+            # a plate falls (his glance), or a gasp (his excited look); B-248:
+            # a letter to the tray, his chin (his "hmm") or rest (his glance),
+            # a fist up as letters snap from it, covering his eyes as it is full
             'boltPlaced': ['rest'], 'plateFell': ['rest', 'gasp'],
+            'trayLetter': ['chin', 'rest'], 'traySnap': ['pump'], 'trayFull': ['cover'],
             # the runner (B-239): his point at the glowing gate, up, ahead
             # (his pointing-up mitten) or down
             'gateHint': ['pointUp', 'pointUp', 'point'],
@@ -3428,12 +3431,16 @@ class StageTests(TestCase):
     def test_the_stage_is_fixed_for_the_round(self):
         start = self.main_function('startRound')
         self.assertIn("import { stagesOf } from './stage.js';", (self.JS / 'main.js').read_text())
-        self.assertIn('round: { index: 0, size: ROUND_SIZE, stage, bulbs, results: [], cleared: [], justCleared: false, keyEarned: false,'
-                      ' spareEarned: false, game },', start)
+        # (as many words as the round has: five, or the screw puzzle's that
+        # fit its board, BACKLOG B-248)
+        self.assertIn('const round = { index: 0, size: words.length, stage, bulbs, results: [], cleared: [], justCleared: false, keyEarned: false,'
+                      ' spareEarned: false, game };', start)
+        self.assertIn('round: board ? { ...round, board } : round,', start)
         # each word starts through the round's game (BACKLOG B-233,
         # main.js PLAYS: classic's is makeWord with the round's stage)
         self.assertIn('current: playOf(game).word(words[0], stage, { data, lane: 1 }),', start)
-        self.assertIn('pickRound(data, ROUND_SIZE, stage, missedWords(name), progress.solved)', start)
+        self.assertIn('const pick = (size) => pickRound(data, size, stage, missedWords(name), progress.solved);', start)
+        self.assertIn('const words = (served || pick(ROUND_SIZE))', start)
         self.assertIn('current: playOf(round.game).word(words[nextIndex], state.round.stage, { data: state.data, lane: current.lane }),', self.main_function('onNext'))
         self.assertIn('word: (entry, stage) => makeWord(entry, stage, newTileId),', self.code('main.js'))
         # nothing else writes a round's stage; leaving a round clears it
@@ -3837,11 +3844,15 @@ class StageStartTests(TestCase):
         self.assertNotIn('makeCurrent', main)
         self.assertNotIn('shuffle', main)
         start = self.function('startRound')
-        self.assertIn('pickRound(data, ROUND_SIZE, stage, missedWords(name), progress.solved)', start)
+        self.assertIn('const pick = (size) => pickRound(data, size, stage, missedWords(name), progress.solved);', start)
+        self.assertIn('const words = (served || pick(ROUND_SIZE))', start)
         # through the round's game (BACKLOG B-233, main.js PLAYS)
         self.assertIn('current: playOf(game).word(words[0], stage, { data, lane: 1 }),', start)
-        self.assertIn('round: { index: 0, size: ROUND_SIZE, stage, bulbs, results: [], cleared: [], justCleared: false, keyEarned: false,'
-                      ' spareEarned: false, game },', start)
+        # (as many words as the round has: five, or the screw puzzle's that
+        # fit its board, BACKLOG B-248)
+        self.assertIn('const round = { index: 0, size: words.length, stage, bulbs, results: [], cleared: [], justCleared: false, keyEarned: false,'
+                      ' spareEarned: false, game };', start)
+        self.assertIn('round: board ? { ...round, board } : round,', start)
         nxt = self.function('onNext')
         self.assertIn('current: playOf(round.game).word(words[nextIndex], state.round.stage, { data: state.data, lane: current.lane }),', nxt)
         self.assertIn('word: (entry, stage) => makeWord(entry, stage, newTileId),', self.code('main.js'))
@@ -3855,15 +3866,15 @@ class StageStartTests(TestCase):
         self.assertIn('const bench = current.tray.filter((t) => !t.given);', card)
         self.assertIn('const spots = renderSpots(bench.length);', card)
         self.assertIn('bench.forEach((t, i) => {', card)
-        # the screw puzzle's (B-236, a word with `panel`): every letter in a
-        # slot is locked, but only the given letter and his wear the look
-        self.assertIn("const brass = isLocked(slot) && (!(current.panel || current.row) || !!slot.hint || given.has(slot.tileId));", card)
+        # the screw puzzle's (B-236, B-248: a word marked `screw`): every
+        # letter in a slot is locked, but only the given letter wears the look
+        self.assertIn("const brass = isLocked(slot) && (!(current.screw || current.row) || !!slot.hint || given.has(slot.tileId));", card)
         self.assertIn("boxes[i].classList.toggle('locked', brass);", card)
         self.assertIn("if (isLocked(slot)) locked.add(slot.tileId);", card)
         # a block the clean-up boost took away (B-219) can't be dragged
         # either; nothing drags on the screw puzzle
         self.assertIn("const play = current.status === 'playing' || current.status === 'wrong';", card)
-        self.assertIn("setDragEnabled(play && !current.panel && !current.row, new Set([...locked, ...gone]));", card)
+        self.assertIn("setDragEnabled(play && !current.screw && !current.row, new Set([...locked, ...gone]));", card)
 
     def test_the_locked_look(self):
         css = re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
@@ -5299,12 +5310,13 @@ class MissedWordsTests(TestCase):
     def test_main_picks_with_the_themes_missed_words_and_records_only_at_the_round_end(self):
         main = self.code('main.js')
         self.assertIn("import { wordsFor as missedWords, record as recordMissed } from './missed.js';", main)
-        self.assertIn('pickRound(data, ROUND_SIZE, stage, missedWords(name), progress.solved)', self.function('startRound'))
+        self.assertIn('const pick = (size) => pickRound(data, size, stage, missedWords(name), progress.solved);', self.function('startRound'))
+        self.assertIn('const words = (served || pick(ROUND_SIZE))', self.function('startRound'))
         # recorded once, in onNext's round-end branch, before the screen
         # changes; a round left with the back button records nothing
         self.assertEqual(main.count('recordMissed('), 1)
         nxt = self.function('onNext')
-        end = nxt.index('if (roundOver(state.lives, round.index, round.size)) {')
+        end = nxt.index('if (play.over ? play.over() : roundOver(state.lives, round.index, round.size)) {')
         rec = nxt.index('recordMissed(state.theme, results);')
         self.assertLess(end, rec)
         self.assertLess(rec, nxt.index("screen: 'round-end'"))
@@ -5555,7 +5567,7 @@ class LockedLookTests(TestCase):
         # one look for every locked letter: card.js sets the class from the
         # slot's flag (drag.js isLocked), and nothing else sets it (on the
         # screw puzzle, B-236, only for the given letter and his)
-        self.assertIn("const brass = isLocked(slot) && (!(current.panel || current.row) || !!slot.hint || given.has(slot.tileId));", self.code('card.js'))
+        self.assertIn("const brass = isLocked(slot) && (!(current.screw || current.row) || !!slot.hint || given.has(slot.tileId));", self.code('card.js'))
         self.assertIn("boxes[i].classList.toggle('locked', brass);", self.code('card.js'))
         self.assertIn('return !!(slot && slot.locked);', self.function('isLocked', 'drag.js'))
         for f in sorted(self.JS.glob('*.js')):
@@ -7198,7 +7210,8 @@ class ProgressTests(TestCase):
         self.assertIn("import { forTheme as progressFor, currentStage, record as recordProgress, load as loadProgress, stations, recordBoss, bossLossesOf } from './progress.js';", main)
         start = self.function('startRound')
         self.assertIn('const stage = chosen === null ? currentStage(data, progress) : chosen;', start)
-        self.assertIn('pickRound(data, ROUND_SIZE, stage, missedWords(name), progress.solved)', start)
+        self.assertIn('const pick = (size) => pickRound(data, size, stage, missedWords(name), progress.solved);', start)
+        self.assertIn('const words = (served || pick(ROUND_SIZE))', start)
         self.assertIn('        data,\n', start)
         # play again starts a round of the theme's current stage: the same
         # startRound, so after a clear it is the next stage
@@ -7207,7 +7220,7 @@ class ProgressTests(TestCase):
         # words, before the screen changes; the round keeps the result
         self.assertEqual(main.count('recordProgress('), 1)
         nxt = self.function('onNext')
-        end = nxt.index('if (roundOver(state.lives, round.index, round.size)) {')
+        end = nxt.index('if (play.over ? play.over() : roundOver(state.lives, round.index, round.size)) {')
         rec = nxt.index('const { progress, justCleared } = recordProgress(state.theme, state.data, round.stage, results);')
         self.assertLess(end, rec)
         self.assertLess(nxt.index('recordMissed(state.theme, results);'), rec)
@@ -7738,8 +7751,9 @@ class StruggleSwapTests(TestCase):
         self.assertIn("import { pickRound, makeWord, swapForStruggle } from './round.js';", main)
         self.assertEqual(main.count('swapForStruggle('), 1)
         nxt = self.function('onNext')
-        other = nxt.index('} else {', nxt.index('if (roundOver(state.lives, round.index, round.size)) {'))
-        call = nxt.index('const words = swapForStruggle(state.words, round.index, results, state.data, round.stage, progressFor(state.theme).solved);')
+        other = nxt.index('} else {', nxt.index('if (play.over ? play.over() : roundOver(state.lives, round.index, round.size)) {'))
+        # the screw puzzle keeps its words (BACKLOG B-248: they are all on its board)
+        call = nxt.index('const words = play.keepsWords ? state.words : swapForStruggle(state.words, round.index, results, state.data, round.stage, progressFor(state.theme).solved);')
         self.assertLess(other, call)
         branch = nxt[call:]
         self.assertLess(branch.index('setState({'), branch.index('            words,\n'))
@@ -10279,7 +10293,7 @@ class MomentLinesTests(TestCase):
             " speakerLocked: L('speakerLocked'),"
             " boosts: ['remember', 'first', 'cleanup', null].map((k) => L('boostGiven', { boostKind: k })),"
             " correct: L('correct'), streak: L('streak'),"
-            " none: ['blockPlaced', 'blockReturned', 'filled', 'boltPlaced', 'plateFell', 'nope'].map((m) => L(m)),"
+            " none: ['blockPlaced', 'blockReturned', 'filled', 'boltPlaced', 'plateFell', 'trayLetter', 'traySnap', 'trayFull', 'nope'].map((m) => L(m)),"
             " ifQuiet: Object.keys(C.MOMENTS).filter((m) => C.MOMENTS[m].ifQuiet), peekQuiet: C.PEEK.ifQuiet,"
             " letter: Object.keys(C.MOMENTS).filter((m) => C.MOMENTS[m].letter).map((m) => [m, C.MOMENTS[m].letter]),"
             " sounds: Object.fromEntries(Object.keys(C.MOMENTS).map((m) => [m, C.MOMENTS[m].sound])) });")
@@ -10297,7 +10311,7 @@ class MomentLinesTests(TestCase):
         self.assertEqual(res['speakerLocked'], ['no-gears'])
         self.assertEqual(res['boosts'], [['boost-slot'], ['boost-first'], ['boost-clean'], []])
         self.assertEqual([res['correct'], res['streak']], [['gag', 'correct'], ['streak', 'gag', 'correct']])
-        self.assertEqual(res['none'], [[], [], [], [], [], []])
+        self.assertEqual(res['none'], [[], [], [], [], [], [], [], [], []])
         # the moments that come on their own; the letter's slot field
         self.assertEqual(res['ifQuiet'], ['picture', 'filledNudge', 'kidIdle', 'domeNudge'])
         self.assertTrue(res['peekQuiet'])
@@ -10313,9 +10327,9 @@ class MomentLinesTests(TestCase):
             'hintGiven': None, 'boostGiven': None, 'domeNudge': None,
             # the boss's (B-232): no clip and no line, his voice there is only the words
             'bossIn': None, 'bossReady': None, 'bossPair': None, 'bossFix': None, 'bossOops': None, 'bossWon': None, 'bossLost': None,
-            # the screw puzzle's (B-236): no clip and no line; its sounds are
-            # made in code (audio.js screwSound)
-            'boltPlaced': None, 'plateFell': None,
+            # the screw puzzle's (B-236, B-248): no clip and no line; its
+            # sounds are made in code (audio.js screwSound)
+            'boltPlaced': None, 'plateFell': None, 'trayLetter': None, 'traySnap': None, 'trayFull': None,
             # the runner's point at the glowing gate (B-239): no clip, no line;
             # nor its bump and lane change (B-240: its sounds are made in
             # code, audio.js runnerSound)
@@ -10836,14 +10850,14 @@ class QuietRobotTests(TestCase):
         self.assertLessEqual(set(rows), set(moments) | {'peek'})
         # the moments with no voice of his: the swipe's, the tutorial wave,
         # the boss's (B-232: his voice there is only the words he reads,
-        # audio.js bossSay), the screw puzzle's (B-236: no lines) and the
+        # audio.js bossSay), the screw puzzle's (B-236, B-248: no lines) and the
         # runner's point at the glowing gate (B-239: no line), its bump and
         # its lane change (B-240: poses only), and the stage map's point at
         # the station played next (B-243: no line)
         self.assertEqual(sorted(set(moments) - set(rows)), ['blockPlaced', 'blockReturned', 'boltPlaced', 'bossFix', 'bossIn', 'bossLost',
                                                             'bossOops', 'bossPair', 'bossReady', 'bossWon', 'filled', 'filledEarly',
                                                             'gateHint', 'plateFell', 'runnerBump', 'runnerDemo', 'runnerLane',
-                                                            'stagesShown'])
+                                                            'stagesShown', 'trayFull', 'trayLetter', 'traySnap'])
 
     def test_says_line_at_fixed_draws(self):
         res = self.run_character(
@@ -14184,7 +14198,9 @@ class RoundBulbsTests(TestCase):
         self.assertIn('lives: bulbs,', start)
         self.assertIn('stage, bulbs, results: [],', start)
         nxt = self.function('onNext')
-        self.assertIn('if (roundOver(state.lives, round.index, round.size)) {', nxt)
+        # (a game with its own round end, the screw puzzle's full tray,
+        # BACKLOG B-248, ends it through its play's `over`)
+        self.assertIn('if (play.over ? play.over() : roundOver(state.lives, round.index, round.size)) {', nxt)
         self.assertLess(nxt.index('recordKeys('), nxt.index('const spare = recordBulbs(state.lives, results, round.size);'))
         self.assertIn('spareEarned: spare.earned', nxt)
         # the round's bulbs carry on to the next word
@@ -15872,7 +15888,7 @@ class GamesTests(TestCase):
         guard = start.index('if (state.screen !== from || state.theme !== name) {')
         self.assertLess(guard, start.index('recordGame(game);'))
         self.assertIn('const had = state.newgame ? state.newgame.moments : [];', start)
-        self.assertIn('const game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes, GAMES, had), state.progress),'
+        self.assertIn('let game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes, GAMES, had), state.progress),'
                       ' loadLastGame());', start)
 
     def test_every_game_has_its_play_and_its_moments_and_the_taps_go_to_the_rounds_game(self):
@@ -15888,11 +15904,16 @@ class GamesTests(TestCase):
         for line in ('dome: onDome,', 'lever: onLever,', 'speak: onSpeak,', 'boost: onBoost,', 'boostPick: onBoostPick,',
                      'boostSlot: onBoostSlot,', 'boostClose: onBoostClose,'):
             self.assertIn(line, plays, line)
-        # the screw puzzle (B-236): its words, a bolt's tap, the speaker and
-        # the dome as "next" only; no lever, no boosts
+        # the screw puzzle (B-236, B-248): its words (on the round's board),
+        # each word's start (the tray's letters snap), a bolt's tap, the
+        # speaker and the dome as "next" only, its own round end (a full
+        # tray, screw.js roundEnds) and its words kept (no struggle swap);
+        # no lever, no boosts
         screw = plays[plays.index('\n    screw: {'):plays.index('\n    runner: {')]
         self.assertEqual([ln.strip() for ln in screw.strip().splitlines()[1:]],
-                         ['word: screwPlayWord,', 'bolt: onBolt,', 'speak: onSpeak,', 'dome: onScrewDome,', '},'])
+                         ['word: (entry, stage) => boardWord(entry, stage, newTileId),', 'begin: screwBegin,', 'bolt: onBolt,',
+                          'speak: onSpeak,', 'dome: onScrewDome,', 'over: () => roundEnds(state.current, state.round.index, state.round.size),',
+                          'keepsWords: true,', '},'])
         # the runner (B-239): its words, a lane's tap and a swipe, the
         # speaker and the dome as "next" only; no lever, no boosts
         runner = plays[plays.index('\n    runner: {'):]
@@ -15913,8 +15934,10 @@ class GamesTests(TestCase):
             self.assertEqual(len(re.findall(rf'\b{name}\b(?!\()', main.replace(f'function {name}(', ''))), 1, name)
         # the speaker: classic's, the screw puzzle's and the runner's
         self.assertEqual(len(re.findall(r'\bonSpeak\b(?!\()', main.replace('function onSpeak(', ''))), 3)
-        # the result is written only by settle and onNext's fallback, both through resultOf
-        self.assertEqual(main.count('resultOf('), 2)
+        # the result is written only by settle and onNext's fallbacks (the
+        # word on screen; B-248: the words a full tray left unplayed), all
+        # through resultOf
+        self.assertEqual(main.count('resultOf('), 3)
         self.assertEqual(len(re.findall(r'results\[round\.index\] = ', main)), 2)
         self.assertIn('const settled = settle({ word: current.word, correct, clean, boosted });', self.function('onCheck'))
         # the boss is untouched: leaving a round for it clears the game
@@ -15969,109 +15992,62 @@ class GamesTests(TestCase):
 
 
 class ScrewTests(TestCase):
-    """The screw puzzle's pure part (BACKLOG B-235, M8a; PROGRESSION.md
-    "Games"): static/js/screw.js. The panel maker (makePanel) on every word
-    of static/data/*.json, on every stage, over 50 seeds: solvable in the
-    word's order whichever bolt of a doubled letter is taken, a covered
-    letter from the second on, everything in the box and out of the robot's
-    corner, the same seed the same panel; the plain layout it falls back to;
-    the word (screwWord: classic's shape plus the panel); the transitions
-    (tapBolt per kind, doubled letters, the given first letter, extras as
-    wrong bolts, plates falling and uncovering, hintPlan and hintBolt from a
-    covered next letter, revealAll), all through node; purity and the
-    docs."""
+    """The screw puzzle's pure part (BACKLOG B-248, which replaces B-235's
+    panel per word; PROGRESSION.md "Games"): static/js/screw.js. The board
+    maker (makeBoard) on every theme of static/data/*.json, on every stage,
+    over 50 seeds, with the round's words as the game picks them (round.js
+    pickRound, screw.js fitRound) and a tray of 3, 4 or 5: won with that
+    tray (a play through the transitions themselves), in 2 ways at least
+    (the solver), in its box, out of the robot's corner, no plate edge
+    across a bolt's head, at most 12 bolts free, the round's letters and up
+    to 2 spares of them, the same seed the same board; the round's words
+    that fit (fitRound); the solver; the word (boardWord); the transitions
+    on a hand-made board (tapBolt per kind, the tray and its snaps, a new
+    word's snaps, a tray of 3 and of 4, a letter that finds it full,
+    roundEnds), all through node; purity and the docs."""
 
     ROOT = Path(__file__).resolve().parent.parent
     JS = ROOT / 'static' / 'js'
 
-    PRELUDE = """
-        const out = (v) => console.log(JSON.stringify(v));
-        // a seeded random (mulberry32), so the runs are the same every time
-        const seeded = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    # A hand-made board (BOARD's sites: column c at 10 + 16c, row r at
+    # 7.25 + 14.5r; a plate's box its cells' inset by BOARD.inset): words
+    # cat and dog; p1 (a plain bolt, b1) covers p0's `o` (b0); the others
+    # one bolt a plate, free: c (b2), a (b3), t (b4), d (b5), g (b6) and a
+    # spare a (b7). `word(w)` a word of it (stage 2), `taps` taps in turn.
+    HAND = """
         let seq = 0;
         const newId = () => `t${++seq}`;
-        const STAGES = [1, 2, 3, 4, 5, 'long'];
-        const R = S.PANEL.radius;
-        const nextLetter = (cur) => cur.word[cur.placed.findIndex((p) => !p)];
+        const site = (c, r) => ({ x: 10 + 16 * c, y: 7.25 + 14.5 * r });
+        const plate = (id, layer, c0, c1, r0, r1, bolts) => ({ id, x: 10 + 16 * c0 - 8 + 0.9, y: 14.5 * r0 + 0.75,
+            w: 16 * (c1 - c0 + 1) - 1.8, h: 14.5 * (r1 - r0 + 1) - 1.5, layer, tier: layer, bolts });
+        const bolt = (id, letter, c, r, p) => ({ id, letter, ...site(c, r), plate: p });
+        const HAND = (tray = 3) => ({
+            frame: 'tall', rows: 5, words: ['cat', 'dog'], given: false, layers: 2, ways: 2, tries: 1, cup: [], fallen: [], snaps: 0,
+            tray: new Array(tray).fill(null),
+            plates: [plate('p0', 0, 0, 0, 0, 0, ['b0']), plate('p1', 1, 0, 1, 0, 0, ['b1']), plate('p2', 2, 2, 2, 0, 0, ['b2']),
+                plate('p3', 3, 3, 3, 0, 0, ['b3']), plate('p4', 4, 4, 4, 0, 0, ['b4']), plate('p5', 5, 5, 5, 0, 0, ['b5']),
+                plate('p6', 6, 0, 0, 1, 1, ['b6']), plate('p7', 7, 1, 1, 1, 1, ['b7'])],
+            bolts: { b0: bolt('b0', 'o', 0, 0, 'p0'), b1: bolt('b1', null, 1, 0, 'p1'), b2: bolt('b2', 'c', 2, 0, 'p2'),
+                b3: bolt('b3', 'a', 3, 0, 'p3'), b4: bolt('b4', 't', 4, 0, 'p4'), b5: bolt('b5', 'd', 5, 0, 'p5'),
+                b6: bolt('b6', 'g', 0, 1, 'p6'), b7: bolt('b7', 'a', 1, 1, 'p7') },
+        });
+        const word = (w, stage = 2) => S.boardWord({ word: w, image: `/${w}.webp`, audio: `/${w}.mp3` }, stage, newId);
+        const taps = (board, cur, ids, o) => { const kinds = []; for (const id of ids) { const r = S.tapBolt(board, cur, id, o);
+            kinds.push(r.kind); board = r.board; cur = r.current; } return [kinds, board, cur]; };
         const letters = (cur) => cur.placed.map((p) => (p ? p.letter : '-')).join('');
-        // The solver of the acceptance: it taps only free bolts, the next
-        // letter's when one is free (each of them in turn, so every choice of
-        // a doubled letter is played), else a plain bolt. Returns how many
-        // plays got stuck (or a wrong kind), each play ending spelled.
-        const solve = (cur) => {
-            if (S.spelled(cur)) return letters(cur) === cur.word ? 0 : 1;
-            const free = S.free(cur.panel);
-            const mine = free.filter((id) => cur.panel.bolts[id].letter === nextLetter(cur));
-            if (mine.length) return mine.reduce((n, id) => { const r = S.tapBolt(cur, id); return n + (r.kind === 'letter' ? solve(r.current) : 1); }, 0);
-            const plain = free.find((id) => cur.panel.bolts[id].letter === null);
-            if (plain === undefined) return 1;
-            const r = S.tapBolt(cur, plain);
-            return r.kind === 'plain' ? solve(r.current) : 1;
-        };
-        // What a panel must be (BACKLOG B-235), as a list of what it is not.
-        const faults = (word, stage, p) => {
-            const bad = [];
-            const rules = { 1: [true, 0], 2: [false, 0], 3: [false, 1], 4: [false, 2], 5: [false, 2], long: [false, 0] }[stage];
-            const ids = Object.keys(p.bolts);
-            const counts = S.countsOf(word.length);
-            if (p.plates.length !== counts.plates) bad.push('plates ' + p.plates.length);
-            p.plates.forEach((pl, k) => {
-                if (pl.layer !== k || pl.id !== 'p' + k) bad.push('layer ' + pl.id);
-                if (pl.bolts.length < 1 || pl.bolts.length > 4) bad.push('bolts on ' + pl.id);
-                if (pl.x < 0 || pl.y < 0 || pl.x + pl.w > S.PANEL.box.w || pl.y + pl.h > S.PANEL.box.h) bad.push('box ' + pl.id);
-                const rb = S.cornerOf(word.length);
-                if (pl.x < rb.x + rb.w && rb.x < pl.x + pl.w && pl.y < rb.y + rb.h && rb.y < pl.y + pl.h) bad.push('robot ' + pl.id);
-                pl.bolts.forEach((id) => { if (!p.bolts[id] || p.bolts[id].plate !== pl.id) bad.push('list ' + id); });
-            });
-            if (ids.length !== p.plates.reduce((n, pl) => n + pl.bolts.length, 0)) bad.push('bolt count');
-            ids.forEach((id, i) => {
-                const b = p.bolts[id];
-                const pl = p.plates.find((q) => q.id === b.plate);
-                if (b.id !== id || b.x - R < pl.x || b.y - R < pl.y || b.x + R > pl.x + pl.w || b.y + R > pl.y + pl.h) bad.push('in its plate ' + id);
-                ids.slice(i + 1).forEach((o) => { if (Math.hypot(b.x - p.bolts[o].x, b.y - p.bolts[o].y) < 15) bad.push('apart ' + id + ' ' + o); });
-            });
-            const sorted = (a) => [...a].sort().join('');
-            const onPanel = ids.filter((id) => p.bolts[id].letter !== null && !p.bolts[id].extra).map((id) => p.bolts[id].letter);
-            if (sorted(onPanel) !== sorted(word.slice(rules[0] ? 1 : 0))) bad.push('letters ' + sorted(onPanel));
-            const extras = ids.filter((id) => p.bolts[id].extra);
-            if (extras.length !== rules[1] || extras.some((id) => word.includes(p.bolts[id].letter) || !/^[a-z]$/.test(p.bolts[id].letter))) bad.push('extras');
-            if (ids.filter((id) => p.bolts[id].letter === null).length !== counts.plain) bad.push('plain');
-            if (p.cup.length || p.fallen.length) bad.push('start');
-            // a plate holding an extra never falls: it covers no bolt
-            const under = (pl, b) => p.plates.find((q) => q.id === b.plate).layer < pl.layer
-                && Math.hypot(Math.max(pl.x - b.x, 0, b.x - pl.x - pl.w), Math.max(pl.y - b.y, 0, b.y - pl.y - pl.h)) < R;
-            p.plates.filter((pl) => pl.bolts.some((id) => p.bolts[id].extra))
-                .forEach((pl) => { if (ids.some((id) => under(pl, p.bolts[id]))) bad.push('extra covers ' + pl.id); });
-            // a covered bolt still shows (PANEL.seen of its head, sampled)
-            ids.filter((id) => S.covered(p, id)).forEach((id) => {
-                const b = p.bolts[id];
-                const above = p.plates.filter((q) => q.layer > p.plates.find((o) => o.id === b.plate).layer);
-                const pts = [];
-                for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (i * i + j * j <= 9) pts.push([b.x + i * R / 3, b.y + j * R / 3]);
-                const shown = pts.filter(([x, y]) => !above.some((q) => x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h)).length;
-                if (shown / pts.length < S.PANEL.seen) bad.push('hidden ' + id);
-            });
-            // a word of 3 letters or more starts with a letter from its second on covered
-            if (word.length >= 3 && !ids.some((id) => S.covered(p, id) && p.bolts[id].letter && !p.bolts[id].extra && word.slice(1).includes(p.bolts[id].letter))) bad.push('dull');
-            return bad;
-        };
+        const trayOf = (b) => b.tray.map((id) => (id ? b.bolts[id].letter : '-')).join('');
+        const freeze = (o) => { Object.values(o).forEach((v) => { if (v && typeof v === 'object') freeze(v); }); return Object.freeze(o); };
     """
 
-    def words(self):
-        out = []
-        for path in sorted((self.ROOT / 'static' / 'data').glob('*.json')):
-            out.extend(json.loads(path.read_text()))
-        return out
-
-    def run_node(self, body, timeout=60):
+    def run_node(self, body, timeout=120):
         if shutil.which('node') is None:
             self.skipTest('node not installed')
         script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
             f"const S = await import('{(self.JS / 'screw.js').as_uri()}');"
             f"const St = await import('{(self.JS / 'stage.js').as_uri()}');"
-            f"const WORDS = {json.dumps(self.words())};"
-            + self.PRELUDE + body
+            f"const R = await import('{(self.JS / 'round.js').as_uri()}');"
+            + self.HAND + body
         )
         result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=timeout)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -16080,413 +16056,371 @@ class ScrewTests(TestCase):
     def code(self, name):
         return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
 
-    # A hand-made word for the transitions: "cat" on stage 2. `c` (b0) and
-    # `a` (b1) on p0 at the bottom; p1 covers `a` and holds the plain bolt
-    # b2, which p2 covers; p2 holds the plain bolt b3, free; `t` (b4) on p3,
-    # free. So `a` is freed by b3, then b2 (p2, then p1 falling).
-    CAT = """
-        const plate = (id, x, w, layer, bolts) => ({ id, x, y: 2, w, h: 14, layer, bolts });
-        const bolt = (id, letter, x, plate) => ({ id, letter, x, y: 9, plate });
-        const CAT = () => ({
-            word: 'cat', image: 'cat.webp', audio: 'cat.mp3', break: null, tray: [], placed: [null, null, null],
-            status: 'playing', rightAtCheck: null, justPulled: false, filledOnce: [false, false, false], boosts: 0, misses: 0, wrongBolt: null,
-            panel: {
-                plates: [plate('p0', 2, 32, 0, ['b0', 'b1']), plate('p3', 66, 16, 1, ['b4']), plate('p1', 19, 31, 2, ['b2']), plate('p2', 36, 30, 3, ['b3'])],
-                bolts: { b0: bolt('b0', 'c', 10, 'p0'), b1: bolt('b1', 'a', 26, 'p0'), b2: bolt('b2', null, 42, 'p1'), b3: bolt('b3', null, 58, 'p2'), b4: bolt('b4', 't', 74, 'p3') },
-                cup: [], fallen: [],
-            },
-        });
-        const tap = (cur, ...ids) => ids.reduce((c, id) => S.tapBolt(c, id).current, cur);
-        const freeze = (o) => { Object.values(o).forEach((v) => { if (v && typeof v === 'object') freeze(v); }); return Object.freeze(o); };
-    """
-
     # --- the table ---
 
-    def test_the_panel_table_is_the_starting_values(self):
-        res = self.run_node("out([S.PANEL, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0].map((n) => S.countsOf(n))]);")
-        panel, counts = res
-        self.assertEqual(panel['box'], {'w': 100, 'h': 64})
-        self.assertEqual(panel['radius'], 5.5)
-        self.assertEqual(panel['sites'], {'cols': 6, 'rows': 4, 'x': 10, 'y': 9, 'dx': 16, 'dy': 15})
-        self.assertEqual(panel['robot'], {'x': 0, 'y': 48, 'w': 38, 'h': 16})
-        # the taller corner of a word whose rail takes two rows (BACKLOG B-236)
-        self.assertEqual(panel['robotTall'], {'x': 0, 'y': 36, 'w': 38, 'h': 28})
-        self.assertEqual([panel['pad'], panel['reach'], panel['reachChance'], panel['seen']],
-                         [{'min': 7, 'max': 8.5}, {'min': 0, 'max': 2}, 0.6, 0.4])
-        self.assertEqual(panel['plates'], {'3': 3, '4': 3, '5': 4, '6': 4, '7': 5, '8': 5, '9': 6, '10': 6})
-        self.assertEqual(panel['plain'], {'3': 2, '4': 2, '5': 3, '6': 3, '7': 3, '8': 4, '9': 4, '10': 4})
-        self.assertEqual([panel['perPlate'], panel['tries'], panel['labels']], [{'min': 1, 'max': 4}, 30, 4])
-        # 3 to 6 plates by length; shorter words as 3 letters, longer as 10
-        self.assertEqual(counts, [{'plates': 3, 'plain': 2}, {'plates': 3, 'plain': 2}, {'plates': 3, 'plain': 2},
-                                  {'plates': 4, 'plain': 3}, {'plates': 4, 'plain': 3}, {'plates': 5, 'plain': 3},
-                                  {'plates': 5, 'plain': 4}, {'plates': 6, 'plain': 4}, {'plates': 6, 'plain': 4},
-                                  {'plates': 6, 'plain': 4}, {'plates': 3, 'plain': 2}])
-
-    # --- the panel maker on every word ---
-
-    def test_every_word_on_every_stage_over_50_seeds(self):
-        # solvable in order (every choice of a doubled letter), a covered
-        # letter from the second on, in the box, out of the robot's corner,
-        # 1-4 bolts a plate, the stage's letters, extras and plain bolts,
-        # and the same seed making the same panel
+    def test_the_board_table_is_the_starting_values(self):
         res = self.run_node(
-            "const bad = []; let panels = 0, plays = 0;"
-            "for (const word of WORDS) for (const stage of STAGES) for (let s = 1; s <= 50; s++) {"
-            "  const p = S.makePanel({ word }, stage, seeded(s * 31 + word.length));"
-            "  const f = faults(word, stage, p);"
-            # same seed, same panel, on every seed of the sweep
-            "  if (JSON.stringify(p) !== JSON.stringify(S.makePanel({ word }, stage, seeded(s * 31 + word.length)))) f.push('seed');"
-            "  const cur = S.screwWord({ word, image: 'x', audio: 'y' }, stage, newId, seeded(s * 31 + word.length));"
-            "  const stuck = solve(cur);"
-            "  if (f.length || stuck) bad.push([word, stage, s, f, stuck]);"
-            "  panels += 1;"
-            "}"
-            "out([panels, bad.slice(0, 10)]);", timeout=240)
-        panels, bad = res
-        self.assertEqual(panels, len(self.words()) * 6 * 50)
-        self.assertEqual(bad, [])
+            "out([S.BOARD, S.VIEW, S.heightOf(5), S.heightOf(4), S.sitesOf(5).length, S.sitesOf(4).length,"
+            " [[0, 4], [1, 3], [2, 4], [0, 2], [1, 2]].map(([c, r]) => S.inCorner(c, r, 5)), [[0, 3], [1, 1]].map(([c, r]) => S.inCorner(c, r, 4))]);")
+        board, view, tall, short, sites_tall, sites_short, corner5, corner4 = res
+        self.assertEqual(board, {
+            'sites': {'cols': 6, 'x': 10, 'dx': 16, 'dy': 14.5}, 'rows': {'tall': 5, 'short': 4}, 'corner': {'cols': 2, 'rows': 2},
+            'radius': 5.5, 'inset': {'x': 0.9, 'y': 0.75}, 'span': {'w': 4, 'h': 2}, 'reach': {'chance': 0.5, 'w': 4, 'h': 3},
+            'perPlate': {'min': 2, 'max': 4}, 'layers': {'by': [[12, 3], [20, 4], [None, 5]], 'least': 3, 'min': 2},
+            'plain': {'per': 6, 'min': 2, 'max': 4}, 'spares': {'max': 2}, 'maxFree': 12, 'freeShare': 0.7,
+            'shuffle': {'window': 2, 'chance': 0.35}, 'tries': 200, 'ways': 10, 'budget': 6000,
+            'words': {'most': 5, 'least': 2, 'picks': 3}, 'demo': {'letters': 4}})
+        self.assertEqual([view, tall, short], [{'x0': 1.5, 'w': 97}, 72.5, 58])
+        # 6 x 5 sites (6 x 4 for a round with a two-row word) but the
+        # robot's corner, 2 x 2 sites at the bottom left
+        self.assertEqual([sites_tall, sites_short], [26, 20])
+        self.assertEqual([corner5, corner4], [[True, True, False, False, False], [True, False]])
 
-    def test_the_same_seed_makes_the_same_panel(self):
-        res = self.run_node(
-            "const same = [], differ = [];"
-            "for (const word of WORDS) for (const stage of STAGES) {"
-            "  const a = JSON.stringify(S.makePanel({ word }, stage, seeded(7)));"
-            "  same.push(a === JSON.stringify(S.makePanel({ word }, stage, seeded(7))));"
-            "  differ.push(new Set([1, 2, 3, 4, 5].map((s) => JSON.stringify(S.makePanel({ word }, stage, seeded(s))))).size);"
-            "}"
-            # the word maker draws the same panel from the same seed, with fresh ids
-            "const p = S.makePanel({ word: 'rabbit' }, 4, seeded(3));"
-            "const w = S.screwWord({ word: 'rabbit' }, 4, newId, seeded(3));"
-            "const shape = (q) => [q.plates.map((pl) => [pl.x, pl.y, pl.w, pl.h, pl.layer, pl.bolts.length]),"
-            "  Object.values(q.bolts).map((b) => [b.letter, b.x, b.y, !!b.extra])];"
-            "out([same.every(Boolean), Math.min(...differ), differ.reduce((a, b) => a + b, 0) / differ.length,"
-            " JSON.stringify(shape(p)) === JSON.stringify(shape(w.panel)), Object.keys(p.bolts).slice(0, 2), Object.keys(w.panel.bolts).every((id) => /^t\\d+$/.test(id))]);")
-        same, least, mean, shaped, ids, fresh = res
-        self.assertTrue(same)
-        self.assertGreaterEqual(least, 3)          # other seeds, other panels
-        self.assertGreater(mean, 4.5)
-        self.assertTrue(shaped)
-        self.assertEqual(ids, ['b0', 'b1'])
-        self.assertTrue(fresh)
+    # --- the round's letters and words ---
 
-    def test_the_plain_layout_holds_too(self):
-        # after PANEL.tries panels that don't hold, the plain layout: bars,
-        # the top one plain bolts only over a letter; every word still
-        # solvable and lively
+    def test_the_rounds_letters_and_the_words_that_fit_its_board(self):
         res = self.run_node(
-            "S.PANEL.tries = 0; const bad = [];"
-            "for (const word of WORDS) for (const stage of STAGES) for (let s = 1; s <= 10; s++) {"
-            "  const p = S.makePanel({ word }, stage, seeded(s));"
-            "  const f = faults(word, stage, p);"
-            "  const stuck = solve(S.screwWord({ word }, stage, newId, seeded(s)));"
-            "  const covered = Object.keys(p.bolts).filter((id) => S.covered(p, id));"
-            "  const top = p.plates[p.plates.length - 1];"
-            "  if (f.length || stuck || covered.length !== 1 || top.bolts.some((id) => p.bolts[id].letter !== null)"
-            "      || p.plates.some((pl) => pl.h > 20)) bad.push([word, stage, s, f, stuck, covered.length]);"
-            "}"
-            "out(bad.slice(0, 10));", timeout=120)
-        self.assertEqual(res, [])
+            "const list = (...w) => (n) => w.slice(0, n);"
+            "const asked = []; const long12 = (n) => { asked.push(n); return new Array(n).fill('abcdefghijkl'); };"
+            "out([S.frameOf(['cat', 'kangaroo']), S.frameOf(['cat', 'butterfly']), S.frameOf([{ word: 'butterfly' }]),"
+            " S.needOf(['cat', 'dog'], 1).map((x) => x.letter).join(''), S.needOf(['cat', 'dog'], 2).map((x) => x.letter).join(''),"
+            " S.needOf([{ word: 'cat' }, { word: 'dog' }], 2)[3], [5, 12, 18, 24, 30].map(S.plainOf), [10, 12, 13, 20, 21, 40].map(S.layersFor),"
+            " S.spareLetters(['a', 'b', 'a', 'c', 'a', 'b'], 2, S.seeded(1)), S.spareLetters(['a'], 0, S.seeded(1)),"
+            " [S.fits(['cat', 'dog'], 2), S.fits(['butterfly', 'crocodile', 'butterfly'], 'long'), S.fits([], 2)],"
+            " S.fitRound(list('fish', 'duck', 'panda', 'sheep', 'shark'), 3),"
+            " S.fitRound(list('butterfly', 'crocodile', 'butterfly', 'crocodile', 'butterfly'), 'long'),"
+            " S.fitRound(long12, 2), asked, S.makeBoard(['abcdefghijkl', 'abcdefghijkl'], 2, S.seeded(1))]);")
+        (tall, short, short_obj, given, all_, third, plain, layers, spares, none, fits, five, two, no_fit, asked, no_board) = res
+        # a word of more than layout.js ONE_ROW_MAX (8) letters takes two
+        # rail rows: the board under it is a row shorter
+        self.assertEqual([tall, short, short_obj], ['tall', 'short', 'short'])
+        # every letter of every word, in order; on stage 1 from the second
+        self.assertEqual([given, all_], ['atog', 'catdog'])
+        self.assertEqual(third, {'letter': 'd', 'word': 1, 'slot': 0})
+        self.assertEqual(plain, [2, 2, 3, 4, 4])
+        self.assertEqual(layers, [3, 3, 4, 4, 5, 5])
+        # the most common letters first, each once
+        self.assertEqual([spares, none], [['a', 'b'], []])
+        self.assertEqual(fits, [True, False, False])
+        # five words if they fit, else fewer (3 picks of each count), else none
+        self.assertEqual(five, ['fish', 'duck', 'panda', 'sheep', 'shark'])
+        self.assertEqual(two, ['butterfly', 'crocodile'])
+        self.assertIsNone(no_fit)
+        self.assertEqual(asked, [5, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2])
+        self.assertIsNone(no_board)
 
-    def test_given_first_and_extras_follow_the_stage(self):
+    # --- the board maker on every theme ---
+
+    def test_every_theme_on_every_stage_over_50_seeds(self):
         res = self.run_node(
-            "const of = (word, stage, s) => { const p = S.makePanel({ word }, stage, seeded(s));"
-            "  const b = Object.values(p.bolts);"
-            "  return [b.filter((x) => x.letter && !x.extra).map((x) => x.letter).sort().join(''), b.filter((x) => x.extra).map((x) => x.letter).sort().join('')]; };"
-            "const w1 = S.screwWord({ word: 'fox', image: 'f', audio: 'a' }, 1, newId, seeded(2));"
-            "const w2 = S.screwWord({ word: 'fox' }, 2, newId, seeded(2));"
-            "out([of('fox', 1, 1), of('fox', 2, 1), of('shark', 3, 4), of('horse', 4, 5)[1].length, of('tiger', 5, 6)[1].length,"
-            " of('penguin', 'long', 7)[1], of('toast', 1, 8)[0],"
-            " w1.placed, w1.tray, w1.filledOnce, Object.values(w1.panel.bolts).some((b) => b.letter === 'f'),"
-            " w2.placed, w2.tray, Object.values(w2.panel.bolts).filter((b) => b.letter === 'f').length,"
-            " St.stageRules(1).givenFirst, St.stageRules(2).givenFirst]);")
-        self.assertEqual(res[0][0], 'ox')            # stage 1 gives the f: no bolt for it
-        self.assertEqual(res[1][0], 'fox')           # stage 2 gives nothing
-        self.assertEqual([res[0][1], res[1][1]], ['', ''])
-        self.assertEqual(len(res[2][1]), 1)          # stage 3: one extra bolt
-        self.assertEqual(res[3:6], [2, 2, ''])      # stages 4, 5: two; long: none
-        self.assertEqual(res[6], 'aost')             # a given t still has its second t on the panel
-        t = res[7][0]['tileId']
-        self.assertEqual(res[7], [{'letter': 'f', 'tileId': t, 'locked': True}, None, None])
-        self.assertEqual(res[8], [{'id': t, 'letter': 'f', 'used': True, 'given': True}])
-        self.assertEqual(res[9], [True, False, False])
-        self.assertFalse(res[10])
-        self.assertEqual([res[11], res[12], res[13]], [[None, None, None], [], 1])
-        self.assertEqual(res[14:], [True, False])
+            "const fs = await import('node:fs');"
+            f"const dir = '{(self.ROOT / 'static' / 'data').as_posix()}';"
+            "const B = S.BOARD; const RAD = B.radius;"
+            # a head wholly inside or wholly outside a plate (its edge never across it)
+            "const touch = (p, x, y) => { const dx = Math.max(p.x - x, 0, x - p.x - p.w), dy = Math.max(p.y - y, 0, y - p.y - p.h); return dx * dx + dy * dy < RAD * RAD; };"
+            "const whole = (p, x, y) => x - RAD >= p.x && x + RAD <= p.x + p.w && y - RAD >= p.y && y + RAD <= p.y + p.h;"
+            "const tally = (list) => list.reduce((m, l) => { m[l] = (m[l] || 0) + 1; return m; }, {});"
+            # won through the transitions themselves: a search over the
+            # kid's taps (the next letter, a plain bolt, another letter to
+            # the tray when its plate lies over a bolt still in), each word
+            # started with screw.js startWord
+            "const won = (board, words, stage) => { const seen = new Set(); let states = 0;"
+            " const go = (b, cur, wi) => {"
+            "  if (S.spelled(cur)) { if (wi + 1 >= words.length) return true; const s = S.startWord(b, word(words[wi + 1], stage)); return go(s.board, s.current, wi + 1); }"
+            "  const ids = Object.keys(b.bolts);"
+            "  const key = ids.map((id) => (S.isIn(b, id) ? 1 : 0)).join('') + '|' + trayOf(b).split('').sort().join('') + '|' + wi + letters(cur);"
+            "  if (seen.has(key)) return false; seen.add(key); if (++states > 50000) throw new Error('states');"
+            "  const next = cur.word[cur.placed.findIndex((p) => !p)]; const open = S.free(b);"
+            "  const plateOf = (id) => b.plates.find((p) => p.id === b.bolts[id].plate);"
+            "  const useful = (id) => { const own = plateOf(id); return ids.some((o) => S.isIn(b, o) && plateOf(o).layer < own.layer && touch(own, b.bolts[o].x, b.bolts[o].y)); };"
+            "  const order = [...open.filter((id) => b.bolts[id].letter === next), ...open.filter((id) => b.bolts[id].letter === null),"
+            "   ...open.filter((id) => b.bolts[id].letter !== null && b.bolts[id].letter !== next && useful(id))];"
+            "  for (const id of order) { const r = S.tapBolt(b, cur, id); if (r.kind !== 'stuck' && go(r.board, r.current, wi)) return true; }"
+            "  return false; };"
+            " const first = S.startWord(board, word(words[0], stage)); return go(first.board, first.current, 0); };"
+            # what a board must be, as a list of what it is not
+            "const faults = (b, words, stage, tray) => { const bad = []; const rows = b.rows; const H = S.heightOf(rows);"
+            " if (rows !== B.rows[S.frameOf(words)]) bad.push('rows');"
+            " if (JSON.stringify(b.words) !== JSON.stringify(words) || b.tray.length !== tray || b.tray.some((t) => t !== null)"
+            "  || b.cup.length || b.fallen.length || b.snaps !== 0) bad.push('start');"
+            " const ids = Object.keys(b.bolts);"
+            " b.plates.forEach((p, k) => {"
+            "  if (p.id !== 'p' + k || p.layer !== k || !p.bolts.length) bad.push('plate ' + p.id);"
+            "  if (p.x < S.VIEW.x0 || p.x + p.w > S.VIEW.x0 + S.VIEW.w || p.y < 0 || p.y + p.h > H) bad.push('box ' + p.id);"
+            "  const cx1 = B.sites.x + (B.corner.cols - 1) * B.sites.dx + B.sites.dx / 2, cy0 = (rows - B.corner.rows) * B.sites.dy;"
+            "  if (p.x < cx1 && p.y + p.h > cy0) bad.push('corner ' + p.id);"
+            "  p.bolts.forEach((id) => { if (!b.bolts[id] || b.bolts[id].plate !== p.id) bad.push('list ' + id); }); });"
+            " if (ids.length !== b.plates.reduce((n, p) => n + p.bolts.length, 0)) bad.push('bolt count');"
+            " ids.forEach((id, i) => { const t = b.bolts[id]; const own = b.plates.find((p) => p.id === t.plate);"
+            "  if (!whole(own, t.x, t.y)) bad.push('in its plate ' + id);"
+            "  b.plates.forEach((p) => { if (touch(p, t.x, t.y) && !whole(p, t.x, t.y)) bad.push('edge ' + p.id + ' ' + id); });"
+            "  ids.slice(i + 1).forEach((o) => { if (Math.hypot(t.x - b.bolts[o].x, t.y - b.bolts[o].y) < B.sites.dy - 1e-9) bad.push('apart ' + id); }); });"
+            " const need = S.needOf(words, stage).map((x) => x.letter); const have = tally(ids.map((id) => b.bolts[id].letter).filter((l) => l !== null));"
+            " const want = tally(need); let spares = 0;"
+            " for (const [l, n] of Object.entries(have)) { if (!need.includes(l)) bad.push('outside ' + l); spares += n - (want[l] || 0); }"
+            " for (const [l, n] of Object.entries(want)) if ((have[l] || 0) < n) bad.push('missing ' + l);"
+            " if (spares < 0 || spares > B.spares.max) bad.push('spares ' + spares);"
+            " const plain = ids.filter((id) => b.bolts[id].letter === null).length;"
+            " if (plain !== Math.min(S.plainOf(need.length), S.sitesOf(rows).length - need.length)) bad.push('plain ' + plain);"
+            " if (S.free(b).length > B.maxFree) bad.push('free ' + S.free(b).length);"
+            # 3 to 5 layers deep (BOARD.layers.least; BACKLOG B-248)
+            " if (b.layers < B.layers.least || b.layers > 5) bad.push('layers ' + b.layers);"
+            " if (b.ways < 2 || S.solve(b, tray).ways !== b.ways) bad.push('ways ' + b.ways);"
+            " if (!won(b, words, stage)) bad.push('not won');"
+            " return bad; };"
+            "const stats = { n: 0, bad: [], ways: {}, layers: {}, sizes: {}, ms: [], same: 0, free: [] };"
+            "for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort()) {"
+            " const data = JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'));"
+            " for (const stage of St.stagesOf(data)) for (let seed = 1; seed <= 50; seed++) {"
+            "  const pickRand = S.seeded(seed * 7919 + String(stage).length);"
+            "  const words = S.fitRound((n) => R.pickRound(data, n, stage, [], [], pickRand), stage);"
+            "  if (!words) { stats.bad.push([f, stage, seed, 'no words']); continue; }"
+            "  const tray = 3 + (seed % 3); const t0 = performance.now();"
+            "  const b = S.makeBoard(words, stage, S.seeded(seed), { tray }); stats.ms.push(performance.now() - t0); stats.n++;"
+            "  if (!b) { stats.bad.push([f, stage, seed, 'null']); continue; }"
+            "  const bad = faults(b, words, stage, tray); if (bad.length) stats.bad.push([f, stage, seed, bad.slice(0, 4)]);"
+            "  stats.ways[b.ways] = (stats.ways[b.ways] || 0) + 1; stats.layers[b.layers] = (stats.layers[b.layers] || 0) + 1;"
+            "  stats.sizes[words.length] = (stats.sizes[words.length] || 0) + 1; stats.free.push(S.free(b).length);"
+            # the same seed, the same board
+            "  if (seed % 10 === 0) stats.same += JSON.stringify(S.makeBoard(words, stage, S.seeded(seed), { tray })) === JSON.stringify(b) ? 1 : 0; } }"
+            "stats.ms.sort((a, b) => a - b);"
+            "out({ n: stats.n, bad: stats.bad.slice(0, 5), ways: stats.ways, layers: stats.layers, sizes: stats.sizes, same: stats.same,"
+            " maxFree: Math.max(...stats.free), total: stats.ms.reduce((a, b) => a + b, 0), max: stats.ms[stats.ms.length - 1],"
+            " median: stats.ms[Math.floor(stats.ms.length / 2)] });")
+        stages = 0
+        for path in sorted((self.ROOT / 'static' / 'data').glob('*.json')):
+            data = json.loads(path.read_text())
+            stages += len({e.get('stage') for e in data.values() if isinstance(e, dict) and e.get('stage') is not None})
+        self.assertEqual(res['n'], stages * 50)
+        self.assertEqual(res['bad'], [])
+        self.assertEqual(res['same'], res['n'] // 10)
+        self.assertLessEqual(res['maxFree'], 12)
+        self.assertTrue(all(int(w) >= 2 for w in res['ways']), res['ways'])
+        self.assertTrue(all(3 <= int(n) <= 5 for n in res['layers']), res['layers'])
+        # mostly five words; a round of long words fewer (BACKLOG B-248)
+        self.assertGreater(res['sizes'].get('5', 0), res['n'] // 2)
+        # quick: a board in milliseconds, the whole sweep in seconds
+        self.assertLess(res['total'], 20000, res)
+        self.assertLess(res['max'], 3000, res)
+
+    def test_the_same_seed_makes_the_same_board_and_fresh_ids_keep_it(self):
+        res = self.run_node(
+            "const words = ['fish', 'duck', 'panda', 'sheep', 'shark'];"
+            "const a = S.makeBoard(words, 3, S.seeded(7)); const b = S.makeBoard(words, 3, S.seeded(7)); const c = S.makeBoard(words, 3, S.seeded(8));"
+            "let n = 0; const d = S.makeBoard(words, 3, S.seeded(7), { newId: () => 'x' + (++n) });"
+            "const strip = (x) => JSON.stringify({ ...x, bolts: Object.values(x.bolts).map((t) => ({ ...t, id: null })),"
+            " plates: x.plates.map((p) => ({ ...p, bolts: p.bolts.length })) });"
+            "out([JSON.stringify(a) === JSON.stringify(b), JSON.stringify(a) === JSON.stringify(c), strip(a) === strip(d),"
+            " Object.keys(a.bolts).slice(0, 3), Object.keys(d.bolts).slice(0, 3), d.plates[0].bolts.every((id) => d.bolts[id].plate === 'p0'),"
+            " a.tray, S.makeBoard(words, 3, S.seeded(7), { tray: 5 }).tray.length, S.boardKey(d).split(',').length === Object.keys(d.bolts).length,"
+            " S.boardKey(null), [a.ways >= 2, a.tries >= 1, a.layers >= 2, a.frame, a.given]]);")
+        same, other, rekeyed, ids, fresh, lists, tray, tray5, key, no_key, meta = res
+        self.assertEqual([same, other, rekeyed], [True, False, True])
+        self.assertEqual([ids, fresh, lists], [['b0', 'b1', 'b2'], ['x1', 'x2', 'x3'], True])
+        self.assertEqual([tray, tray5, key, no_key], [[None, None, None], 5, True, None])
+        self.assertEqual(meta, [True, True, True, 'tall', False])
+
+    # --- the solver ---
+
+    def test_the_solver_counts_the_ways_with_the_rounds_tray(self):
+        res = self.run_node(
+            # cat: c (b0) under p1, which holds a (b1) and t (b2): both must
+            # go to the tray before c can come out
+            "const TIGHT = { ...HAND(), words: ['cat'], plates: [plate('p0', 0, 1, 1, 0, 0, ['b0']), plate('p1', 1, 0, 2, 0, 0, ['b1', 'b2'])],"
+            " bolts: { b0: bolt('b0', 'c', 1, 0, 'p0'), b1: bolt('b1', 'a', 0, 0, 'p1'), b2: bolt('b2', 't', 2, 0, 'p1') } };"
+            "const hand = S.solve(HAND(), 3); const given = S.solve({ ...TIGHT, words: ['cat'], given: true }, 1);"
+            "out([[1, 2, 3].map((t) => S.solve(TIGHT, t).ways), hand.ways, hand.states > 0, S.solve(HAND(), 3, { out: ['b1', 'b2'], placed: 1 }).ways > 0,"
+            " given.ways, S.covered(TIGHT, 'b0'), S.free(TIGHT)]);")
+        tight, hand, states, started, given, covered, free = res
+        # no way with one tray slot, one way (one order the plates fall in) with two or more
+        self.assertEqual(tight, [0, 1, 1])
+        self.assertEqual([hand, states, started], [10, True, True])
+        # on stage 1 the first letter is given: c is not needed, a and t go in
+        self.assertEqual(given, 1)
+        self.assertEqual([covered, free], [True, ['b1', 'b2']])
 
     # --- the word ---
 
     def test_the_word_keeps_classics_shape(self):
         res = self.run_node(
-            f"const Rd = await import('{(self.JS / 'round.js').as_uri()}');"
-            "const entry = { word: 'helicopter', image: 'h.webp', audio: 'h.mp3', break: 4 };"
-            "const w = S.screwWord(entry, 'long', newId, seeded(1));"
-            "const c = Rd.makeWord(entry, 'long', newId, seeded(1));"
-            "const v = S.screwWord(entry, 'long', newId, seeded(1));"
-            "const ids = (x) => Object.keys(x.panel.bolts);"
-            "out([Object.keys(c).filter((k) => !(k in w)), Object.keys(w).filter((k) => !(k in c)),"
-            " [w.word, w.image, w.audio, w.break, w.status, w.rightAtCheck, w.justPulled, w.boosts, w.misses, w.wrongBolt, w.placed, w.filledOnce, w.tray],"
-            " ids(w).filter((id) => ids(v).includes(id)).length, S.screwWord({ word: 'kangaroo' }, 'long', newId, seeded(1)).break]);")
-        missing, added, fields, shared, brk = res
-        self.assertEqual(missing, [])
-        self.assertEqual(sorted(added), ['misses', 'panel', 'wrongBolt'])
-        self.assertEqual(fields, ['helicopter', 'h.webp', 'h.mp3', 4, 'playing', None, False, 0, 0, None, [None] * 10, [False] * 10, []])
-        self.assertEqual(shared, 0)                  # every word's bolt ids are fresh
-        self.assertIsNone(brk)
+            "out([word('frog'), word('frog', 1), S.boardWord({ word: 'butterfly', break: 5 }, 3, newId).break,"
+            " S.boardWord({ word: 'cat', break: 9 }, 3, newId).break]);")
+        frog, given, brk, bad_break = res
+        self.assertEqual(frog, {
+            'word': 'frog', 'image': '/frog.webp', 'audio': '/frog.mp3', 'break': None, 'tray': [], 'placed': [None] * 4,
+            'status': 'playing', 'rightAtCheck': None, 'justPulled': False, 'filledOnce': [False] * 4, 'boosts': 0, 'misses': 0,
+            'trays': 0, 'stuck': None, 'screw': True})
+        # stage 1: the first letter given, locked, a block with no bolt
+        tile = given['tray'][0]['id']
+        self.assertEqual(given['tray'], [{'id': tile, 'letter': 'f', 'used': True, 'given': True}])
+        self.assertEqual(given['placed'], [{'letter': 'f', 'tileId': tile, 'locked': True}, None, None, None])
+        self.assertEqual(given['filledOnce'], [True, False, False, False])
+        self.assertEqual([brk, bad_break], [5, None])
 
-    # --- geometry ---
+    # --- the transitions, on the hand-made board ---
 
-    def test_covered_and_free(self):
+    def test_covered_free_and_a_plate_that_falls(self):
         res = self.run_node(
-            self.CAT +
-            "const p = CAT().panel;"
-            "out([['b0', 'b1', 'b2', 'b3', 'b4', 'nope'].map((id) => S.covered(p, id)), S.free(p),"
-            # the bolt radius counts: a plate edge 1 unit past the head's edge covers, one at it does not
-            " S.covered({ ...p, plates: [p.plates[0], { ...p.plates[2], x: 30.5 }] }, 'b1'),"
-            " S.covered({ ...p, plates: [p.plates[0], { ...p.plates[2], x: 31.5 }] }, 'b1'),"
-            " S.covered({ ...p, plates: [p.plates[0], { ...p.plates[2], x: 31.4 }] }, 'b1'),"
-            # a fallen plate covers nothing; a lower plate never does
-            " S.covered({ ...p, fallen: ['p1'] }, 'b1'), S.covered({ ...p, plates: p.plates.map((q) => (q.id === 'p1' ? { ...q, layer: -1 } : q)) }, 'b1'),"
-            " S.free({ ...p, plates: p.plates.map((q) => (q.id === 'p2' ? { ...q, bolts: [] } : q)), fallen: ['p2'] }), S.free(null)]);")
-        self.assertEqual(res, [[False, True, True, False, False, False], ['b0', 'b3', 'b4'], True, False, True, False, False,
-                               ['b0', 'b2', 'b4'], []])
+            "const b = HAND(); const cat = word('cat'); const cov = S.tapBolt(b, cat, 'b0'); const plain = S.tapBolt(b, cat, 'b1');"
+            "out([S.covered(b, 'b0'), S.free(b), cov.kind, cov.board === b, cov.current === cat, plain.kind, plain.board.cup, plain.board.fallen,"
+            " plain.current === cat, S.free(plain.board), S.isIn(plain.board, 'b1'), S.isIn(b, 'b1'), S.covered(b, 'nope'), S.isIn(b, 'nope'),"
+            " S.trayLeft(b), S.trayLeft(null), S.free(null)]);")
+        (cov, free, cov_kind, same_b, same_c, plain_kind, cup, fallen, plain_same, free_after, in_after, in_before,
+         unknown_cov, unknown_in, left, left_none, free_none) = res
+        self.assertEqual([cov, free], [True, ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7']])
+        # a covered bolt takes no tap: nothing changes
+        self.assertEqual([cov_kind, same_b, same_c], ['covered', True, True])
+        # a plain bolt goes to the cup; its plate, with no bolt left, falls
+        # and the bolt it covered is free; the word is untouched
+        self.assertEqual([plain_kind, cup, fallen, plain_same], ['plain', ['b1'], ['p1'], True])
+        self.assertEqual(free_after, ['b0', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7'])
+        self.assertEqual([in_after, in_before, unknown_cov, unknown_in, left, left_none, free_none], [False, True, False, False, 3, 0, []])
 
-    # --- tapBolt ---
-
-    def test_tap_bolt_per_kind(self):
+    def test_the_next_letter_goes_to_its_slot_any_other_to_the_tray(self):
         res = self.run_node(
-            self.CAT +
-            "const start = freeze(CAT());"
-            "const r = (cur, id) => { const x = S.tapBolt(cur, id); return [x.kind, x.current === cur]; };"
-            "const c = S.tapBolt(start, 'b0');"
-            "const plain = S.tapBolt(c.current, 'b3');"
-            "const wrong = S.tapBolt(c.current, 'b4');"
-            "const answered = { ...c.current, status: 'correct' };"
-            "out([r(start, 'b1'), r(start, 'b2'), r(start, 'b4'), r(start, 'nope'), r(answered, 'b4'),"
-            # the letter: a locked block of the bolt's id in the next slot
-            " c.kind, c.current.placed, c.current.tray, c.current.filledOnce, c.current.status, c.current.panel.plates[0].bolts, c.current.panel.cup,"
-            # plain: into the cup, its plate falls
-            " plain.kind, plain.current.panel.cup, plain.current.panel.fallen, plain.current.placed === c.current.placed,"
-            # wrong: the panel unchanged, the word 'wrong'
-            " wrong.kind, wrong.current.panel === c.current.panel, wrong.current.status, wrong.current.wrongBolt, wrong.current.placed,"
-            # a bolt already out: none
-            " r(c.current, 'b0'), r(plain.current, 'b3'),"
-            # a covered letter is not a miss, even a wrong one
-            " r(c.current, 'b1'), start.status, start.panel.cup]);")
-        self.assertEqual(res[:5], [['covered', True], ['covered', True], ['wrong', False], ['none', True], ['none', True]])
-        self.assertEqual(res[5:12], ['letter', [{'letter': 'c', 'tileId': 'b0', 'locked': True}, None, None],
-                                     [{'id': 'b0', 'letter': 'c', 'used': True}], [True, False, False], 'playing', ['b1'], []])
-        self.assertEqual(res[12:16], ['plain', ['b3'], ['p2'], True])
-        self.assertEqual(res[16:21], ['wrong', True, 'wrong', 'b4', [{'letter': 'c', 'tileId': 'b0', 'locked': True}, None, None]])
-        self.assertEqual(res[21:], [['none', True], ['none', True], ['covered', True], 'playing', []])
+            "const b = HAND(); const cat = word('cat');"
+            "const next = S.tapBolt(b, cat, 'b2'); const other = S.tapBolt(b, cat, 'b4'); const free = S.tapBolt(b, cat, 'b4', { free: true });"
+            "const [kinds, b2, c2] = taps(b, cat, ['b4', 'b2', 'b5']);"
+            "out([next.kind, next.current.placed, next.current.tray, next.current.filledOnce, next.board.fallen, next.board.tray, next.snapped,"
+            " other.kind, trayOf(other.board), S.trayLeft(other.board), other.current.trays, other.current.misses, letters(other.current), other.board.fallen,"
+            " free.current.trays, free.current.misses, kinds, trayOf(b2), letters(c2), c2.misses]);")
+        (kind, placed, tray, filled, fallen, board_tray, snapped, o_kind, o_tray, o_left, o_trays, o_misses, o_letters, o_fallen,
+         f_trays, f_misses, kinds, tray2, letters2, misses2) = res
+        self.assertEqual(kind, 'letter')
+        self.assertEqual(placed, [{'letter': 'c', 'tileId': 'b2', 'locked': True}, None, None])
+        self.assertEqual(tray, [{'id': 'b2', 'letter': 'c', 'used': True}])
+        self.assertEqual([filled, fallen, board_tray, snapped], [[True, False, False], ['p2'], [None, None, None], []])
+        # a later letter: the first free tray slot (its bulb off), one more
+        # tray letter on the word and one more miss (its sticker gone)
+        self.assertEqual([o_kind, o_tray, o_left, o_trays, o_misses, o_letters, o_fallen], ['tray', 't--', 2, 1, 1, '---', ['p4']])
+        # the first-time demo's first is free: no miss
+        self.assertEqual([f_trays, f_misses], [1, 0])
+        self.assertEqual([kinds, tray2, letters2, misses2], [['tray', 'letter', 'tray'], 'td-', 'c--', 2])
 
-    def test_a_wrong_bolt_again_is_no_new_miss_until_a_bolt_leaves(self):
+    def test_tray_letters_snap_in_a_chain_after_a_move(self):
         res = self.run_node(
-            self.CAT +
-            "const w = S.tapBolt(CAT(), 'b4').current;"
-            "const again = S.tapBolt(w, 'b4');"
-            "const other = S.tapBolt(w, 'b1');"            # covered: no tap
-            "const after = S.tapBolt(w, 'b3');"            # a plain bolt leaves
-            "const right = S.tapBolt(w, 'b0');"            # the right letter
-            "out([again.kind, again.current === w, other.kind, after.kind, after.current.status, after.current.wrongBolt,"
-            " S.tapBolt(after.current, 'b4').kind, right.current.status, right.current.wrongBolt, S.tapBolt(right.current, 'b4').kind,"
-            " S.tapBolt({ ...w, status: 'playing' }, 'b4').kind]);")
-        self.assertEqual(res, ['none', True, 'covered', 'plain', 'playing', None, 'wrong', 'playing', None, 'wrong', 'wrong'])
+            "const b = HAND(); const cat = word('cat');"
+            "const [k1, b1, c1] = taps(b, cat, ['b4', 'b3']);"
+            "const last = S.tapBolt(b1, c1, 'b2');"
+            # a freed slot takes the next tray letter again: the first free one
+            "const [k2, b2] = taps(last.board, last.current, []);"
+            "out([k1, trayOf(b1), S.trayLeft(b1), last.kind, last.snapped, letters(last.current), S.spelled(last.current), trayOf(last.board),"
+            " S.trayLeft(last.board), last.board.snaps, last.current.tray.map((t) => t.id), last.current.misses, last.current.filledOnce]);")
+        k1, tray1, left1, kind, snapped, word, spelled, tray, left, snaps, ids, misses, filled = res
+        self.assertEqual([k1, tray1, left1], [['tray', 'tray'], 'ta-', 1])
+        # c goes in, then a and t snap from the tray, one after the other
+        self.assertEqual([kind, snapped, word, spelled], ['letter', ['b3', 'b4'], 'cat', True])
+        self.assertEqual([tray, left, snaps, ids, misses, filled], ['---', 3, 2, ['b2', 'b3', 'b4'], 2, [True, True, True]])
 
-    def test_plates_fall_and_uncover(self):
+    def test_a_new_word_snaps_its_first_letters_from_the_tray(self):
         res = self.run_node(
-            self.CAT +
-            "const a = tap(CAT(), 'b0');"
-            "const steps = [];"
-            "let cur = a;"
-            "for (const id of ['b1', 'b2', 'b3', 'b2', 'b1', 'b4']) {"
-            "  const r = S.tapBolt(cur, id); cur = r.current;"
-            "  steps.push([id, r.kind, S.free(cur.panel), cur.panel.fallen, cur.panel.cup, letters(cur)]);"
-            "}"
-            "out([steps, S.spelled(cur), cur.status, cur.tray.map((t) => t.id), cur.panel.plates.map((p) => [p.id, p.bolts])]);")
-        steps, spelled, status, tray, plates = res
-        self.assertEqual(steps, [
-            ['b1', 'covered', ['b3', 'b4'], [], [], 'c--'],
-            ['b2', 'covered', ['b3', 'b4'], [], [], 'c--'],
-            ['b3', 'plain', ['b2', 'b4'], ['p2'], ['b3'], 'c--'],        # p2 falls: b2 shows
-            ['b2', 'plain', ['b1', 'b4'], ['p2', 'p1'], ['b3', 'b2'], 'c--'],  # p1 falls: a shows
-            ['b1', 'letter', ['b4'], ['p2', 'p1', 'p0'], ['b3', 'b2'], 'ca-'],       # p0 holds no bolt now
-            ['b4', 'letter', [], ['p2', 'p1', 'p0', 'p3'], ['b3', 'b2'], 'cat'],
-        ])
-        # the word is spelled (main.js settles it, BACKLOG B-236); the
-        # status is the transitions' 'playing' until then
-        self.assertEqual([spelled, status, tray], [True, 'playing', ['b0', 'b1', 'b4']])
-        self.assertEqual(plates, [['p0', []], ['p3', []], ['p1', []], ['p2', []]])
+            "const b = HAND(); const [kinds, b1, c1] = taps(b, word('cat'), ['b5', 'b2', 'b3', 'b4']);"
+            "const dog = word('dog'); const begun = S.startWord(b1, dog);"
+            "const quiet = S.startWord(begun.board, begun.current); const none = S.startWord(HAND(), word('dog'));"
+            "out([kinds, letters(c1), trayOf(b1), begun.snapped, letters(begun.current), trayOf(begun.board), begun.board.snaps, begun.current.misses,"
+            " quiet.snapped, quiet.board === begun.board, quiet.current === begun.current, none.snapped,"
+            " S.startWord(b1, { ...dog, status: 'correct' }).snapped, S.startWord(null, dog).snapped]);")
+        kinds, cat, tray, snapped, dog, tray_after, snaps, misses, quiet, same_b, same_c, none, answered, no_board = res
+        self.assertEqual([kinds, cat, tray], [['tray', 'letter', 'letter', 'letter'], 'cat', 'd--'])
+        # dog starts: its d snaps in from the tray (not a miss of dog's)
+        self.assertEqual([snapped, dog, tray_after, snaps, misses], [['b5'], 'd--', '---', 1, 0])
+        self.assertEqual([quiet, same_b, same_c, none, answered, no_board], [[], True, True, [], [], []])
 
-    def test_doubled_letters_take_either_bolt(self):
+    def test_a_tray_of_3_or_4_and_a_letter_that_finds_it_full(self):
         res = self.run_node(
-            "const bolt = (id, letter, x) => ({ id, letter, x, y: 9, plate: 'p0' });"
-            "const EGG = { word: 'egg', placed: [null, null, null], tray: [], status: 'playing', filledOnce: [false, false, false], misses: 0, wrongBolt: null,"
-            "  panel: { plates: [{ id: 'p0', x: 2, y: 2, w: 80, h: 14, layer: 0, bolts: ['g1', 'e', 'g2'] }],"
-            "   bolts: { g1: bolt('g1', 'g', 10), e: bolt('e', 'e', 42), g2: bolt('g2', 'g', 74) }, cup: [], fallen: [] } };"
-            "const play = (...ids) => ids.reduce((c, id) => S.tapBolt(c, id).current, EGG);"
-            "out([S.tapBolt(EGG, 'g2').kind, S.tapBolt(play('e'), 'g2').kind, S.tapBolt(play('e'), 'g1').kind,"
-            " letters(play('e', 'g2', 'g1')), letters(play('e', 'g1', 'g2')), play('e', 'g2', 'g1').placed.map((p) => p.tileId),"
-            # on real panels: every choice of a doubled letter plays to the end (the solver tries them all)
-            " ['sheep', 'kangaroo', 'toothbrush', 'strawberry', 'chocolate', 'television', 'apple', 'cheese']"
-            "   .flatMap((word) => STAGES.flatMap((stage) => [1, 2, 3, 4, 5].map((s) => solve(S.screwWord({ word }, stage, newId, seeded(s))))))"
-            "   .reduce((a, b) => a + b, 0)]);")
-        self.assertEqual(res, ['wrong', 'letter', 'letter', 'egg', 'egg', ['e', 'g2', 'g1'], 0])
+            "const [k3, b3, c3] = taps(HAND(3), word('cat'), ['b4', 'b5', 'b6']);"
+            "const stuck = S.tapBolt(b3, c3, 'b7');"
+            "const after = ['b2', 'b1', 'b7'].map((id) => S.tapBolt(stuck.board, stuck.current, id).kind);"
+            "const [k4, b4, c4] = taps(HAND(4), word('cat'), ['b4', 'b5', 'b6', 'b7', 'b1', 'b0']);"
+            # a plain bolt or the next letter never needs the tray
+            "const [k5, b5, c5] = taps(HAND(3), word('cat'), ['b4', 'b5', 'b6', 'b1', 'b2']);"
+            "out([k3, trayOf(b3), S.trayLeft(b3), stuck.kind, stuck.board === b3, stuck.current.status, stuck.current.stuck, letters(stuck.current),"
+            " stuck.snapped, after, k4, trayOf(b4), c4.status, c4.stuck, k5, letters(c5), c5.status,"
+            " [S.roundEnds(stuck.current, 0, 5), S.roundEnds(c3, 0, 5), S.roundEnds(c3, 4, 5), S.roundEnds(null, 0, 5)]]);")
+        k3, tray3, left3, kind, same, status, stuck, word, snapped, after, k4, tray4, status4, stuck4, k5, word5, status5, ends = res
+        self.assertEqual([k3, tray3, left3], [['tray', 'tray', 'tray'], 'tdg', 0])
+        # the tray full: the letter stays on its bolt, the word is stuck
+        # (the round ends after it) and takes no more taps
+        self.assertEqual([kind, same, status, stuck, word, snapped], ['stuck', True, 'stuck', 'b7', '---', []])
+        self.assertEqual(after, ['none', 'none', 'none'])
+        # a tray of 4 (a spare bulb) takes one more
+        self.assertEqual([k4, tray4, status4, stuck4], [['tray', 'tray', 'tray', 'tray', 'plain', 'stuck'], 'tdga', 'stuck', 'b0'])
+        self.assertEqual([k5, word5, status5], [['tray', 'tray', 'tray', 'plain', 'letter'], 'c--', 'playing'])
+        # the round ends after a stuck word, or after its last word
+        self.assertEqual(ends, [True, False, True, False])
 
-    def test_extras_are_wrong_bolts(self):
+    def test_nothing_changes_once_a_word_is_out_of_play(self):
         res = self.run_node(
-            "const seen = { wrong: 0, other: 0, extras: 0 };"
-            "for (const word of WORDS) for (const stage of [3, 4, 5]) for (let s = 1; s <= 5; s++) {"
-            "  let cur = S.screwWord({ word }, stage, newId, seeded(s));"
-            "  const extras = Object.keys(cur.panel.bolts).filter((id) => cur.panel.bolts[id].extra);"
-            "  seen.extras += extras.length;"
-            # tapped at any point of the word, a free extra is a wrong bolt and changes no panel
-            "  while (!S.spelled(cur)) {"
-            "    for (const id of extras.filter((e) => S.free(cur.panel).includes(e))) {"
-            "      const r = S.tapBolt(cur, id);"
-            "      if (r.kind === 'wrong' && r.current.panel === cur.panel) seen.wrong += 1; else seen.other += 1;"
-            "    }"
-            "    const free = S.free(cur.panel);"
-            "    const id = free.find((b) => cur.panel.bolts[b].letter === nextLetter(cur)) || free.find((b) => cur.panel.bolts[b].letter === null);"
-            "    if (id === undefined) { seen.other += 1; break; }"
-            "    cur = S.tapBolt(cur, id).current;"
-            "  }"
-            # they stay in to the end: their plates never fall
-            "  if (extras.some((id) => !S.isIn(cur.panel, id))) seen.other += 1;"
-            "}"
-            "out(seen);", timeout=120)
-        self.assertEqual(res['other'], 0)
-        self.assertGreater(res['wrong'], 1000)
-        self.assertEqual(res['extras'], len(self.words()) * 5 * 5)
+            "const b = HAND(); const cat = word('cat');"
+            "const kinds = [S.tapBolt(b, cat, 'nope'), S.tapBolt(b, { ...cat, status: 'correct' }, 'b2'), S.tapBolt(b, { ...cat, screw: false }, 'b2'),"
+            " S.tapBolt(null, cat, 'b2'), S.tapBolt(b, null, 'b2'), S.tapBolt(taps(b, cat, ['b2', 'b3', 'b4'])[1], taps(b, cat, ['b2', 'b3', 'b4'])[2], 'b5')]"
+            ".map((r) => r.kind);"
+            "out([kinds, S.spelled(cat), S.spelled(null), S.spelled({ placed: [] })]);")
+        self.assertEqual(res, [['none'] * 6, False, False, False])
 
-    # --- his letter on the second miss ---
-
-    def test_hint_bolt_from_a_covered_next_letter(self):
+    def test_the_transitions_never_change_what_they_are_given(self):
         res = self.run_node(
-            self.CAT +
-            "const missed = { ...tap(CAT(), 'b0', 'b4'), misses: 2 };"     # c in, then t: wrong
-            "const plan = S.hintPlan(missed);"
-            "const h = S.hintBolt(freeze(missed));"
-            "out([plan, h.placed, h.panel.cup, h.panel.fallen, h.status, h.wrongBolt, h.misses, h.tray.map((t) => t.id),"
-            " S.free(h.panel), S.tapBolt(h, 'b4').kind,"
-            # a free next letter: just that bolt; nothing to give: the same word
-            " S.hintPlan(CAT()), S.hintBolt(tap(CAT(), 'b0', 'b3', 'b2', 'b1')).placed[2],"
-            " (() => { const a = { ...CAT(), status: 'correct' }; return S.hintBolt(a) === a; })(), S.hintPlan({ ...CAT(), status: 'revealed' })]);")
-        plan, placed, cup, fallen, status, wrong_bolt, misses, tray, free, tap_t, plan_free, last, same, answered = res
-        # the top covering plate's bolts first (b3, then p2 falls), then b2 (p1 falls), then a
-        self.assertEqual(plan, {'bolt': 'b1', 'clear': ['b3', 'b2']})
-        self.assertEqual(placed, [{'letter': 'c', 'tileId': 'b0', 'locked': True}, {'letter': 'a', 'tileId': 'b1', 'locked': True, 'hint': True}, None])
-        # p0 falls too: his `a` was its last bolt (the `c` is in its slot)
-        self.assertEqual([cup, fallen, status, wrong_bolt, misses, tray], [['b3', 'b2'], ['p2', 'p1', 'p0'], 'wrong', None, 2, ['b0', 'b1']])
-        self.assertEqual([free, tap_t], [['b4'], 'letter'])
-        self.assertEqual(plan_free, {'bolt': 'b0', 'clear': []})
-        self.assertEqual(last, {'letter': 't', 'tileId': 'b4', 'locked': True, 'hint': True})
-        self.assertEqual([same, answered], [True, None])
-
-    def test_hint_plan_on_every_word_frees_the_next_letter_with_plain_bolts_only(self):
-        res = self.run_node(
-            "const bad = []; let covered = 0;"
-            "for (const word of WORDS) for (const stage of STAGES) for (let s = 1; s <= 5; s++) {"
-            "  let cur = S.screwWord({ word }, stage, newId, seeded(s));"
-            # his letter at every step of a play: free plain bolts first, never a letter or an extra
-            "  while (!S.spelled(cur)) {"
-            "    const plan = S.hintPlan(cur);"
-            "    if (!plan || plan.clear.some((id) => cur.panel.bolts[id].letter !== null) || cur.panel.bolts[plan.bolt].letter !== nextLetter(cur)) { bad.push([word, stage, s]); break; }"
-            "    if (plan.clear.length) covered += 1;"
-            "    const h = S.hintBolt(cur);"
-            "    if (!h.placed[cur.placed.findIndex((p) => !p)].hint || S.isIn(h.panel, plan.bolt)) { bad.push([word, stage, s, 'hint']); break; }"
-            "    cur = { ...h, placed: h.placed.map((p) => (p ? { letter: p.letter, tileId: p.tileId, locked: true } : p)) };"
-            "  }"
-            "}"
-            "out([bad.slice(0, 5), covered]);", timeout=120)
-        bad, covered = res
-        self.assertEqual(bad, [])
-        self.assertGreater(covered, 500)
-
-    # --- the reveal ---
-
-    def test_reveal_all(self):
-        res = self.run_node(
-            self.CAT +
-            "const mid = tap(CAT(), 'b0', 'b4');"           # c in, t wrong
-            "const r = S.revealAll(freeze({ ...mid, misses: 3 }));"
-            "const big = S.screwWord({ word: 'strawberry' }, 4, newId, seeded(2));"
-            "const rb = S.revealAll(big);"
-            "const answered = { ...CAT(), status: 'correct' };"
-            "out([r.placed, r.status, r.wrongBolt, r.misses, r.tray.map((t) => t.id), r.panel.cup, r.panel.fallen,"
-            " r.panel.plates.map((p) => p.bolts.length), S.free(r.panel), S.tapBolt(r, 'b3').kind,"
-            " letters(rb), rb.placed.every((p) => p.locked), rb.panel.plates.every((p) => !p.bolts.length),"
-            " rb.panel.fallen.length, rb.panel.cup.length + rb.placed.length, Object.keys(big.panel.bolts).length,"
-            " S.revealAll(answered) === answered, S.revealAll({ ...CAT(), status: 'revealed' }).status]);")
-        (placed, status, wrong_bolt, misses, tray, cup, fallen, left, free, tap, word, locked, cleared,
-         n_fallen, out_count, bolts, same, revealed) = res
-        self.assertEqual(placed, [{'letter': 'c', 'tileId': 'b0', 'locked': True}, {'letter': 'a', 'tileId': 'b1', 'locked': True},
-                                  {'letter': 't', 'tileId': 'b4', 'locked': True}])
-        self.assertEqual([status, wrong_bolt, misses, tray], ['revealed', None, 3, ['b0', 'b1', 'b4']])
-        # the letters' plates fall as their last bolt flies to its slot (p0
-        # with `a`, p3 with `t`); then the panel is cleared: the plates still
-        # in fall top first (p2, p1), their bolts to the cup
-        self.assertEqual([cup, fallen, left, free, tap], [['b3', 'b2'], ['p0', 'p3', 'p2', 'p1'], [0, 0, 0, 0], [], 'none'])
-        self.assertEqual([word, locked, cleared, n_fallen], ['strawberry', True, True, 6])
-        self.assertEqual(out_count, bolts)
-        self.assertEqual([same, revealed], [True, 'revealed'])
-
-    # --- purity and wiring ---
-
-    def test_the_transitions_never_change_the_word_they_are_given(self):
-        res = self.run_node(
-            self.CAT +
-            "const cur = freeze(S.screwWord({ word: 'kangaroo' }, 4, newId, seeded(5)));"
-            "const ids = Object.keys(cur.panel.bolts);"
-            "const before = JSON.stringify(cur);"
-            "ids.forEach((id) => S.tapBolt(cur, id)); S.hintPlan(cur); S.hintBolt(cur); S.revealAll(cur);"
-            "const cat = freeze(CAT()); S.hintBolt(tap(cat, 'b0')); S.revealAll(cat);"
-            "out([JSON.stringify(cur) === before, Object.isFrozen(cur.panel.plates[0].bolts)]);")
+            "const b = freeze(HAND(3)); const cat = freeze(word('cat')); const before = JSON.stringify([b, cat]);"
+            "taps(b, cat, ['b0', 'b1', 'b4', 'b3', 'b5', 'b2', 'b6', 'b7']); taps(b, cat, ['b4', 'b5', 'b6', 'b7']);"
+            "const [, b1, c1] = taps(b, cat, ['b5', 'b2', 'b3', 'b4']); freeze(b1); freeze(c1); S.startWord(b1, freeze(word('dog')));"
+            "S.solve(b, 3); S.free(b); S.covered(b, 'b0');"
+            "out([JSON.stringify([b, cat]) === before, Object.isFrozen(b.plates[0].bolts)]);")
         self.assertEqual(res, [True, True])
+
+    # --- purity, the docs ---
 
     def test_screw_js_is_pure(self):
         code = self.code('screw.js')
-        for word in ('document', 'window', 'localStorage', 'setState', 'state.', 'Math.random()', 'gsap', 'console.'):
+        for word in ('document', 'localStorage', 'setState', 'state.', 'Math.random()', 'gsap', 'console.'):
             self.assertNotIn(word, code, word)
+        # (BOARD.shuffle.window is a number of the table)
+        self.assertNotRegex(code, r'(?<![.\w])window\.')
         self.assertNotRegex(code, r'\n(let|var) ')
         self.assertEqual(re.findall(r'^import .*$', code, flags=re.M), [
             "import { stageRules } from './stage.js';",
-            "import { extraLetters, shuffle } from './round.js';",
             "import { isBreak, ONE_ROW_MAX } from './layout.js';",
+            "import { BULBS } from './bulbs.js';",
         ])
-        for name in ('PANEL', 'countsOf', 'cornerOf', 'seeded', 'isIn', 'covered', 'free', 'makePanel', 'screwWord', 'spelled', 'tapBolt',
-                     'hintPlan', 'hintBolt', 'revealAll'):
+        for name in ('BOARD', 'VIEW', 'heightOf', 'seeded', 'frameOf', 'inCorner', 'sitesOf', 'needOf', 'plainOf', 'fits', 'fitRound',
+                     'spareLetters', 'layersFor', 'crosses', 'isIn', 'covered', 'free', 'boardKey', 'trayLeft', 'makeBoard', 'solve',
+                     'boardWord', 'spelled', 'startWord', 'tapBolt', 'roundEnds'):
             self.assertRegex(code, rf'export (const|function) {name}\b', name)
-        # its play screen (BACKLOG B-236): main.js plays it, screwview.js
-        # draws it and screwfx.js moves it; coach.js reads it for a new
-        # game's demo (BACKLOG B-237: the bolts its mitten taps); nothing
-        # else imports it
+        # B-236's panel per word is gone
+        for name in ('makePanel', 'screwWord', 'hintPlan', 'hintBolt', 'revealAll', 'wrongBolt', 'PANEL'):
+            self.assertNotIn(name, code, name)
+        # its play screen: main.js plays it, screwview.js draws it and
+        # screwfx.js moves it; coach.js reads it for a new game's demo
+        # (BACKLOG B-237: the bolts its mitten taps); nothing else imports it
         users = sorted(p.name for p in self.JS.glob('*.js') if p.name != 'screw.js' and "from './screw.js'" in p.read_text())
         self.assertEqual(users, ['coach.js', 'main.js', 'screwfx.js', 'screwview.js'])
+        for path in sorted(self.JS.glob('*.js')):
+            for name in ('hintBolt', 'hintPlan', 'revealAll', 'wrongBolt', 'missBolt', 'screwWord', 'makePanel'):
+                self.assertNotIn(name, self.code(path.name), f'{path.name}: {name}')
 
     def test_docs(self):
         progression = (self.ROOT / 'PROGRESSION.md').read_text()
         games = ' '.join(progression[progression.index('## Games'):progression.index('## Repetition and stickers')].split())
-        for phrase in ('**The screw puzzle** (M8a, B-235', 'plain bolt (no letter)', 'never a miss', 'either bolt of a doubled letter',
-                       'is a wrong check, as in classic', 'covered and takes no tap', 'a plate falls once all its bolts are out',
-                       'no check press and no lever', '`givenFirst` (stage 1)', '`extras` become letter bolts with wrong letters',
-                       'boosts are off', 'solvable in the word\'s order', 'from the second on starts covered', '(`PANEL`)'):
+        for phrase in ('**The screw puzzle** (M8a, B-235, B-236; redone by B-248', 'one board for the whole round',
+                       'the tray is the round\'s bulbs', 'goes to the first free slot of the tray', 'snaps into its slot',
+                       'the round is over', 'no hint, no robot letter and no reveal', 'won with the round\'s tray in at least 2 ways'):
             self.assertIn(phrase, games, phrase)
         claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
-        for phrase in ('- `screw.js` is the screw puzzle\'s pure part (B-235', '`makePanel(entry, stage, rand)`', '`covered(panel, boltId)`',
-                       '`free(panel)`', '`tapBolt(current, boltId)`', '`hintPlan`/`hintBolt`', '`revealAll`',
-                       '`screwWord(entry, stage, newId, rand)`', '`PANEL`', '50 seeds'):
+        for phrase in ('- `screw.js` is the screw puzzle\'s pure part (B-235, B-248', '`makeBoard(words, stage, rand, { tray, demo, newId })`',
+                       '`solve(board, traySize, start)`', '`tapBolt(board, current, boltId, { free })`', '`startWord(board, current)`',
+                       '`roundEnds(current, index, size)`', '`fitRound(pick, stage)`', '50 seeds'):
             self.assertIn(phrase, claude, phrase)
 
 
 class ScrewPlayTests(TestCase):
-    """The screw puzzle on the play screen (BACKLOG B-236, M8a; PROGRESSION.md
-    "Games"): main.js PLAYS.screw (its words, a bolt's tap as classic's wrong
-    check and correct check: bulbs, misses, his letter on the second miss,
-    the reveal on the third, settle), screwview.js's pure part (the panel's
-    fit and its tap targets), screwfx.js's plan (the motion and the sounds
-    of each transition), audio.js's screw sounds and the robot's screw
-    moments, all through node; the wiring, the look and the docs checked in
-    the source."""
+    """The screw puzzle on the play screen (BACKLOG B-248, which redoes
+    B-236's; PROGRESSION.md "Games"): main.js PLAYS.screw (a bolt's tap: a
+    letter to its slot or the tray, the bulbs as the tray's free slots,
+    settle; a word's start snapping the tray's letters; the round's end on
+    a full tray, its unplayed words missed), screwview.js's pure part (the
+    board's fit and its tap targets), screwfx.js's plan (the motion and the
+    sounds of each transition), audio.js's screw sounds and the robot's
+    screw moments, all through node; the wiring, the look and the docs
+    checked in the source."""
 
     ROOT = Path(__file__).resolve().parent.parent
     JS = ROOT / 'static' / 'js'
@@ -16499,15 +16433,7 @@ class ScrewPlayTests(TestCase):
             f"const S = await import('{(self.JS / 'screw.js').as_uri()}');"
             f"const V = await import('{(self.JS / 'screwview.js').as_uri()}');"
             f"const FX = await import('{(self.JS / 'screwfx.js').as_uri()}');"
-            "let seq = 0; const newId = () => `t${++seq}`;"
-            "const nextLetter = (cur) => cur.word[cur.placed.findIndex((p) => !p)];"
-            # the next tap toward the word: its letter's free bolt, else the
-            # first plain bolt his letter's plan takes out
-            "const toward = (cur) => { const mine = S.free(cur.panel).filter((id) => cur.panel.bolts[id].letter === nextLetter(cur));"
-            " return mine.length ? mine[0] : S.hintPlan(cur).clear[0]; };"
-            "const wrongOf = (cur) => S.free(cur.panel).find((id) => { const l = cur.panel.bolts[id].letter;"
-            " return l !== null && l !== nextLetter(cur) && !(cur.status === 'wrong' && cur.wrongBolt === id); });"
-            + body
+            + ScrewTests.HAND + body
         )
         result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -16526,337 +16452,287 @@ class ScrewPlayTests(TestCase):
     def play(self, body):
         # main.js's screw functions as they are, with settle, over stand-ins
         # for the rest of main.js; its timers queued (run by `flush`)
-        fns = ''.join(self.function(n) for n in ('screwPlayWord', 'onScrewDome', 'onBolt', 'settleSpelled', 'settle'))
+        fns = ''.join(self.function(n) for n in ('onScrewDome', 'screwMove', 'onBolt', 'screwBegin', 'settleSpelled', 'settle'))
         return self.run_node(
-            f"const B = await import('{(self.JS / 'bulbs.js').as_uri()}');"
             f"const GR = await import('{(self.JS / 'gears.js').as_uri()}');"
             f"const G = await import('{(self.JS / 'games.js').as_uri()}');"
             f"const C = await import('{(self.JS / 'controls.js').as_uri()}');"
-            "const { afterCheck, missKind } = B; const { isClean, wordGears } = GR; const { resultOf } = G; const { domeAction } = C;"
-            "const { screwWord, tapBolt, hintBolt, revealAll, spelled, seeded } = S; const { fxView, fxPlan } = FX;"
-            "const newTileId = newId;"
+            f"const {{ freeMiss }} = await import('{(self.JS / 'newgame.js').as_uri()}');"
+            "const { isClean, wordGears } = GR; const { resultOf } = G; const { domeAction } = C;"
+            "const { tapBolt, startWord, spelled, trayLeft } = S; const { fxView, fxPlan } = FX;"
             "const state = {};"
             "const setState = (p) => Object.assign(state, p);"
             "const timers = []; const setTimeout = (fn, ms) => timers.push([fn, ms]);"
             "const flush = () => { const waits = timers.map((t) => t[1]); timers.splice(0).forEach(([fn]) => fn()); return waits; };"
             "const stickers = []; const addSticker = (t, w) => { stickers.push(w); return true; };"
             "const addGears = (n) => { state.gears += n; return state.gears; };"
-            "let nudged = 0; let seen = 0; let domes = 0;"
-            "const armNudge = () => nudged++; const tutorialSeen = () => seen++; const onDome = () => domes++;"
-            # a new game's demo word (BACKLOG B-237): newgame.js freeMiss, its mark stood in
-            f"const {{ freeMiss }} = await import('{(self.JS / 'newgame.js').as_uri()}');"
-            "let demoed = 0; const demoSeen = () => demoed++;"
-            "const fresh = (word, stage, seed, o = {}) => { Object.assign(state, { screen: 'play', pressed: null, lives: 3, tutorial: false, demo: false,"
-            " theme: 'animals', gears: 0, round: { index: 0, size: 5, stage, results: [], game: 'screw' }, ...o });"
-            " state.current = screwWord({ word, image: '/i.webp', audio: '/a.mp3' }, stage, newId, seeded(seed)); stickers.length = 0; nudged = 0; };"
-            # a seed whose panel has a free wrong letter at the start
-            "const seedWithWrong = (word, stage) => { for (let s = 1; s < 500; s++) { const w = screwWord({ word }, stage, newId, seeded(s));"
-            " if (wrongOf(w)) return s; } throw new Error('no seed'); };"
-            "const spell = () => { for (let g = 0; g < 40 && !spelled(state.current); g++) onBolt(toward(state.current)); };"
+            "let nudged = 0; let demoed = 0; let domes = 0;"
+            "const armNudge = () => nudged++; const demoSeen = () => { if (state.demo) demoed++; }; const onDome = () => domes++;"
+            "const fresh = (o = {}) => { Object.assign(state, { screen: 'play', pressed: null, lives: 3, tutorial: false, demo: false,"
+            " theme: 'animals', gears: 0, round: { index: 0, size: 2, stage: 2, results: [], game: 'screw', board: HAND(3) }, current: word('cat'), ...o });"
+            " stickers.length = 0; nudged = 0; demoed = 0; domes = 0; timers.length = 0; };"
+            "const view = () => [letters(state.current), trayOf(state.round.board), state.lives, state.current.status];"
             + fns + body)
 
     def test_a_clean_word_settles_correct_and_clean_once_its_last_letter_lands(self):
         res = self.play(
-            "fresh('frog', 2, 3); const before = state.current; spell();"
-            "const filled = [state.current.status, spelled(state.current), state.round.results.length, state.gears];"
+            "fresh(); onBolt('b2'); onBolt('b3'); const mid = view(); onBolt('b4'); const spelledAt = view(); const results = state.round.results.length;"
             "const waits = flush();"
-            "out([filled, waits, state.current.status, state.round.results, state.gears, stickers, nudged, seen]);")
-        filled, waits, status, results, gears, stickers, nudged, seen = res
-        # spelled, but not settled until its last letter has flown in
-        self.assertEqual(filled, ['playing', True, 0, 0])
-        self.assertEqual(len(waits), 1)
-        self.assertGreaterEqual(waits[0], 650)
-        # then classic's correct path: settle (clean: no miss, no boost), the
-        # word's gears (1 + 1 clean) and its sticker, the dome's nudge
-        self.assertEqual(status, 'correct')
-        self.assertEqual(results, [{'word': 'frog', 'correct': True, 'clean': True, 'boosted': False, 'newSticker': True}])
-        self.assertEqual([gears, stickers, nudged, seen], [2, ['frog'], 1, 1])
+            "out([mid, spelledAt, results, waits, view(), state.round.results, stickers, state.gears, domeAction(state.current), nudged]);")
+        mid, spelled_at, results, waits, after, settled, stickers, gears, dome, nudged = res
+        self.assertEqual(mid, ['ca-', '---', 3, 'playing'])
+        # spelled: settled only once its last letter has landed (the bolt's
+        # turn and its flight, screwfx.js fxPlan's length)
+        self.assertEqual([spelled_at, results, waits], [['cat', '---', 3, 'playing'], 0, [800]])
+        self.assertEqual(after, ['cat', '---', 3, 'correct'])
+        self.assertEqual(settled, [{'word': 'cat', 'correct': True, 'clean': True, 'boosted': False, 'newSticker': True}])
+        self.assertEqual([stickers, gears, dome, nudged], [['cat'], 2, 'next', 1])
 
-    def test_the_seed_makes_the_panel_again(self):
+    def test_a_letter_to_the_tray_turns_a_bulb_off_its_snap_back_on_and_the_word_is_not_clean(self):
         res = self.play(
-            "fresh('frog', 2, 1);"
-            "const a = screwPlayWord({ word: 'crab', image: '', audio: '' }, 3);"
-            "const b = screwWord({ word: 'crab', image: '', audio: '' }, 3, newId, seeded(a.seed));"
-            "const shape = (w) => JSON.stringify(w.panel.plates.map((p) => [p.x, p.y, p.w, p.h, p.layer, p.bolts.length]))"
-            " + JSON.stringify(Object.values(w.panel.bolts).map((x) => [x.letter, x.x, x.y]));"
-            "out([Number.isInteger(a.seed), a.seed >= 0 && a.seed < 4294967296, shape(a) === shape(b), !!a.panel, a.word]);")
-        self.assertEqual(res, [True, True, True, True, 'crab'])
+            "fresh(); onBolt('b3'); const one = [...view(), state.current.misses]; onBolt('b4'); const two = view();"
+            "onBolt('b2'); const snapped = view(); const waits = flush();"
+            "out([one, two, snapped, waits, state.round.results, stickers, state.gears]);")
+        one, two, snapped, waits, results, stickers, gears = res
+        self.assertEqual([one, two], [['---', 'a--', 2, 'playing', 1], ['---', 'at-', 1, 'playing']])
+        # c goes in and a and t snap after it: the bulbs on again; settled
+        # once the last snap has landed
+        self.assertEqual([snapped, waits], [['cat', '---', 3, 'playing'], [1110]])
+        self.assertEqual(results, [{'word': 'cat', 'correct': True, 'clean': False, 'boosted': False, 'newSticker': False}])
+        self.assertEqual([stickers, gears], [[], 1])
 
-    def test_a_wrong_bolt_costs_a_bulb_and_counts_a_miss_the_second_brings_his_letter_the_third_reveals(self):
+    def test_a_letter_that_finds_the_tray_full_ends_the_round(self):
         res = self.play(
-            "const s = seedWithWrong('zebra', 4); fresh('zebra', 4, s); const log = [];"
-            "const step = () => { const w = wrongOf(state.current); if (!w) { onBolt(toward(state.current)); return step(); }"
-            " onBolt(w); const c = state.current;"
-            " log.push([c.status, c.misses, state.lives, c.missBolt === w, c.placed.filter((p) => p && p.hint).length,"
-            "  c.placed.every(Boolean), state.round.results[0] && state.round.results[0].correct, nudged]); };"
-            "step(); step(); step();"
-            "out([log, state.current.placed.map((p) => p.letter).join(''), timers.length]);")
-        log, letters, timers = res
-        # 1st: a bulb off, one miss, the word 'wrong', its result not correct
-        self.assertEqual(log[0], ['wrong', 1, 2, True, 0, False, False, 0])
-        # 2nd: his letter (hintBolt) in the same setState
-        self.assertEqual(log[1], ['wrong', 2, 1, True, 1, False, False, 0])
-        # 3rd: the reveal (revealAll), every slot filled, the dome's nudge armed
-        self.assertEqual(log[2], ['revealed', 3, 0, True, 1, True, False, 1])
-        self.assertEqual([letters, timers], ['zebra', 0])
+            "fresh(); ['b4', 'b5', 'b6'].forEach(onBolt); const full = view(); onBolt('b7');"
+            "const stuck = [...view(), state.current.stuck, state.round.results, domeAction(state.current), C.domeState(state.current, null)];"
+            "onBolt('b2'); const after = view(); onScrewDome();"
+            "out([full, stuck, after, domes, nudged, timers.length, S.roundEnds(state.current, state.round.index, state.round.size)]);")
+        full, stuck, after, domes, nudged, timers, ends = res
+        self.assertEqual(full, ['---', 'tdg', 0, 'playing'])
+        self.assertEqual(stuck, ['---', 'tdg', 0, 'stuck', 'b7', [{'word': 'cat', 'correct': False, 'clean': False, 'boosted': False}],
+                                 'next', 'next'])
+        # nothing more on the word; the dome (lit "next") ends the round
+        self.assertEqual([after, domes, nudged, timers, ends], [['---', 'tdg', 0, 'stuck'], 1, 1, 0, True])
 
-    def test_the_last_bulb_reveals_and_the_tutorial_word_costs_none(self):
+    def test_the_demo_words_first_tray_letter_is_free(self):
         res = self.play(
-            "const s = seedWithWrong('zebra', 4);"
-            "fresh('zebra', 4, s, { lives: 1 }); onBolt(wrongOf(state.current)); const last = [state.current.status, state.lives, state.current.misses];"
-            "fresh('zebra', 4, s, { tutorial: true }); onBolt(wrongOf(state.current)); const tut = [state.current.status, state.lives, state.current.misses];"
-            "out([last, tut]);")
-        self.assertEqual(res, [['revealed', 0, 1], ['wrong', 3, 1]])
+            "fresh({ demo: true }); onBolt('b4'); const first = [state.current.trays, state.current.misses, state.lives];"
+            "onBolt('b5'); const second = [state.current.trays, state.current.misses, state.lives];"
+            "fresh({ demo: true }); ['b3', 'b2', 'b4'].forEach(onBolt); flush();"
+            "out([first, second, state.round.results, demoed, stickers]);")
+        first, second, results, demoed, stickers = res
+        self.assertEqual([first, second], [[1, 0, 2], [2, 1, 1]])
+        # a demo word with only its free tray letter is clean; its answer ends the demo
+        self.assertEqual(results, [{'word': 'cat', 'correct': True, 'clean': True, 'boosted': False, 'newSticker': True}])
+        self.assertEqual([demoed, stickers], [1, ['cat']])
 
-    def test_the_demo_words_first_wrong_tap_costs_no_bulb_and_its_answer_ends_the_demo(self):
-        # BACKLOG B-237: on a new game's demo word (state.demo) the first
-        # wrong tap is free (newgame.js freeMiss through bulbs.js
-        # afterCheck), the next ones are not; the word's misses count as
-        # ever; the word answered (revealed or spelled) ends the demo
+    def test_a_new_word_snaps_its_letters_from_the_tray_as_it_starts(self):
         res = self.play(
-            "const s = seedWithWrong('zebra', 4); fresh('zebra', 4, s, { demo: true }); const log = [];"
-            "const step = () => { const w = wrongOf(state.current); if (!w) { onBolt(toward(state.current)); return step(); }"
-            " onBolt(w); log.push([state.lives, state.current.misses, state.current.status]); };"
-            "step(); step(); step(); const revealed = demoed;"
-            "fresh('zebra', 4, s); onBolt(wrongOf(state.current)); const plain = [state.lives, state.current.misses];"
-            "fresh('frog', 2, 3, { demo: true }); spell(); const before = demoed; flush();"
-            "out([log, revealed, plain, before, demoed]);")
-        log, revealed, plain, before, after = res
-        self.assertEqual(log, [[3, 1, 'wrong'], [2, 2, 'wrong'], [1, 3, 'revealed']])
-        self.assertEqual(revealed, 1)
-        self.assertEqual(plain, [2, 1])                          # not the demo word: a bulb, as ever
-        self.assertEqual([before, after], [1, 2])                # spelled: once its last letter has landed
+            "fresh(); ['b5', 'b2', 'b3', 'b4'].forEach(onBolt); flush();"
+            "Object.assign(state, { round: { ...state.round, index: 1 }, current: word('dog') }); const dog = state.current;"
+            "screwBegin(); const begun = [...view(), state.current !== dog, state.round.board.snaps, state.current.misses];"
+            "const again = state.current; screwBegin(); const same = state.current === again;"
+            "out([begun, same, timers.length]);")
+        begun, same, timers = res
+        self.assertEqual(begun, ['d--', '---', 3, 'playing', True, 1, 0])
+        self.assertEqual([same, timers], [True, 0])
 
-    def test_a_word_with_a_miss_is_solved_but_not_clean_and_a_plain_bolt_is_never_a_miss(self):
+    def test_nothing_happens_off_the_play_screen_while_pressed_on_a_covered_bolt_or_a_classic_word(self):
         res = self.play(
-            "const s = seedWithWrong('zebra', 4); fresh('zebra', 4, s);"
-            "onBolt(wrongOf(state.current)); spell(); flush();"
-            "const missed = [state.current.status, state.round.results[0], state.gears, stickers.slice()];"
-            # plain bolts: to the cup, no bulb, no miss
-            "fresh('frog', 2, 3); const plain = S.free(state.current.panel).filter((id) => state.current.panel.bolts[id].letter === null);"
-            "plain.forEach((id) => onBolt(id));"
-            "out([missed, plain.length > 0, state.lives, state.current.misses, state.current.panel.cup.length === plain.length, state.round.results]);")
-        missed, had_plain, lives, misses, cupped, results = res
-        self.assertEqual(missed, ['correct', {'word': 'zebra', 'correct': True, 'clean': False, 'boosted': False, 'newSticker': False}, 1, []])
-        self.assertEqual([had_plain, lives, misses, cupped, results], [True, 3, 0, True, []])
+            "const tries = [{ screen: 'stages' }, { pressed: 'dome' }, {}, { current: { word: 'cat', status: 'playing', placed: [null, null, null] } }];"
+            "out(tries.map((o, i) => { fresh(o); const before = [state.current, state.round.board]; onBolt(i === 2 ? 'b0' : 'b2');"
+            " return state.current === before[0] && state.round.board === before[1]; }));")
+        self.assertEqual(res, [True, True, True, True])
 
-    def test_his_letter_can_finish_the_word_and_then_it_settles_after_his_motion(self):
-        # bat on stage 4 (two extra letters), b and a in: two wrong bolts
-        # bring his t, the word's last
-        res = self.play(
-            "for (let s = 1; s < 400; s++) { fresh('bat', 4, s);"
-            " while (!state.current.placed[1]) onBolt(toward(state.current));"
-            " const w1 = wrongOf(state.current); if (!w1) continue; onBolt(w1);"
-            " const w2 = wrongOf(state.current); if (!w2) continue;"
-            " const before = state.current; onBolt(w2);"
-            " const filled = [state.current.status, spelled(state.current), state.current.placed[2].hint];"
-            " const plan = fxPlan(fxView(before), fxView(state.current)).length; const waits = flush();"
-            " out([filled, waits[0] === plan, plan > 1000, state.current.status, state.round.results[0]]); break; }")
-        filled, same, long_wait, status, result = res
-        self.assertEqual(filled, ['wrong', True, True])
-        self.assertTrue(same)
-        self.assertTrue(long_wait)
-        self.assertEqual(status, 'correct')
-        self.assertEqual(result, {'word': 'bat', 'correct': True, 'clean': False, 'boosted': False, 'newSticker': False})
-
-    def test_nothing_happens_off_the_play_screen_or_once_answered_and_the_dome_is_next_only(self):
-        res = self.play(
-            "fresh('frog', 2, 3); const id = toward(state.current);"
-            "state.screen = 'round-end'; const c0 = state.current; onBolt(id); const off = state.current === c0;"
-            "state.screen = 'play'; state.pressed = 'dome'; onBolt(id); const pressed = state.current === c0; state.pressed = null;"
-            "onScrewDome(); const notYet = domes;"
-            "spell(); onScrewDome(); const spelledNotNext = domes; flush(); onScrewDome();"
-            "const c1 = state.current; onBolt(Object.keys(c1.panel.bolts).find((b) => S.isIn(c1.panel, b)) || id);"
-            "out([off, pressed, notYet, spelledNotNext, domes, state.current === c1]);")
-        self.assertEqual(res, [True, True, 0, 0, 1, True])
-
-    def test_the_dome_is_unlit_on_a_screw_word_until_it_is_done(self):
-        # review fix: a screw word has no 'check' (its bolts check it), so
-        # the dome goes from off straight to next; classic's is unchanged
+    def test_onnext_ends_the_round_on_a_full_tray_and_its_unplayed_words_are_missed(self):
+        fns = self.function('onNext')
         res = self.run_node(
-            f"const C = await import('{(self.JS / 'controls.js').as_uri()}');"
-            "const put = (s) => s.split('').map((ch, i) => (ch === '-' ? null : { letter: ch, tileId: 't' + i, locked: true }));"
-            "const screw = (status, s) => ({ word: 'cat', status, placed: put(s), panel: { plates: [], bolts: {}, cup: [], fallen: [] } });"
-            "const classic = (status, s) => ({ word: 'cat', status, placed: put(s) });"
-            "const both = (w) => [C.domeAction(w), C.domeState(w, null), C.domeState(w, 'dome')];"
-            "out([['playing', '---'], ['playing', 'c--'], ['playing', 'cat'], ['wrong', 'ca-'], ['wrong', 'cat'], ['correct', 'cat'], ['revealed', 'cat']]"
-            " .map(([st, s]) => [both(screw(st, s)), both(classic(st, s))]));")
-        screw = [r[0] for r in res]
-        classic = [r[1] for r in res]
-        self.assertEqual(screw, [[None, 'off', 'pressed']] * 5 + [['next', 'next', 'pressed']] * 2)
-        self.assertEqual(classic, [[None, 'off', 'pressed'], [None, 'off', 'pressed'], ['check', 'ready', 'pressed'],
-                                   [None, 'off', 'pressed'], [None, 'off', 'pressed'], ['next', 'next', 'pressed'], ['next', 'next', 'pressed']])
+            f"const G = await import('{(self.JS / 'games.js').as_uri()}');"
+            f"const M = await import('{(self.JS / 'missed.js').as_uri()}');"
+            "const resultOf = G.resultOf; const calls = []; let begun = 0;"
+            "const state = { theme: 'animals', data: {}, gears: 0, lives: 0, themes: [], progress: {}, words: ['cat', 'dog', 'pig'].map((w) => ({ word: w })),"
+            " round: { index: 0, size: 3, stage: 2, results: [{ word: 'cat', correct: false, clean: false, boosted: false }], game: 'screw' },"
+            " current: { word: 'cat', status: 'stuck', screw: true } };"
+            "const setState = (p) => Object.assign(state, p);"
+            "const PLAY = { word: (e) => ({ word: e.word, status: 'playing', screw: true }), begin: () => begun++,"
+            " over: () => S.roundEnds(state.current, state.round.index, state.round.size), keepsWords: true };"
+            "const playOf = () => PLAY; const stopWord = () => {}; const armIdle = () => {}; const roundOver = () => { throw new Error('bulbs'); };"
+            "const swapForStruggle = () => { throw new Error('swap'); }; const progressFor = () => ({ solved: [] });"
+            "const recordMissed = (t, r) => calls.push(['missed', M.afterRound([], r)]);"
+            "const recordProgress = () => ({ progress: { cleared: [] }, justCleared: false }); const loadProgress = () => ({});"
+            "const recordKeys = () => ({ earned: false, ring: null }); const recordBulbs = (l, r, n) => { calls.push(['bulbs', l, n]); return { earned: false }; };"
+            "const addGears = (n) => n; const GEARS = { round: 2 };"
+            + fns +
+            "onNext(); const ended = [state.screen, state.round.results.map((r) => [r.word, r.correct]), calls.slice()];"
+            # a word spelled (not the last): the next word starts, the same words, its start's snaps
+            "Object.assign(state, { screen: 'play', round: { index: 0, size: 3, stage: 2, results: [{ word: 'cat', correct: true }], game: 'screw' },"
+            " current: { word: 'cat', status: 'correct', screw: true }, lives: 3 }); const words = state.words;"
+            "onNext(); out([ended, [state.screen, state.current.word, state.words === words, begun, state.round.index]]);")
+        ended, goes_on = res
+        self.assertEqual(ended, ['round-end', [['cat', False], ['dog', False], ['pig', False]],
+                                 [['missed', ['cat', 'dog', 'pig']], ['bulbs', 0, 3]]])
+        self.assertEqual(goes_on, ['play', 'dog', True, 1, 1])
 
     def test_the_slot_wiring(self):
         main = self.code('main.js')
-        plays = main[main.index('const PLAYS = {'):main.index('\n};\n', main.index('const PLAYS = {'))]
-        self.assertIn('\n    screw: {\n        word: screwPlayWord,\n        bolt: onBolt,\n        speak: onSpeak,\n        dome: onScrewDome,\n    },', plays)
-        self.assertIn("import { screwWord, tapBolt, hintBolt, revealAll, spelled, seeded } from './screw.js';", main)
+        self.assertIn("import { makeBoard, fitRound, demoFirst, boardWord, startWord, tapBolt, spelled, roundEnds, trayLeft, seeded } from './screw.js';", main)
         self.assertIn("import { renderScrew } from './screwview.js';", main)
         self.assertIn("import { renderScrewFx, fxView, fxPlan } from './screwfx.js';", main)
-        # renders: the panel after the card, its motion after the panel;
-        # the panel again on resize
+        # renders: the board after the card, its motion after the board;
+        # the board again on resize
         order = [main.index(s) for s in ('subscribe(renderCard);', 'subscribe((s) => renderScrew(s, SCREW_TAPS));',
                                          'subscribe(renderScrewFx);', 'subscribe((s) => renderBoost(s, BOOST_TAPS));')]
         self.assertEqual(order, sorted(order))
         resize = main[main.index("window.addEventListener('resize'"):]
         self.assertIn('renderScrew(state, SCREW_TAPS);', resize[:resize.index('});')])
-        # a bolt's wrong tap is classic's wrong check; settle is the only writer
+        # the round: as many words as fit one board, else classic; the
+        # board from a seed drawn per round, with the round's bulbs as its tray
+        start = self.function('startRound')
+        for line in ("const fitted = game === 'screw' ? fitRound(pick, stage) : null;", "if (game === 'screw' && !fitted) game = CLASSIC;",
+                     "const served = game === 'screw' && demo ? demoFirst(fitted, stage) : fitted;",
+                     'board = { ...makeBoard(words, stage, seeded(seed), { tray: bulbs, demo, newId: newTileId }), seed };',
+                     "console.debug('flip: screw board', { ways: board.ways, layers: board.layers, tries: board.tries, words: board.words, seed });",
+                     'round: board ? { ...round, board } : round,'):
+            self.assertIn(line, start, line)
+        self.assertLess(start.index('recordGame(game);'), start.index('const demo = '))
+        # the demo's word order is settled before the words and the board are made
+        self.assertLess(start.index('const served = '), start.index('const words = (served'))
+        self.assertLess(start.index('const words = (served'), start.index('makeBoard(words,'))
         bolt = self.function('onBolt')
-        for line in ('const left = afterCheck(lives, false, state.tutorial || freeMiss(state.demo, current.misses));', 'const miss = missKind(misses, left);',
-                     'const settled = settle({ word: current.word, correct: false });', "current: revealAll(word) });",
-                     "const next = miss === 'hint' ? hintBolt(word) : word;", 'if (spelled(next)) settleSpelled(current, next);',
-                     'if (spelled(tapped)) settleSpelled(current, tapped);'):
+        for line in ("const tapped = tapBolt(round.board, current, boltId, { free: freeMiss(state.demo, current.trays) });",
+                     "if (tapped.kind === 'none' || tapped.kind === 'covered') return;",
+                     "setState({ ...settle({ word: current.word, correct: false }), current: tapped.current });",
+                     'screwMove(before, tapped);'):
             self.assertIn(line, bolt, line)
+        self.assertIn('setState({ round: { ...state.round, board: moved.board }, current: moved.current, lives: trayLeft(moved.board) });',
+                      self.function('screwMove'))
         spelled = self.function('settleSpelled')
-        self.assertIn('const wait = fxPlan(fxView(before), fxView(word)).length;', spelled)
+        self.assertIn('const wait = fxPlan(before, fxView(state.round.board, word, state.round.index)).length;', spelled)
         self.assertIn("if (state.screen !== 'play' || state.current !== word) return;", spelled)
-        self.assertIn('settle({ word: word.word, correct: true, clean: isClean(true, misses, false), boosted: false });', spelled)
+        self.assertIn('settle({ word: word.word, correct: true, clean: isClean(true, word.misses || 0, false), boosted: false });', spelled)
+        nxt = self.function('onNext')
+        self.assertIn('if (play.begin) play.begin();', nxt)
+        # no hint, no robot letter, no reveal in this game
+        for name in ('hintBolt', 'revealAll', 'missBolt', 'screwPlayWord'):
+            self.assertNotIn(name, main, name)
 
     # --- screwview.js ---
 
-    def test_the_panel_fits_the_benchs_box_with_48px_tap_targets(self):
+    def test_the_board_fits_the_benchs_box_with_48px_tap_targets(self):
         res = self.run_node(
-            "const P = S.PANEL;"
-            # the boxes at 360x740: one rail row (250.5px) and two (198.5px)
-            "const one = V.fit(332, 250.53); const two = V.fit(332, 198.53);"
-            "out([V.VIEW, one, two, V.fit(0, 100), V.fit(100, -1), V.placeOf(one, V.VIEW.x0, V.VIEW.y0),"
-            " [P.sites.dx * one.scale, P.sites.dy * one.scale, P.sites.dx * two.scale, P.sites.dy * two.scale],"
+            "const B = S.BOARD;"
+            # the bench's box at 360x740: a one-row rail (250.5px) with 5
+            # rows of sites, a two-row rail (198.5px) with 4
+            "const tall = V.fit(332, 250.53, 5); const short = V.fit(332, 198.53, 4); const wide = V.fit(700, 300, 5);"
+            "out([V.VIEW, tall, short, V.fit(0, 100, 5), V.fit(100, -1, 5), V.placeOf(tall, S.VIEW.x0, 0), wide.left > 0,"
+            " [B.sites.dx * tall.scale, B.sites.dy * tall.scale, B.sites.dx * short.scale, B.sites.dy * short.scale],"
             " [V.plateZ(0), V.boltZ(0), V.plateZ(2), V.boltZ(2)], [0, 1, 2, 3].map(V.toneOf), V.CUP_SPOTS.length,"
             " V.panelKey({ bolts: { t1: {}, t2: {} } }), V.panelKey(null)]);")
-        view, one, two, empty, bad, origin, pitch, z, tones, spots, key, no_key = res
-        self.assertEqual(view, {'x0': 1.5, 'y0': 0.5, 'w': 97, 'h': 62, 'inset': 4, 'hit': 48, 'font': 0.62, 'hole': 0.6, 'cupMax': 6})
-        self.assertAlmostEqual(one['scale'], 332 / 97)
-        self.assertEqual([round(one['left'], 3), one['top']], [0, 4])
-        self.assertAlmostEqual(two['scale'], 198.53 / 62)
-        self.assertGreater(two['left'], 10)
-        self.assertEqual(two['top'], 0)
-        self.assertEqual([empty, bad], [None, None])
-        self.assertEqual([round(v, 6) for v in origin.values()], [0, 4])
+        view, tall, short, empty, bad, origin, centred, pitch, z, tones, spots, key, no_key = res
+        self.assertEqual(view, {'hit': 48, 'font': 0.66, 'hole': 0.55, 'cupMax': 6})
+        self.assertAlmostEqual(tall['scale'], 332 / 97)
+        # its bottom on the box's bottom (by the console and the robot)
+        self.assertAlmostEqual(tall['top'] + tall['h'], 250.53)
+        self.assertAlmostEqual(short['top'] + short['h'], 198.53)
+        self.assertEqual([empty, bad, centred], [None, None, True])
+        self.assertAlmostEqual(origin['x'], 0)
         # the bolts' sites stay at least 48px apart (DESIGN: tap targets)
         for p in pitch:
             self.assertGreaterEqual(p, 48)
-        self.assertEqual([z, tones, spots, key, no_key], [[1, 2, 5, 6], ['brass', 'deep', 'brass', 'deep'], 6, 't1,t2', None])
+        self.assertEqual([z, tones, spots, key, no_key], [[1, 2, 5, 6], ['teal', 'amber', 'teal', 'amber'], 6, 't1,t2', None])
 
-    def test_every_plate_of_every_word_lies_in_the_view(self):
-        words = []
-        for path in sorted((self.ROOT / 'static' / 'data').glob('*.json')):
-            words += [{'word': w, **e} for w, e in json.loads(path.read_text()).items() if isinstance(e, dict)]
+    def test_the_boards_least_height_keeps_its_sites_48px_apart_on_a_short_phone(self):
+        # DECISIONS 2026-12-19 (B-248): screwview.js minHeightOf is the
+        # bench's least height for a frame's rows; at 360x640 and 390x664 the
+        # bench is shorter than that, so the board's box is exactly it
+        # (measured in headless Chromium: 332 x 240 and 362 x 240 for 5 rows,
+        # 332 x 192 and 362 x 192 for 4), and the sites stay 48px apart
         res = self.run_node(
-            f"const WORDS = {json.dumps([w['word'] for w in words])};"
-            "const seeded = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);"
-            " t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };"
-            "const V0 = V.VIEW; let n = 0; const bad = [];"
-            "for (const word of WORDS) for (const stage of [1, 2, 3, 4, 5, 'long']) for (let s = 1; s <= 8; s++) {"
-            " const p = S.makePanel({ word }, stage, seeded(s * 31 + word.length)); n++;"
-            " for (const q of p.plates) if (q.x < V0.x0 - 1e-9 || q.y < V0.y0 - 1e-9 || q.x + q.w > V0.x0 + V0.w + 1e-9 || q.y + q.h > V0.y0 + V0.h + 1e-9)"
-            "  bad.push([word, stage, s, q]); }"
-            "out([n, bad.slice(0, 3)]);")
-        n, bad = res
-        self.assertGreater(n, 1000)
-        self.assertEqual(bad, [])
+            "const B = S.BOARD; const pitch = (f) => [B.sites.dx * f.scale, B.sites.dy * f.scale];"
+            "const boxes = [[332, 5], [362, 5], [332, 4], [362, 4]].map(([w, rows]) => pitch(V.fit(w, V.minHeightOf(rows), rows)));"
+            # the same at the 360x740 bench (250.5px, 198.5px): taller, never under it
+            "const roomy = [[332, 250.53, 5], [332, 198.53, 4]].map(([w, h, rows]) => pitch(V.fit(w, h, rows)));"
+            # B-236's 198px for 5 rows was too short: 39.6px rows
+            "out([V.minHeightOf(5), V.minHeightOf(4), V.minHeightOf(3), boxes, roomy, pitch(V.fit(332, 198, 5))]);")
+        five, four, three, boxes, roomy, old = res
+        self.assertEqual([five, four, three], [240, 192, 144])
+        for dx, dy in boxes + roomy:
+            self.assertGreaterEqual(dx, 48)
+            self.assertGreaterEqual(dy, 48 - 1e-9)
+        self.assertLess(old[1], 48)
+        # renderScrew sets it on the board's box, and clears it with the board
+        render = self.function('renderScrew', 'screwview.js')
+        self.assertIn('host.style.minHeight = `${minHeightOf(board.rows)}px`;', render)
+        self.assertIn("host.style.minHeight = '';", self.function('clear', 'screwview.js'))
 
     def test_screwview_is_a_render_with_a_dom_cache_only(self):
         code = self.code('screwview.js')
         for word in ('setState', 'localStorage', 'gsap', '.animate('):
             self.assertNotIn(word, code, word)
         self.assertIn('// DOM cache:', (self.JS / 'screwview.js').read_text())
-        self.assertEqual(re.findall(r'(?m)^(?:let|var|const) ([\w$]+)', code), ['$', 'SVG', 'S', 'built'])
-        self.assertEqual(re.findall(r'^import .*$', code, flags=re.M), ["import { PANEL, isIn, covered } from './screw.js';"])
+        self.assertEqual(re.findall(r'(?m)^(?:let|var|const) ([\w$]+)', code), ['$', 'SVG', 'built'])
+        self.assertEqual(re.findall(r'^import .*$', code, flags=re.M),
+                         ["import { BOARD, VIEW as UNITS, heightOf, isIn, covered, boardKey, spelled } from './screw.js';"])
         render = self.function('renderScrew', 'screwview.js')
-        # a covered bolt and a bolt out take no tap
-        self.assertIn('el.disabled = !inPanel || under || !playing;', render)
+        # from the round's board; a covered bolt and a bolt out take no tap
+        self.assertIn('const board = round ? round.board : null;', render)
+        self.assertIn('el.disabled = !there || under || !playing;', render)
         self.assertIn("el.classList.toggle('covered', under);", render)
-        # no text but the letters (aria labels only)
-        self.assertIn("el.setAttribute('aria-label', b.letter === null ? 'bolt' : b.letter);", self.function('boltEl', 'screwview.js'))
 
     # --- screwfx.js ---
 
     def plan(self, body):
         return self.run_node(
-            "const seeded = S.seeded; const v = FX.fxView; const plan = (a, b) => FX.fxPlan(v(a), v(b));"
-            "const kinds = (p) => p.steps.map((s) => [s.kind, s.at, s.ms]);"
-            "const mk = (word, stage, seed) => S.screwWord({ word }, stage, newId, seeded(seed));" + body)
+            "const v = FX.fxView; const plan = (a, b) => FX.fxPlan(a, b);"
+            "const kinds = (p) => p.steps.map((s) => [s.kind, s.at, s.ms]);" + body)
 
     def test_the_numbers_are_the_starting_values(self):
-        res = self.run_node("out(FX.SCREW_FX);")
-        self.assertEqual(res, {'spin': {'ms': 350, 'turns': 2, 'lift': 1.18},
-                               'fly': {'ms': 300, 'stagger': 120, 'ease': 'cubic-bezier(0.3, 1.4, 0.6, 1)'},
-                               'drop': {'ms': 420, 'scale': 0.35, 'ease': 'cubic-bezier(0.55, 0, 0.85, 0.5)'},
-                               'fall': {'ms': 450, 'tilt': 18, 'drop': 140, 'scale': 0.85, 'ease': 'cubic-bezier(0.55, 0, 1, 0.45)'},
-                               'jiggle': {'ms': 300, 'turn': 14}, 'flash': {'ms': 450}, 'glow': {'ms': 500},
-                               'tap': {'turn': 30, 'back': 10, 'press': 0.88, 'aim': 0.25, 'show': 0.95},
-                               'gap': 400, 'after': 150, 'plates': 120, 'fade': 200})
+        res = self.plan("out([FX.SCREW_FX, [{ x: 10, w: 20 }, { x: 60, w: 20 }].map(FX.tiltOf)]);")
+        numbers, tilts = res
+        self.assertEqual(numbers, {
+            'spin': {'ms': 350, 'turns': 2, 'lift': 1.18},
+            'fly': {'ms': 300, 'stagger': 120, 'ease': 'cubic-bezier(0.3, 1.4, 0.6, 1)'},
+            'tray': {'ms': 520, 'ease': 'cubic-bezier(0.3, 1.25, 0.6, 1)', 'off': 140},
+            'snap': {'lead': 320, 'gap': 160, 'on': 160},
+            'drop': {'ms': 420, 'scale': 0.35, 'ease': 'cubic-bezier(0.55, 0, 0.85, 0.5)'},
+            'fall': {'ms': 450, 'tilt': 18, 'drop': 140, 'scale': 0.85, 'ease': 'cubic-bezier(0.55, 0, 1, 0.45)'},
+            'jiggle': {'ms': 360, 'turn': 16}, 'flash': {'ms': 600}, 'fade': 200})
+        self.assertEqual(tilts, [-1, 1])
 
-    def test_a_tap_plans_its_bolts_turn_flight_or_drop_and_its_plate_falling(self):
+    def test_each_tap_plans_its_motion_and_its_sounds(self):
         res = self.plan(
-            "const out1 = [];"
-            # a plain bolt: turns, then drops into the cup
-            "for (let s = 1; s < 200 && out1.length < 1; s++) { const w = mk('frog', 2, s);"
-            " const id = S.free(w.panel).find((b) => w.panel.bolts[b].letter === null); if (!id) continue;"
-            " const r = S.tapBolt(w, id); const p = plan(w, r.current);"
-            " if (r.current.panel.fallen.length) continue; out1.push([kinds(p), p.sounds, p.length, p.out.length === 1 && p.out[0] === id]); }"
-            # a letter bolt that empties its plate: turns, flies, its plate falls as it leaves
-            "const out2 = [];"
-            "for (let s = 1; s < 400 && out2.length < 1; s++) { const w = mk('frog', 2, s);"
-            " const id = S.free(w.panel).find((b) => w.panel.bolts[b].letter === 'f'); if (!id) continue;"
-            " const r = S.tapBolt(w, id); if (r.current.panel.fallen.length !== 1) continue; const p = plan(w, r.current);"
-            " out2.push([kinds(p).map((k) => k.slice(0, 2)), p.steps.find((x) => x.kind === 'fly').slot, p.sounds, p.length, p.fell.length]); }"
-            # nothing for a new word or the same word again
-            "const w = mk('frog', 2, 1); const other = mk('frog', 2, 1);"
-            "out([out1[0], out2[0], plan(w, other).steps.length, plan(w, w).steps.length, plan(null, w).steps.length]);")
-        plain, letter, new_word, same, none = res
-        self.assertEqual(plain, [[['spin', 0, 350], ['drop', 350, 420]], [['ratchet', 0, 0.35], ['clink', 0.77]], 770, True])
-        self.assertEqual(letter, [[['spin', 0], ['fly', 350], ['fall', 350]], 0, [['ratchet', 0, 0.35], ['clang', 0.35], ['clink', 0.65]],
-                                  800, 1])
-        self.assertEqual([new_word, same, none], [0, 0, 0])
-
-    def test_a_wrong_bolt_jiggles_and_flashes_its_slot_and_his_letter_glows_first(self):
-        res = self.plan(
-            "for (let s = 1; s < 400; s++) { const w0 = mk('zebra', 4, s); const wr = wrongOf(w0); if (!wr) continue;"
-            " const w = { ...S.tapBolt(w0, wr).current, misses: 1, missBolt: wr };"
-            " const p1 = plan(w0, w);"
-            " const wr2 = wrongOf(w); if (!wr2) continue;"
-            " const w2 = S.hintBolt({ ...S.tapBolt(w, wr2).current, misses: 2, missBolt: wr2 }); const p2 = plan(w, w2);"
-            " const his = w2.placed.find((x) => x && x.hint).tileId; const clear = w2.panel.cup.length;"
-            " out([kinds(p1), p1.steps.find((x) => x.kind === 'flash').slot, p1.sounds, p1.length,"
-            "  p2.steps.slice(0, 4).map((x) => [x.kind, x.at, x.ms]), p2.steps.find((x) => x.kind === 'glow').bolt === his,"
-            "  p2.steps.find((x) => x.kind === 'tap').bolt === his,"
-            "  p2.steps.filter((x) => x.kind === 'spin').map((x) => [x.bolt === his, x.at]), clear,"
-            "  p2.steps.find((x) => x.kind === 'fly').at, p2.length]); break; }")
-        wrong, slot, sounds, length, first, glow_his, tap_his, spins, cleared, fly_at, hint_length = res
-        self.assertEqual(wrong, [['jiggle', 0, 300], ['flash', 0, 450]])
-        self.assertEqual([slot, sounds, length], [0, [['thunk', 0]], 450])
-        # his letter: the miss's jiggle and flash, then his bolt glows while
-        # his mitten taps it (review fix), then the plain bolts over it turn
-        # out 400ms apart, then his
-        self.assertEqual(first, [['jiggle', 0, 300], ['flash', 0, 450], ['glow', 300, 500], ['tap', 300, 500]])
-        self.assertTrue(glow_his)
-        self.assertTrue(tap_his)
-        self.assertEqual(spins[-1][0], True)
-        plain = [at for his, at in spins if not his]
-        self.assertEqual(plain, [800 + 400 * k for k in range(cleared)])
-        self.assertEqual(spins[-1][1], 800 + (400 * (cleared - 1) + 350 + 150 if cleared else 0))
-        self.assertEqual(fly_at, spins[-1][1] + 350)
-        self.assertEqual(hint_length, fly_at + 300)
-
-    def test_the_reveal_flies_the_letters_in_then_drops_the_plates_top_first_with_their_bolts(self):
-        res = self.plan(
-            "const w0 = mk('zebra', 4, 2); const w = { ...w0, misses: 2 };"
-            "const r = S.revealAll({ ...w, status: 'wrong' }); const p = plan(w, r);"
-            "const layer = (id) => w.panel.plates.find((q) => q.id === id).layer;"
-            "const flies = p.steps.filter((x) => x.kind === 'fly'); const falls = p.steps.filter((x) => x.kind === 'fall');"
-            "out([flies.map((x) => [x.slot, x.at]), falls.map((x) => layer(x.plate)), falls.map((x) => x.at),"
-            " falls.reduce((n, x) => n + x.riders.length, 0) === r.panel.cup.length - w.panel.cup.length,"
-            " p.sounds.filter((x) => x[0] === 'clang').length, p.length]);")
-        flies, layers, falls_at, riders, clangs, length = res
-        # no miss in this step (misses unchanged): the letters from 0, 120ms apart
-        self.assertEqual(flies, [[i, i * 120] for i in range(5)])
-        self.assertEqual(layers, sorted(layers, reverse=True))
-        self.assertEqual(falls_at, [4 * 120 + 300 + k * 120 for k in range(len(layers))])
-        self.assertTrue(riders)
-        self.assertEqual(clangs, 1)
-        self.assertEqual(length, falls_at[-1] + 450)
+            "const b = HAND(); const cat = word('cat'); const at = (bb, c, i = 0) => v(bb, c, i);"
+            "const step = (id, bb = b, c = cat) => { const r = S.tapBolt(bb, c, id); return [plan(at(bb, c), at(r.board, r.current)), r]; };"
+            "const [letter] = step('b2'); const [plain] = step('b1'); const [tray] = step('b4');"
+            "const [, b1, c1] = taps(b, cat, ['b4', 'b3']); const [chain] = step('b2', b1, c1);"
+            "const [, b2, c2] = taps(HAND(), cat, ['b4', 'b5', 'b6']); const [full] = step('b7', b2, c2);"
+            "const [, b3, c3] = taps(b, cat, ['b5', 'b2', 'b3', 'b4']); const dog = word('dog'); const begun = S.startWord(b3, dog);"
+            "const start = plan(at(b3, dog, 1), at(begun.board, begun.current, 1));"
+            "const show = (p) => [kinds(p), p.sounds, p.length];"
+            "out([show(letter), letter.out, letter.fell, show(plain), show(tray), show(chain), chain.steps.filter((s) => s.kind === 'snap').map((s) => [s.tray, s.slot]),"
+            " show(full), show(start), plan(at(b, cat), at(HAND(), cat)).steps.length, plan(null, at(b, cat)).steps.length, v(b, { word: 'cat' }), v(null, cat)]);")
+        letter, out_, fell, plain, tray, chain, snaps, full, start, other_board, none, classic, no_board = res
+        # the next letter: it turns out, flies to its slot, its plate falls
+        self.assertEqual(letter, [[['spin', 0, 350], ['fly', 350, 300], ['fall', 350, 450]],
+                                  [['ratchet', 0, 0.35], ['clang', 0.35], ['clink', 0.65]], 800])
+        self.assertEqual([out_, fell], [['b2'], ['p2']])
+        # a plain bolt drops into the cup
+        self.assertEqual(plain, [[['spin', 0, 350], ['drop', 350, 420], ['fall', 350, 450]],
+                                 [['ratchet', 0, 0.35], ['clang', 0.35], ['clink', 0.77]], 800])
+        # another letter flies up to its tray slot and clinks in as the bulb goes off
+        self.assertEqual(tray, [[['spin', 0, 350], ['tray', 350, 520], ['fall', 350, 450]],
+                                [['ratchet', 0, 0.35], ['clang', 0.35], ['tray', 0.87]], 870])
+        # the tray's letters snap after the letter that let them in has
+        # landed, one after the other, each with a bright click
+        self.assertEqual(chain, [[['spin', 0, 350], ['fly', 350, 300], ['fall', 350, 450], ['snap', 650, 300], ['snap', 810, 300]],
+                                 [['ratchet', 0, 0.35], ['clang', 0.35], ['clink', 0.65], ['snap', 0.65], ['snap', 0.81]], 1110])
+        self.assertEqual(snaps, [[1, 1], [0, 2]])
+        # the tray full: the bolt jiggles, every tray slot flashes, a thunk
+        self.assertEqual(full, [[['jiggle', 0, 360], ['flash', 0, 600], ['flash', 0, 600], ['flash', 0, 600]], [['thunk', 0]], 600])
+        # a new word: its letters snap in a moment after it shows
+        self.assertEqual(start, [[['snap', 320, 300]], [['snap', 0.32]], 620])
+        # a new board, or none: nothing; not a screw word, or no board: no view
+        self.assertEqual([other_board, none, classic, no_board], [0, 0, None, None])
 
     def test_screwfx_is_the_only_mover_of_the_screw_and_keeps_a_render_cache(self):
         code = self.code('screwfx.js')
@@ -16865,24 +16741,17 @@ class ScrewPlayTests(TestCase):
         self.assertIn('// Render cache:', (self.JS / 'screwfx.js').read_text())
         self.assertEqual(re.findall(r'(?m)^let ([\w$]+)', code), ['last'])
         self.assertEqual(re.findall(r'^import .*$', code, flags=re.M), [
-            "import { isIn } from './screw.js';", "import { MOTION } from './motion.js';",
-            "import { screwSound } from './audio.js';", "import { panelKey } from './screwview.js';",
-            "import { COACH } from './coach.js';"])
-        # his mitten (review fix): coach.js's image, a one-shot in the panel
-        # that takes no taps and goes when its motion ends
-        tap = self.function('tap', 'screwfx.js')
-        for line in ("hand.className = 'screw-temp screw-mitten';", 'hand.src = COACH.src;', 'board.appendChild(hand);',
-                     '.finished.then(gone(hand), () => {});'):
-            self.assertIn(line, tap, line)
+            "import { isIn, boardKey } from './screw.js';", "import { MOTION } from './motion.js';",
+            "import { screwSound } from './audio.js';"])
         render = self.function('renderScrewFx', 'screwfx.js')
         self.assertIn('const plan = fxPlan(prev, now);', render)
         self.assertIn('screwSound(plan.sounds);', render)
         # under reduced motion, fades only
         self.assertIn("window.matchMedia('(prefers-reduced-motion: reduce)').matches", code)
-        # feedback.js leaves the screw puzzle's blocks to it (B-236)
+        # feedback.js leaves the screw puzzle to it: its bulbs are its tray
+        # (no flicker, no static)
         feedback = self.function('renderFeedback', 'feedback.js')
-        self.assertLess(feedback.index('if (missed) staticTv();'), feedback.index('if (current.panel || current.row) return;'))
-        self.assertLess(feedback.index('if (current.panel || current.row) return;'), feedback.index('wiggleWrong(current);'))
+        self.assertLess(feedback.index('if (current.screw) return;'), feedback.index('const missed = '))
         # no other module animates its parts
         for path in sorted(self.JS.glob('*.js')):
             if path.name != 'screwfx.js':
@@ -16903,7 +16772,7 @@ class ScrewPlayTests(TestCase):
             "A.screwSound([['clink', 0]]);"
             "out([Object.keys(A.SCREW_SFX), counts, A.SCREW_GAIN, A.SFX_GAIN, made.every((t) => t >= 1)]);")
         names, counts, gain, sfx_gain, in_time = res
-        self.assertEqual(names, ['ratchet', 'clink', 'clang', 'thunk'])
+        self.assertEqual(names, ['ratchet', 'clink', 'clang', 'tray', 'snap', 'thunk'])
         for name in names:
             self.assertGreater(counts[name], 0, name)
         self.assertEqual(gain, 0.35)
@@ -16913,27 +16782,40 @@ class ScrewPlayTests(TestCase):
         # effects the mute stops: each source kept in `live` as 'screw'
         self.assertIn("const entry = { src, kind: 'screw' };", audio)
         self.assertIn('if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;', self.function('screwSound', 'audio.js'))
+        # its bulbs are its tray: no fizzle as one goes off (the tray's clink instead)
+        self.assertIn("now.game !== 'screw'", self.function('bulbOut', 'audio.js'))
 
     # --- character.js ---
 
     def test_the_robots_screw_moments(self):
         res = self.run_node(
             f"const c = await import('{(self.JS / 'character.js').as_uri()}');"
-            "const w = S.screwWord({ word: 'frog' }, 2, newId, S.seeded(3));"
-            "const st = (cur, o = {}) => ({ screen: 'play', roundsStarted: 1, idleBeat: null, lastInput: 0, lives: 3, tuned: true,"
-            " round: { index: 0, size: 5, results: [], game: 'screw' }, current: cur, ...o });"
-            "const m = (a, b) => c.momentsFor(c.snapshot(st(a)), c.snapshot(st(b)));"
-            "const plainId = S.free(w.panel).find((b) => w.panel.bolts[b].letter === null);"
-            "const letterId = S.free(w.panel).find((b) => w.panel.bolts[b].letter === 'f');"
-            "const toCup = S.tapBolt(w, plainId).current; const toSlot = S.tapBolt(w, letterId).current;"
-            "const fell = { ...w, panel: { ...w.panel, fallen: [w.panel.plates[0].id] } };"
-            "out([m(w, toCup), m(w, toSlot), m(w, fell), c.snapshot(st(fell)).fallen, c.snapshot(st(w)).fallen, c.NONE.fallen,"
-            " c.snapshot(st({ word: 'cat', status: 'playing', placed: [null, null, null] })).fallen]);")
-        self.assertEqual(res, [[], ['boltPlaced'], ['plateFell'], 1, 0, 0, 0])
-        character = self.code('character.js')
-        self.assertIn("if (now.fallen > prev.fallen) return ['plateFell'];", self.function('screwMoments', 'character.js'))
-        self.assertIn('const shared = classicMoments({ ...prev, placed: now.placed }, now);', self.function('screwMoments', 'character.js'))
-        self.assertIn('const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments, runner: runnerMoments };', character)
+            "const st = (b, cur) => ({ screen: 'play', roundsStarted: 1, idleBeat: null, lastInput: 0, lives: S.trayLeft(b), tuned: true,"
+            " round: { index: 0, size: 2, results: [], game: 'screw', board: b }, current: cur });"
+            "const b = HAND(); const cat = word('cat');"
+            "const m = (id, bb = b, cc = cat) => { const r = S.tapBolt(bb, cc, id); return c.momentsFor(c.snapshot(st(bb, cc)), c.snapshot(st(r.board, r.current))); };"
+            # p2 holding a second bolt: c goes in and its plate stays
+            "const solo = { ...b, plates: b.plates.map((p) => (p.id === 'p2' ? { ...p, bolts: ['b2', 'b8'] } : p)),"
+            " bolts: { ...b.bolts, b8: { ...b.bolts.b2, id: 'b8', letter: 'x' } } };"
+            "const [, b1, c1] = taps(b, cat, ['b4', 'b3']); const [, b2, c2] = taps(b, cat, ['b4', 'b5', 'b6']);"
+            "const snap = c.snapshot(st(b1, c1));"
+            "out([m('b2', solo), m('b2'), m('b1'), m('b4'), m('b2', b1, c1), m('b7', b2, c2),"
+            " [snap.held, snap.snaps, snap.fallen], [c.NONE.held, c.NONE.snaps, c.NONE.fallen],"
+            " c.snapshot({ ...st(b, { word: 'cat', status: 'playing', placed: [null, null, null] }), round: { index: 0, size: 2, results: [], game: 'classic' } }).held]);")
+        letter, letter_fell, plain_fell, tray, snapped, full, snap, none, classic = res
+        # a letter into its slot: "Letter placed"; with its plate falling,
+        # the plate's moment (the same glance, now and then excited); a
+        # plain bolt alone is no moment, its plate falling is
+        self.assertEqual([letter, letter_fell, plain_fell], [['boltPlaced'], ['plateFell'], ['plateFell']])
+        # a letter to the tray, letters snapping from it, the tray full
+        self.assertEqual([tray, snapped, full], [['trayLetter'], ['traySnap'], ['trayFull']])
+        self.assertEqual([snap, none, classic], [[2, 0, 2], [0, 0, 0], 0])
+        screw = self.function('screwMoments', 'character.js')
+        for line in ("if (now.status === 'stuck' && prev.status !== 'stuck') return ['trayFull'];", "if (now.snaps > prev.snaps) return ['traySnap'];",
+                     "if (now.held > prev.held) return ['trayLetter'];", "if (now.fallen > prev.fallen) return ['plateFell'];",
+                     'const shared = classicMoments({ ...prev, placed: now.placed, lives: now.lives, misses: now.misses }, now);'):
+            self.assertIn(line, screw, line)
+        self.assertIn('const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments, runner: runnerMoments };', self.code('character.js'))
 
     # --- the template, the look, the hooks ---
 
@@ -16948,54 +16830,64 @@ class ScrewPlayTests(TestCase):
         self.assertIn('display: none;', rule('body[data-game="screw"] #letter-tray,\nbody[data-game="screw"] #reset-btn'))
         self.assertIn('display: block;', rule('body[data-game="screw"] .screw-panel,\nbody[data-game="screw"] .screw-cup'))
         panel = rule('.screw-panel')
-        for decl in ('isolation: isolate;', 'flex: 1 1 auto;', 'min-height: 198px;', 'margin: -4px 0;'):
+        for decl in ('isolation: isolate;', 'flex: 1 1 auto;', 'min-height: 240px;', 'margin: -4px 0;'):
             self.assertIn(decl, panel, decl)
         self.assertIn('pointer-events: none;', rule('.screw-bolt.covered'))
-        # the review fix: the play screen clips while anything of the screw
-        # moves, so a falling plate never makes the page scroll
-        self.assertIn('overflow: clip;', rule('#screen-play:has(.screw-temp)'))
-        mitten = rule('.screw-mitten')
-        for decl in ('position: absolute;', 'pointer-events: none;', 'opacity: 0;'):
-            self.assertIn(decl, mitten, decl)
         self.assertIn('visibility: hidden;', rule('.screw-bolt.out'))
-        self.assertIn('filter: brightness(0.68);', rule('.screw-bolt.covered .bolt-head'))
+        self.assertIn('filter: brightness(0.86);', rule('.screw-bolt.covered .bolt-head'))
+        # the play screen clips while anything of the screw moves, so a
+        # falling plate never makes the page scroll
+        self.assertIn('overflow: clip;', rule('#screen-play:has(.screw-temp)'))
+        # the tray: the round's bulbs, bigger, 3 to 5; the letter on a cream
+        # disc in a dark bulb; the last free slot pulsing, a steady ring
+        # under reduced motion
+        self.assertIn('--tray: calc(28 * var(--u));', rule('body[data-game="screw"] .hearts'))
+        self.assertIn('--tray: calc(22 * var(--u));', rule('body[data-game="screw"] .hearts[data-count="4"]'))
+        self.assertIn('--tray: calc(18 * var(--u));', rule('body[data-game="screw"] .hearts[data-count="5"]'))
+        letter = rule('.tray-letter')
+        for decl in ('font-family: var(--font-block);', 'font-weight: 700;', 'color: var(--ink);', 'pointer-events: none;'):
+            self.assertIn(decl, letter, decl)
+        self.assertIn('animation: tray-last 1.4s ease-in-out infinite;', rule('.hearts span.last-free::after'))
+        self.assertRegex(css, r'@media \(prefers-reduced-motion: reduce\) \{\s*\.hearts span\.last-free::after \{\s*animation: none;')
         # only palette variables in the screw's rules
-        screw_css = css[css.index('.screw-panel,\n.screw-cup {'):]
+        screw_css = css[css.index('.screw-panel,\n.screw-cup {'):css.index('/* --- The runner')] if '/* --- The runner' in css else css[css.index('.screw-panel,\n.screw-cup {'):]
+        screw_css = screw_css[:screw_css.index('@keyframes tray-last')]
         self.assertNotRegex(screw_css, r'#[0-9a-fA-F]{3,8}\b')
         self.assertNotRegex(screw_css, r'rgba?\(')
+        # the acrylic tints are palette mixes in :root
+        root = css[css.index(':root {'):css.index('}', css.index(':root {'))]
+        for name in ('--acrylic-teal:', '--acrylic-amber:', '--acrylic-shine:'):
+            self.assertIn(name, root, name)
         # screens.js mirrors the round's game on the play screen
         screens = self.code('screens.js')
         self.assertIn("const game = state.screen === 'play' && state.round ? state.round.game : null;", screens)
-        self.assertIn('if (game) document.body.dataset.game = game;', screens)
-        self.assertIn('else delete document.body.dataset.game;', screens)
-        # card.js: nothing drags on the screw puzzle
-        self.assertIn('setDragEnabled(play && !current.panel && !current.row, new Set([...locked, ...gone]));', self.code('card.js'))
+        # card.js: the tray on the TV's plate, nothing drags
+        card = self.code('card.js')
+        self.assertIn('if (current.screw && round.board) renderTray(round.board);', card)
+        self.assertIn('setDragEnabled(play && !current.screw && !current.row, new Set([...locked, ...gone]));', card)
+        tray = self.function('renderTray', 'card.js')
+        for part in ("'lost'", "'last-free'", "'tray-letter'"):
+            self.assertIn(part, tray, part)
 
     def test_docs(self):
         claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
-        for phrase in ('- `screwview.js` draws the screw puzzle (B-236', '- `screwfx.js` is the screw puzzle\'s one-shot motion (B-236',
-                       '`screw-panel`, `screw-cup`', 'which starts in `screwfx.js`', 'the screw puzzle (M8a, B-236) is built',
-                       '`<body data-game>`'):
+        for phrase in ('- `screwview.js` draws the screw puzzle (B-236, B-248', '- `screwfx.js` is the screw puzzle\'s one-shot motion (B-236, B-248',
+                       '`screw-panel`, `screw-cup`', 'which starts in `screwfx.js`', 'the screw puzzle (M8a, B-236, B-248) is built',
+                       '`<body data-game>`', 'its tray is its bulbs'):
             self.assertIn(phrase, claude, phrase)
         progression = ' '.join((self.ROOT / 'PROGRESSION.md').read_text().split())
         games = progression[progression.index('## Games'):progression.index('## Repetition and stickers')]
-        for phrase in ('built (B-236)', 'opens at stage 3', "unscrews it into a cup on the console, at the lever's place"):
+        for phrase in ('opens at stage 3', "into a cup on the console, at the lever's place"):
             self.assertIn(phrase, games, phrase)
-        # the review's doc lines: the mitten, the clip and the dome in
-        # CLAUDE.md; the code-drawn exception in DESIGN.md; the two moments
-        # in CHARACTER.md's moment map
-        for phrase in ("his hint bolt glows while his mitten taps it (coach.js's `COACH` mitten image",
-                       'game.css clips `#screen-play` (`overflow: clip`), so a falling plate never makes the page scroll',
-                       "`domeAction` has no 'check' for a screw puzzle's word"):
-            self.assertIn(phrase, claude, phrase)
         design = ' '.join((self.ROOT / 'DESIGN.md').read_text().split())
-        self.assertIn('Exception (the screw puzzle, BACKLOG B-236): its panel of overlapping brass plates', design)
+        self.assertIn('Exception (the screw puzzle, BACKLOG B-236, B-248)', design)
         character = (self.ROOT / 'CHARACTER.md').read_text()
         table = character[character.index('## Moment map'):]
-        rows = [line for line in table.splitlines() if line.startswith('| Bolt placed (screw puzzle') or line.startswith('| Plate fell (screw puzzle')]
-        self.assertEqual(len(rows), 2)
+        names = ('| Bolt placed (screw puzzle', '| Plate fell (screw puzzle', '| Tray letter (screw puzzle', '| Tray snap (screw puzzle',
+                 '| Tray full (screw puzzle')
+        rows = [line for line in table.splitlines() if line.startswith(names)]
+        self.assertEqual(len(rows), 5)
         self.assertLess(table.index('| Block returned'), table.index('| Bolt placed (screw puzzle'))
-        self.assertIn('about 1 in 5 times excited', rows[1])
 
 
 class NewGameTests(TestCase):
@@ -17137,46 +17029,123 @@ class NewGameTests(TestCase):
             "const st = (current, o = {}) => ({ screen: 'play', demo: true, tuned: true, pressed: null, current, ...o });"
             + body)
 
-    def test_the_demo_taps_a_plain_bolt_then_the_next_letters_bolt_then_lets_go(self):
+    def test_the_demo_taps_a_plain_bolt_its_first_letter_a_later_one_to_the_tray_then_the_next(self):
+        # BACKLOG B-248: on every theme's stages, the demo's round in the
+        # order main.js startRound serves it (screw.js demoFirst), its board
+        # (makeBoard with `demo`) and the first word's steps, each tapped as
+        # main.js onBolt does (the first tray letter free, newgame.js freeMiss)
+        res = self.coach(
+            f"const R = await import('{(self.JS / 'round.js').as_uri()}');"
+            f"const St = await import('{(self.JS / 'stage.js').as_uri()}');"
+            "const fs = await import('node:fs');"
+            f"const dir = '{(self.ROOT / 'static' / 'data').as_posix()}';"
+            "const runs = [];"
+            "for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort()) { const data = JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'));"
+            " for (const stage of St.stagesOf(data)) for (let seed = 1; seed <= 10; seed++) {"
+            "  const rand = S.seeded(seed * 31); const words = S.demoFirst(S.fitRound((n) => R.pickRound(data, n, stage, [], [], rand), stage), stage);"
+            "  let board = S.makeBoard(words, stage, S.seeded(seed), { demo: true, tray: 3, newId }); const made = board;"
+            "  let cur = S.startWord(board, S.boardWord({ word: words[0] }, stage, newId)).current; const kinds = []; const taps = []; let step;"
+            "  while ((step = K.screwCoach(st(cur, { round: { game: 'screw', board } }))) && kinds.length < 8) {"
+            "   const was = S.free(board).includes(step.bolt); const t = S.tapBolt(board, cur, step.bolt, { free: N.freeMiss(true, cur.trays) });"
+            "   kinds.push(step.kind); taps.push([t.kind, was, t.snapped.length]); board = t.board; cur = t.current; }"
+            "  const need = S.needOf([words[0]], stage).map((x) => x.letter);"
+            "  const out = Object.keys(made.bolts).filter((id) => !S.isIn(board, id));"
+            "  const placed = cur.placed.filter((p) => p && !cur.tray.find((t) => t.id === p.tileId && t.given)).length;"
+            "  runs.push({ kinds, taps, long: need.length >= 4 && need[1] !== need[2], misses: cur.misses, trays: cur.trays, tray: board.tray.filter(Boolean).length,"
+            "   placed, spelled: S.spelled(cur), plan: S.demoTaps(need), after: S.solve(made, 3, { out, placed }).ways }); } }"
+            "out(runs);")
+        self.assertGreater(len(res), 200)
+        for run in res:
+            # a plain bolt to the cup, the first letter to its slot; then,
+            # on a word long enough, the letter after next to the tray and
+            # the next letter, which brings it back to its slot
+            want = ['plain', 'letter', 'tray', 'snap'] if run['long'] else ['plain', 'letter']
+            self.assertEqual(run['kinds'], want, run)
+            taps = [['plain', True, 0], ['letter', True, 0], ['tray', True, 0], ['letter', True, 1]]
+            self.assertEqual(run['taps'], taps[:len(want)], run)
+            # the tray letter cost the word nothing, and the tray is empty again
+            self.assertEqual([run['misses'], run['tray']], [0, 0], run)
+            self.assertEqual(run['trays'], 1 if run['long'] else 0, run)
+            self.assertEqual(run['placed'], 3 if run['long'] else 1, run)
+            # the board can still be won after the demo's taps
+            self.assertGreaterEqual(run['after'], 1, run)
+            # the steps are demoTaps', and none filled the word's last slot
+            self.assertEqual(run['plan']['placed'], run['placed'], run)
+            self.assertFalse(run['spelled'], run)
+        self.assertTrue(any(r['long'] for r in res))
+
+    def test_the_demo_round_serves_a_word_with_4_letters_to_place_first(self):
+        # DECISIONS 2026-12-19 (B-248): the demo's four taps would spell a
+        # word with 3 letters to place, so its round serves first a word
+        # with 4 or more (screw.js demoFirst), the others in their order
+        res = self.coach(
+            "out([S.BOARD.demo, S.demoFirst(['cat', 'dog', 'frog', 'panda'], 2), S.demoFirst(['frog', 'cat'], 2),"
+            # on stage 1 the first letter is given: 'frog' has 3 to place
+            " S.demoFirst(['cat', 'frog', 'panda'], 1), S.demoFirst(['cat', 'dog'], 2), S.demoFirst([{ word: 'cat' }, { word: 'duck' }], 3),"
+            " S.demoFirst(null, 2),"
+            " [[], ['a'], ['c', 'a'], ['c', 'a', 't'], ['c', 'a', 'a'], ['f', 'r', 'o', 'g'], ['f', 'r', 'r', 'g', 'x']].map(S.demoTaps)]);")
+        table, moved, kept, stage1, none, entries, junk, taps = res
+        self.assertEqual(table, {'letters': 4})
+        self.assertEqual(moved, ['frog', 'cat', 'dog', 'panda'])
+        self.assertEqual(kept, ['frog', 'cat'])
+        self.assertEqual(stage1, ['panda', 'cat', 'frog'])
+        self.assertEqual(none, ['cat', 'dog'])
+        self.assertEqual(entries, [{'word': 'duck'}, {'word': 'cat'}])
+        self.assertIsNone(junk)
+        self.assertEqual(taps, [
+            {'taps': [], 'placed': 0, 'tray': []},
+            {'taps': [], 'placed': 0, 'tray': []},
+            {'taps': ['c'], 'placed': 1, 'tray': []},
+            # 3 to place: the third to the tray, then the kid's tap snaps it
+            {'taps': ['c', 't'], 'placed': 1, 'tray': ['t']},
+            {'taps': ['c'], 'placed': 1, 'tray': []},
+            {'taps': ['f', 'o', 'r'], 'placed': 3, 'tray': []},
+            {'taps': ['f'], 'placed': 1, 'tray': []},
+        ])
+        # main.js startRound serves the round in that order, and makes the
+        # board for it
+        start = self.function('startRound')
+        self.assertIn("const served = game === 'screw' && demo ? demoFirst(fitted, stage) : fitted;", start)
+        self.assertLess(start.index('const served = '), start.index('makeBoard(words,'))
+
+    def test_a_demo_round_of_3_letter_words_leaves_the_last_letter_to_the_kid(self):
+        # no word has 4 letters to place: the demo taps a plain bolt, the
+        # first letter and the third (to the tray), then stops; the kid's
+        # tap of the second brings it in and the tray's letter snaps after it
         res = self.coach(
             "const runs = [];"
-            "for (const word of ['cat', 'frog', 'zebra', 'giraffe', 'elephant']) for (const stage of [1, 2, 3, 4, 5]) for (let seed = 1; seed <= 12; seed++) {"
-            " let cur = S.screwWord({ word }, stage, newId, S.seeded(seed)); const kinds = []; const taps = []; let step;"
-            " const plainFree = S.free(cur.panel).some((id) => cur.panel.bolts[id].letter === null);"
-            " const next = cur.word[cur.placed.findIndex((p) => !p)];"
-            " while ((step = K.screwCoach(st(cur))) && kinds.length < 12) {"
-            "  const b = cur.panel.bolts[step.bolt]; kinds.push(step.kind);"
-            "  const t = S.tapBolt(cur, step.bolt); taps.push([t.kind, b.letter === null, step.kind === 'letter' ? b.letter === next : true, S.free(cur.panel).includes(step.bolt)]);"
-            "  cur = t.current; }"
-            " runs.push({ kinds, taps, plainFree, placed: cur.tray.filter((t) => !t.given).length, given: cur.tray.filter((t) => t.given).length }); }"
+            "for (let seed = 1; seed <= 20; seed++) { const words = S.demoFirst(['cat', 'dog', 'pig', 'cow', 'hen'], 2);"
+            " let board = S.makeBoard(words, 2, S.seeded(seed), { demo: true, tray: 3, newId });"
+            " let cur = S.startWord(board, S.boardWord({ word: words[0] }, 2, newId)).current; const kinds = []; let step;"
+            " while ((step = K.screwCoach(st(cur, { round: { game: 'screw', board } }))) && kinds.length < 8) {"
+            "  const t = S.tapBolt(board, cur, step.bolt, { free: N.freeMiss(true, cur.trays) }); kinds.push(step.kind); board = t.board; cur = t.current; }"
+            " const shown = (c, b) => [c.placed.map((p) => (p ? p.letter : '-')).join(''), b.tray.filter(Boolean).map((id) => b.bolts[id].letter).join(''), S.spelled(c), c.misses];"
+            " const demoEnd = shown(cur, board);"
+            " const a = S.free(board).find((id) => board.bolts[id].letter === 'a'); const kid = a ? S.tapBolt(board, cur, a, { free: N.freeMiss(true, cur.trays) }) : null;"
+            " runs.push([words[0], kinds, demoEnd, kid && shown(kid.current, kid.board), kid && kid.snapped.length]); }"
             "out(runs);")
-        self.assertEqual(len(res), 5 * 5 * 12)
-        # almost always a plain bolt first; on a short word's panel with no
-        # plain bolt free at the start (about 1 in 100), the letter alone
-        self.assertGreater(sum(r['kinds'][0] == 'plain' for r in res), len(res) * 0.95)
-        for run in res:
-            # one or more plain bolts (each spins out to the cup), then the
-            # next letter's bolt (it flies to its slot), then nothing
-            self.assertEqual(run['kinds'][0], 'plain' if run['plainFree'] else 'letter', run)
-            self.assertEqual(run['kinds'][-1], 'letter', run)
-            self.assertNotIn('letter', run['kinds'][:-1], run)
-            for kind, plain, right, free in run['taps'][:-1]:
-                self.assertEqual([kind, plain, free], ['plain', True, True], run)
-            self.assertEqual(run['taps'][-1], ['letter', False, True, True], run)
-            self.assertEqual(run['placed'], 1, run)
-        # a stage-1 word's first letter is given: the demo's letter is its second
-        self.assertTrue(any(r['given'] == 1 for r in res))
+        self.assertEqual(len(res), 20)
+        for first, kinds, demo_end, kid, snapped in res:
+            self.assertEqual(first, 'cat')
+            self.assertEqual(kinds, ['plain', 'letter', 'tray'])
+            # the demo never fills the last slot; its tray letter is free
+            self.assertEqual(demo_end, ['c--', 't', False, 0])
+            # the kid's tap of the next letter answers the word, clean
+            self.assertEqual([kid, snapped], [['cat', '', True, 0], 1])
 
     def test_no_demo_step_without_the_demo_or_while_nothing_should_move(self):
         res = self.coach(
-            "const w = S.screwWord({ word: 'frog' }, 2, newId, S.seeded(3));"
-            "out([K.screwCoach(st(w)) !== null, K.screwCoach(st(w, { demo: false })), K.screwCoach(st(w, { tuned: false })),"
-            " K.screwCoach(st(w, { screen: 'stages' })), K.screwCoach(st(w, { pressed: 'dome' })),"
-            " K.screwCoach(st({ ...w, status: 'wrong' })), K.screwCoach(st({ ...w, status: 'correct' })),"
-            " K.screwCoach(st({ word: 'frog', status: 'playing', placed: [null], tray: [] })), K.screwCoach(null),"
+            "const board = S.makeBoard(['frog', 'duck'], 2, S.seeded(3), { demo: true, newId }); const w = S.boardWord({ word: 'frog' }, 2, newId);"
+            "const on = (cur, o = {}) => st(cur, { round: { game: 'screw', board }, ...o });"
+            "const spelled = { ...w, placed: w.word.split('').map((l, i) => ({ letter: l, tileId: 'x' + i, locked: true })) };"
+            "out([K.screwCoach(on(w)) !== null, K.screwCoach(on(w, { demo: false })), K.screwCoach(on(w, { tuned: false })),"
+            " K.screwCoach(on(w, { screen: 'stages' })), K.screwCoach(on(w, { pressed: 'dome' })),"
+            " K.screwCoach(on({ ...w, status: 'stuck' })), K.screwCoach(on({ ...w, status: 'correct' })), K.screwCoach(on(spelled)),"
+            " K.screwCoach(on({ word: 'frog', status: 'playing', placed: [null], tray: [] })), K.screwCoach(st(w, { round: { game: 'screw' } })),"
+            " K.screwCoach(null),"
             # the tutorial's step is unchanged by the demo
-            " K.coachStep(st(w, { tutorial: false }))]);")
-        self.assertEqual(res, [True, None, None, None, None, None, None, None, None, None])
+            " K.coachStep(on(w, { tutorial: false }))]);")
+        self.assertEqual(res, [True] + [None] * 11)
 
     # --- character.js, crate.js, audio.js ---
 
@@ -17347,6 +17316,10 @@ class NewGameTests(TestCase):
             "let game = 'screw'; const unlockedGames = G.unlocked; const GAMES = G.GAMES; const playable = G.playable; const pickGame = () => game;"
             "const loadLastGame = () => null; const recordGame = () => {}; const CLASSIC = 'classic'; const { needsDemo } = N;"
             "const playOf = (g) => ({ word: (e, stage) => ({ word: e.word, stage, game: g }) });"
+            # the screw puzzle's round (BACKLOG B-248): its words as many as
+            # fit its board, made from a seed
+            "const fitRound = (pick) => pick(5); const seeded = () => () => 0; const demoFirst = (w) => w;"
+            "const makeBoard = (words) => ({ words: words.map((w) => w.word), ways: 2, layers: 2, tries: 1 });"
             + start +
             "const go = async () => { Object.assign(state, { screen: 'stages', startingRound: false, demo: null });"
             " await startRound({ name: 'animals', dataUrl: '/a.json' }, 2); return [state.round.game, state.tutorial, state.demo]; };"
@@ -18379,8 +18352,8 @@ class RunnerPlayTests(TestCase):
         card = self.function('renderCard', 'card.js')
         self.assertIn('const slots = current.row && !current.placed.every(Boolean) ? [] : current.placed;', card)
         self.assertIn('renderBoxes(slots.length, slots.length ? current.break : null);', card)
-        self.assertIn('if (current.panel || current.row) return null;', self.function('domeAction', 'controls.js'))
-        self.assertIn('if (current.panel || current.row) return;', self.code('feedback.js'))
+        self.assertIn('if (current.screw || current.row) return null;', self.function('domeAction', 'controls.js'))
+        self.assertIn('if (current.row) return;', self.code('feedback.js'))
         self.assertIn('if (state.current.row) return null;', self.function('idleWait', 'character.js'))
 
     def test_docs(self):
@@ -18982,7 +18955,8 @@ class RunnerDemoTests(TestCase):
             "const passed = R.pass({ ...rolling, row: { ...rolling.row, startAt: 0 } }).current;"
             "const later = R.nextRow({ ...w, status: 'wrong' }, 900, S.seeded(2), { wait: true });"
             "const unstarted = R.runnerWord({ word: 'cat', ...data.cat }, data, 1, newId, S.seeded(4));"
-            "const screwW = S.screwWord({ word: 'frog' }, 2, newId, S.seeded(3));"
+            # a screw word on its round's board (BACKLOG B-248)
+            "const SB = S.makeBoard(['frog', 'duck'], 2, S.seeded(3), { demo: true, newId }); const screwW = S.boardWord({ word: 'frog' }, 2, newId);"
             "out([runs.length, runs.filter((r) => r[0] !== 'tap' || !r[1] || !r[2]).length, K.runnerCoach(st(w)),"
             # null: no demo, not tuned, another screen, the row rolling (the
             # kid tapped), passed, a later row waiting (after a pass nobody
@@ -18993,7 +18967,7 @@ class RunnerDemoTests(TestCase):
             "  K.runnerCoach(st({ ...w, status: 'correct' })), K.runnerCoach(st({ ...w, status: 'revealed' })), K.runnerCoach(st(screwW)), K.runnerCoach(null)],"
             # the step by the round's game: the runner's, the screw
             # puzzle's, none for classic, an unknown game or no round
-            " [K.demoCoach(st(w)), K.demoCoach(st(screwW, { round: { game: 'screw' } })) !== null, K.demoCoach(st(w, { round: { game: 'screw' } })),"
+            " [K.demoCoach(st(w)), K.demoCoach(st(screwW, { round: { game: 'screw', board: SB } })) !== null, K.demoCoach(st(w, { round: { game: 'screw', board: SB } })),"
             "  K.demoCoach(st(screwW)), K.demoCoach(st(w, { round: { game: 'classic' } })), K.demoCoach(st(w, { round: { game: 'toString' } })),"
             "  K.demoCoach(st(w, { round: null })), K.demoCoach(null)],"
             " Object.keys(K.DEMO_STEPS), K.DEMO_STEPS.runner === K.runnerCoach, K.DEMO_STEPS.screw === K.screwCoach, K.COACH.run,"
@@ -19129,8 +19103,9 @@ class RunnerDemoTests(TestCase):
         res = self.dom(
             f"const S = await import('{(self.JS / 'screw.js').as_uri()}');"
             "let seq = 0; const newId = () => `t${++seq}`;"
-            "const sw = { ...S.screwWord({ word: 'frog' }, 2, newId, S.seeded(3)), seed: 3 };"
-            "const sst = st({ round: { game: 'screw' }, current: sw }); const step = K.screwCoach(sst);"
+            # a screw word on its round's board (BACKLOG B-248)
+            "const board = S.makeBoard(['frog', 'duck'], 2, S.seeded(3), { demo: true, newId }); const sw = S.boardWord({ word: 'frog' }, 2, newId);"
+            "const sst = st({ round: { game: 'screw', board }, current: sw }); const step = K.screwCoach(sst);"
             "const bolt = make('bolt', 'screw-bolt', panel, { attrs: { 'data-bolt': String(step.bolt) } }); make('head', 'bolt-head', bolt, { rect: { left: 100, top: 500, width: 40, height: 40 } });"
             # the screw puzzle's: the mitten presses its bolt, then taps it (onTap with the step)
             "K.renderCoach(sst, onTap); await flush(); const pressed = made.length; made[made.length - 1].done(); await flush();"
@@ -19276,6 +19251,10 @@ class RunnerDemoTests(TestCase):
             "let game = 'runner'; const unlockedGames = G.unlocked; const GAMES = G.GAMES; const playable = G.playable; const pickGame = () => game;"
             "const loadLastGame = () => null; const recordGame = () => {}; const CLASSIC = 'classic'; const { needsDemo } = N;"
             "const playOf = (g) => ({ word: (e, stage) => ({ word: e.word, stage, game: g }) });"
+            # the screw puzzle's round (BACKLOG B-248): its words as many as
+            # fit its board, made from a seed
+            "const fitRound = (pick) => pick(5); const seeded = () => () => 0; const demoFirst = (w) => w;"
+            "const makeBoard = (words) => ({ words: words.map((w) => w.word), ways: 2, layers: 2, tries: 1 });"
             + start +
             "const go = async () => { Object.assign(state, { screen: 'stages', startingRound: false, demo: null });"
             " await startRound({ name: 'animals', dataUrl: '/a.json' }, 2); return [state.round.game, state.demo]; };"
@@ -19417,7 +19396,7 @@ class RunnerDemoTests(TestCase):
         self.assertNotIn('onTap', self.function('laneTap', 'coach.js'))
         self.assertNotIn('setState', coach)
         self.assertEqual(re.findall(r'(?m)^(?:let|var) (\w+)', coach), ['hand', 'shown', 'pressedAt'])
-        self.assertEqual(re.findall(r'^import .*$', coach, flags=re.M), ["import { hintPlan, free } from './screw.js';"])
+        self.assertEqual(re.findall(r'^import .*$', coach, flags=re.M), ["import { free, spelled } from './screw.js';"])
         self.assertIn("import { coachStep, runnerCoach } from './coach.js';", self.code('character.js'))
         self.assertIn("export const DEMOS = ['runner', 'screw'];", self.code('newgame.js'))
 
@@ -21232,10 +21211,12 @@ class LabSoundTests(TestCase):
         # latch with the gear counter's flicker; the fanfare as before
         self.assertEqual(fx, {'clack': ['blockPlaced', 'filledEarly', 'filled', 'tutorialPress'], 'latch': ['speakerLocked'],
                               'fanfare': ['roundEndGood', 'roundEnd', 'stageCleared']})
-        # the fizzle: a bulb gone off on the same word, in every game
+        # the fizzle: a bulb gone off on the same word, in classic and the
+        # runner; not in the screw puzzle, whose bulbs are its tray (BACKLOG
+        # B-248: a letter in a bulb turns it off, with the tray's clink)
         self.assertEqual([lost, last], [True, True])
         self.assertEqual([same, more, new_word, no_word, no_prev, no_lives, off_play], [False] * 7)
-        self.assertEqual(games, [True, True, True])
+        self.assertEqual(games, [True, False, True])
         # a clink as each cog lands: WIN_MS, then one stagger apart, each a
         # flight long (celebrate.js flyGears)
         self.assertEqual(cogs, [[], [['clink', 1.36]], [['clink', 1.36], ['clink', 1.46]],

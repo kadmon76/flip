@@ -1,127 +1,135 @@
-// screwview.js — draws the screw puzzle (BACKLOG B-236, M8a; screw.js is its
-// pure part) from state: the panel in the bench's place (#screw-panel:
+// screwview.js — draws the screw puzzle (BACKLOG B-248, which replaces
+// B-236's panel per word; screw.js is its pure part) from state: the
+// round's board (state.round.board) in the bench's place (#screw-panel:
 // under the rail, above the console, the bench's own box; game.css keyed
 // on body[data-game="screw"] shows it and hides the bench and the lever)
 // and the cup on the console at the lever's place (#screw-cup), where the
-// plain bolts go. A subscriber after card.js; it never mutates state and
-// keeps only a DOM cache (`built`), rebuilt for each new word and updated
-// in place from state on every render (and on resize: the panel scales
-// with its box). The motion of a bolt, a plate or a letter is screwfx.js's.
+// plain bolts go. The tray is the round's bulbs on the TV's plate
+// (card.js). A subscriber after card.js; it never mutates state and keeps
+// only a DOM cache (`built`), rebuilt for each new board and updated in
+// place from state on every render (and on resize: the board scales with
+// its box). The motion of a bolt, a plate or a letter is screwfx.js's.
 //
-// The look (DECISIONS 2026-12-12, starting values): brass plates drawn in
-// code (inline SVG, lit from the upper left, every other layer a deeper
-// brass so overlapping plates read apart, a soft contact shadow), a dark
-// hole under each bolt that shows once the bolt is out; a letter bolt is a
-// round cream head on a brass-dark washer with its letter in Andika Bold,
-// a plain bolt a charcoal hex head with a slot on the same washer. A bolt
-// under a plate above it is drawn under that plate, dimmed, and takes no
-// tap. Every bolt's tap area is at least VIEW.hit px square, centred on its
-// head. No text but the letters of the word and its extras (DESIGN "Words
-// on screen"); labels are aria only.
+// The look (DECISIONS 2026-12-18, starting values): the plates are
+// see-through tinted acrylic drawn in code (inline SVG: a translucent
+// teal or amber sheet by its height in the pile, `tier`, so plates that
+// overlap read apart, a brighter rim, a cream shine along its top and left
+// edges, a soft shadow), a dark ring where a bolt held it once the bolt is
+// out; a letter bolt is a round light cream head with its letter big in
+// dark ink (Andika Bold), a plain bolt a charcoal hex head with a slot,
+// both on a brass-dark washer. A bolt under a plate above its own is drawn
+// under that plate, seen through it, dimmed, and takes no tap; no plate's
+// edge crosses a bolt's head (screw.js BOARD.inset). Every bolt's tap area
+// is at least VIEW.hit px square, centred on its head. No text but the
+// letters of the round's words (DESIGN "Words on screen"); labels are aria
+// only.
 
-import { PANEL, isIn, covered } from './screw.js';
+import { BOARD, VIEW as UNITS, heightOf, isIn, covered, boardKey, spelled } from './screw.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
 
-// The panel's drawing numbers (starting values the human tunes):
-//   x0, y0, w, h  the part of the panel's box (screw.js PANEL.box, units)
-//                 that plates can reach: the bolt sites and a plate's
-//                 widest edge past them (PANEL.sites, PANEL.pad.max)
-//   inset         px at most between the panel's top and the plates (the
-//                 rest of the spare height stays under them, by the robot)
-//   hit           a bolt's tap area, px square at least (DESIGN: 48)
-//   font          a letter's size, as a share of its head's width
-//   hole          a plate's hole under a bolt, as a share of its head
-//   cupMax        bolts drawn in the cup at most (more still count)
-const S = PANEL.sites;
+// The board's drawing numbers (starting values the human tunes):
+//   hit     a bolt's tap area, px square at least (DESIGN: 48)
+//   font    a letter's size, as a share of its head's width
+//   hole    the ring a bolt leaves in its plate, as a share of its head
+//   cupMax  bolts drawn in the cup at most (more still count)
 export const VIEW = {
-    x0: S.x - PANEL.pad.max,
-    y0: S.y - PANEL.pad.max,
-    w: (S.cols - 1) * S.dx + 2 * PANEL.pad.max,
-    h: (S.rows - 1) * S.dy + 2 * PANEL.pad.max,
-    inset: 4,
     hit: 48,
-    font: 0.62,
-    hole: 0.6,
+    font: 0.66,
+    hole: 0.55,
     cupMax: 6,
 };
 
-// How the panel's view (VIEW) fits a box of `width` x `height` px: the
-// largest scale (px per unit) at which it fits, centred across and as high
-// as VIEW.inset allows; null for an empty box.
-export function fit(width, height) {
+// How the board's box (screw.js VIEW: its width in units, and the height
+// of its `rows` rows) fits a box of `width` x `height` px: the largest
+// scale (px per unit) at which it fits, centred across, its bottom on the
+// box's bottom (by the console and the robot, so a word whose rail takes
+// two rows, and leaves the bench shorter, moves nothing); null for an
+// empty box.
+export function fit(width, height, rows) {
     if (!(width > 0) || !(height > 0)) return null;
-    const scale = Math.min(width / VIEW.w, height / VIEW.h);
-    const w = VIEW.w * scale;
-    const h = VIEW.h * scale;
-    return { scale, left: (width - w) / 2, top: Math.min(VIEW.inset, height - h), w, h };
+    const h = heightOf(rows);
+    const scale = Math.min(width / UNITS.w, height / h);
+    return { scale, left: (width - UNITS.w * scale) / 2, top: height - h * scale, w: UNITS.w * scale, h: h * scale };
 }
 
-// Where the point (x, y) of the panel (units) is in the panel's box (px).
+// The least height (px) of the board's box for a frame of `rows` rows:
+// the height at which its rows' sites stand VIEW.hit px apart (screw.js
+// BOARD.sites.dy units each), so a bolt's tap area never overlaps the next
+// row's on a short phone (renderScrew sets it on #screw-panel; a window too
+// short for it pans, as classic's bench does for a long word). The width
+// never limits it on a phone: 97 units at that scale is 321px, under the
+// bench's 332px at 360 wide. DECISIONS 2026-12-19: 240px for 5 rows, 192px
+// for 4.
+export function minHeightOf(rows) {
+    return Math.ceil((heightOf(rows) * VIEW.hit) / BOARD.sites.dy);
+}
+
+// Where the point (x, y) of the board (units) is in the board's box (px).
 export function placeOf(fitted, x, y) {
-    return { x: fitted.left + (x - VIEW.x0) * fitted.scale, y: fitted.top + (y - VIEW.y0) * fitted.scale };
+    return { x: fitted.left + (x - UNITS.x0) * fitted.scale, y: fitted.top + y * fitted.scale };
 }
 
-// A plate's stacking order in the panel: over every plate and bolt of a
+// A plate's stacking order on the board: over every plate and bolt of a
 // lower layer; its own bolts over it (boltZ).
 export const plateZ = (layer) => 2 * layer + 1;
 export const boltZ = (layer) => 2 * layer + 2;
 
-// A plate's tone: every other layer a deeper brass.
-export const toneOf = (layer) => (layer % 2 === 0 ? 'brass' : 'deep');
+// A plate's tint by its height in the pile: teal and amber by turns, so a
+// plate and the one it lies on differ.
+export const toneOf = (tier) => (tier % 2 === 0 ? 'teal' : 'amber');
 
 // Where the k-th bolt sits in the cup (in % of the cup's box), for the
 // first VIEW.cupMax of them: two staggered rows in the dish.
 export const CUP_SPOTS = [[30, 46], [50, 50], [70, 46], [40, 36], [60, 36], [50, 30]];
 
-// DOM cache: the word the panel was built for (its bolt ids, fresh per
-// word), its elements by id, and the cup's bolts. Rebuilt from state for
-// each new word; never read to decide anything.
+// DOM cache: the board it was built for (its key: its bolt ids, fresh per
+// board), its elements by id, and the cup's bolts. Rebuilt from state for
+// each new board; never read to decide anything.
 const built = { key: null, board: null, plates: new Map(), bolts: new Map(), pips: new Map() };
 
-// A word's panel as one key: its bolt ids (fresh for every word, so a new
-// word is always a new key, even the same word again).
-export function panelKey(panel) {
-    return panel && panel.bolts ? Object.keys(panel.bolts).join(',') : null;
-}
+// The board's key (screw.js boardKey; screwfx.js keys its motion on it).
+export const panelKey = boardKey;
 
 export function renderScrew(state, { onBolt } = {}) {
     const host = $('screw-panel');
     const cup = $('screw-cup');
     if (!host || !cup) return;
-    const { current } = state;
-    const on = state.screen === 'play' && !!current && !!current.word && !!current.panel;
+    const { current, round } = state;
+    const board = round ? round.board : null;
+    const on = state.screen === 'play' && !!current && !!current.word && !!current.screw && !!board;
     if (!on) {
         if (built.key !== null) clear(host, cup);
         return;
     }
-    const { panel } = current;
-    const key = panelKey(panel);
-    if (built.key !== key) build(host, cup, panel, onBolt, key);
-    const fitted = fit(host.clientWidth, host.clientHeight);
-    if (fitted) lay(panel, fitted);
-    const playing = current.status === 'playing' || current.status === 'wrong';
-    panel.plates.forEach((p) => {
+    const key = boardKey(board);
+    if (built.key !== key) build(host, cup, board, onBolt, key);
+    host.style.minHeight = `${minHeightOf(board.rows)}px`;
+    const fitted = fit(host.clientWidth, host.clientHeight, board.rows);
+    if (fitted) lay(board, fitted);
+    const playing = current.status === 'playing' && !spelled(current);
+    board.plates.forEach((p) => {
         const el = built.plates.get(p.id);
-        if (el) el.classList.toggle('fallen', panel.fallen.includes(p.id));
+        if (el) el.classList.toggle('fallen', board.fallen.includes(p.id));
     });
-    Object.keys(panel.bolts).forEach((id) => {
+    Object.keys(board.bolts).forEach((id) => {
         const el = built.bolts.get(id);
         if (!el) return;
-        const inPanel = isIn(panel, id);
-        const under = inPanel && covered(panel, id);
-        el.classList.toggle('out', !inPanel);
+        const there = isIn(board, id);
+        const under = there && covered(board, id);
+        el.classList.toggle('out', !there);
         el.classList.toggle('covered', under);
-        el.disabled = !inPanel || under || !playing;
+        el.disabled = !there || under || !playing;
     });
-    renderCup(cup, panel);
+    renderCup(cup, board);
 }
 
-// --- Building a word's panel ---
+// --- Building a board ---
 
 function clear(host, cup) {
     host.replaceChildren();
+    host.style.minHeight = '';
     const pips = cup.querySelector('.cup-pips');
     if (pips) pips.replaceChildren();
     built.key = null;
@@ -131,25 +139,25 @@ function clear(host, cup) {
     built.pips.clear();
 }
 
-function build(host, cup, panel, onBolt, key) {
+function build(host, cup, board, onBolt, key) {
     clear(host, cup);
     built.key = key;
     host.appendChild(defs());
-    const board = document.createElement('div');
-    board.className = 'screw-board';
-    panel.plates.forEach((p) => {
-        const el = plateEl(p, panel);
-        built.plates.set(p.id, el);
-        board.appendChild(el);
+    const el = document.createElement('div');
+    el.className = 'screw-board';
+    board.plates.forEach((p) => {
+        const plate = plateEl(p, board);
+        built.plates.set(p.id, plate);
+        el.appendChild(plate);
     });
-    Object.values(panel.bolts).forEach((b) => {
-        const plate = panel.plates.find((p) => p.id === b.plate);
-        const el = boltEl(b, plate ? plate.layer : 0, onBolt);
-        built.bolts.set(b.id, el);
-        board.appendChild(el);
+    Object.values(board.bolts).forEach((b) => {
+        const plate = board.plates.find((p) => p.id === b.plate);
+        const bolt = boltEl(b, plate ? plate.layer : 0, onBolt);
+        built.bolts.set(b.id, bolt);
+        el.appendChild(bolt);
     });
-    built.board = board;
-    host.appendChild(board);
+    built.board = el;
+    host.appendChild(el);
     if (!cup.querySelector('.cup-dish')) cup.appendChild(cupDish());
     if (!cup.querySelector('.cup-pips')) {
         const pips = document.createElement('div');
@@ -160,11 +168,10 @@ function build(host, cup, panel, onBolt, key) {
 
 // Every plate's and bolt's place and size from the box's fit: in px, so a
 // resize (main.js renders again) re-lays them.
-function lay(panel, fitted) {
+function lay(board, fitted) {
     const s = fitted.scale;
-    const board = built.board;
-    board.style.setProperty('--head', `${(2 * PANEL.radius * s).toFixed(2)}px`);
-    panel.plates.forEach((p) => {
+    built.board.style.setProperty('--head', `${(2 * BOARD.radius * s).toFixed(2)}px`);
+    board.plates.forEach((p) => {
         const el = built.plates.get(p.id);
         if (!el) return;
         const at = placeOf(fitted, p.x, p.y);
@@ -173,8 +180,8 @@ function lay(panel, fitted) {
         el.style.width = `${(p.w * s).toFixed(2)}px`;
         el.style.height = `${(p.h * s).toFixed(2)}px`;
     });
-    const hit = Math.max(VIEW.hit, 2 * PANEL.radius * s);
-    Object.values(panel.bolts).forEach((b) => {
+    const hit = Math.max(VIEW.hit, 2 * BOARD.radius * s);
+    Object.values(board.bolts).forEach((b) => {
         const el = built.bolts.get(b.id);
         if (!el) return;
         const at = placeOf(fitted, b.x, b.y);
@@ -192,7 +199,7 @@ function svg(tag, attrs = {}) {
 }
 
 // The shared gradients (lit from the upper left), one hidden SVG per
-// panel; game.css colours their stops from the palette.
+// board; game.css colours their stops from the palette.
 function defs() {
     const root = svg('svg', { class: 'screw-defs', width: 0, height: 0, 'aria-hidden': 'true', focusable: 'false' });
     const d = svg('defs');
@@ -207,29 +214,28 @@ function defs() {
         d.appendChild(g);
     };
     linear('screw-brass', [[0, 'st-brass-hi'], [0.45, 'st-brass'], [1, 'st-brass-dark']]);
-    linear('screw-deep', [[0, 'st-brass'], [0.5, 'st-brass-dark'], [1, 'st-brass-dark-lo']]);
-    radial('screw-cream', [[0, 'st-cream-hi'], [0.6, 'st-cream'], [1, 'st-cream-lo']]);
+    radial('screw-cream', [[0, 'st-cream-hi'], [0.6, 'st-cream-hi'], [1, 'st-cream']]);
     radial('screw-hex', [[0, 'st-charcoal-hi'], [1, 'st-charcoal']]);
     radial('screw-washer', [[0, 'st-brass'], [1, 'st-brass-dark']]);
     root.appendChild(d);
     return root;
 }
 
-// A plate: its face, rim and highlight, and a hole under each of its
-// bolts (seen once the bolt is out), in the plate's own units.
-function plateEl(p, panel) {
+// A plate: its see-through face, rim and shine, and a ring under each of
+// its bolts (seen once the bolt is out), in the plate's own units.
+function plateEl(p, board) {
     const el = document.createElement('div');
-    el.className = `screw-plate tone-${toneOf(p.layer)}`;
+    el.className = `screw-plate tone-${toneOf(p.tier || 0)}`;
     el.dataset.plate = p.id;
     el.style.zIndex = String(plateZ(p.layer));
     const pic = svg('svg', { viewBox: `0 0 ${p.w} ${p.h}`, preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' });
-    const r = Math.min(2.4, p.w / 4, p.h / 4);
-    pic.appendChild(svg('rect', { class: 'plate-face', x: 0.3, y: 0.3, width: p.w - 0.6, height: p.h - 0.6, rx: r, fill: `url(#screw-${toneOf(p.layer)})` }));
+    const r = Math.min(2.2, p.w / 4, p.h / 4);
+    pic.appendChild(svg('rect', { class: 'plate-face', x: 0.3, y: 0.3, width: p.w - 0.6, height: p.h - 0.6, rx: r }));
     pic.appendChild(svg('rect', { class: 'plate-rim', x: 0.3, y: 0.3, width: p.w - 0.6, height: p.h - 0.6, rx: r, fill: 'none' }));
-    pic.appendChild(svg('path', { class: 'plate-shine', d: `M ${r + 0.6} 1 H ${p.w - r - 0.6} M 1 ${r + 0.6} V ${p.h - r - 0.6}`, fill: 'none' }));
+    pic.appendChild(svg('path', { class: 'plate-shine', d: `M ${r + 0.8} 1.1 H ${p.w - r - 0.8} M 1.1 ${r + 0.8} V ${p.h - r - 0.8}`, fill: 'none' }));
     p.bolts.forEach((id) => {
-        const b = panel.bolts[id];
-        pic.appendChild(svg('circle', { class: 'plate-hole', cx: b.x - p.x, cy: b.y - p.y, r: PANEL.radius * VIEW.hole }));
+        const b = board.bolts[id];
+        pic.appendChild(svg('circle', { class: 'plate-hole', cx: b.x - p.x, cy: b.y - p.y, r: BOARD.radius * VIEW.hole }));
     });
     el.appendChild(pic);
     return el;
@@ -251,8 +257,8 @@ function boltEl(b, layer, onBolt) {
 }
 
 // A bolt's head (also the cup's bolts and screwfx.js's copies): a letter
-// bolt a cream dome with its letter, a plain one a charcoal hex with a
-// slot, both on a brass-dark washer.
+// bolt a light cream dome with its letter, a plain one a charcoal hex with
+// a slot, both on a brass-dark washer.
 export function headEl(letter) {
     const head = document.createElement('span');
     head.className = 'bolt-head';
@@ -268,8 +274,8 @@ export function headEl(letter) {
         head.appendChild(pic);
         return head;
     }
-    pic.appendChild(svg('circle', { class: 'bolt-face', r: 8.2, fill: 'url(#screw-cream)' }));
-    pic.appendChild(svg('circle', { class: 'bolt-edge', r: 8.2, fill: 'none' }));
+    pic.appendChild(svg('circle', { class: 'bolt-face', r: 8.6, fill: 'url(#screw-cream)' }));
+    pic.appendChild(svg('circle', { class: 'bolt-edge', r: 8.6, fill: 'none' }));
     head.appendChild(pic);
     const ch = document.createElement('span');
     ch.className = 'bolt-letter';
@@ -291,13 +297,13 @@ function cupDish() {
     return pic;
 }
 
-// The bolts in the cup (state: panel.cup), the first VIEW.cupMax drawn
+// The bolts in the cup (state: board.cup), the first VIEW.cupMax drawn
 // small in the dish, each keyed by its bolt id (screwfx.js holds a new one
 // back until its bolt lands).
-function renderCup(cup, panel) {
+function renderCup(cup, board) {
     const pips = cup.querySelector('.cup-pips');
     if (!pips) return;
-    const shown = panel.cup.slice(0, VIEW.cupMax);
+    const shown = board.cup.slice(0, VIEW.cupMax);
     for (const [id, el] of built.pips) {
         if (!shown.includes(id)) {
             el.remove();
@@ -312,9 +318,8 @@ function renderCup(cup, panel) {
         const [x, y] = CUP_SPOTS[k];
         pip.style.left = `${x}%`;
         pip.style.top = `${y}%`;
-        pip.appendChild(headEl(panel.bolts[id].letter === null ? null : ''));
+        pip.appendChild(headEl(null));
         built.pips.set(id, pip);
         pips.appendChild(pip);
     });
-    cup.dataset.count = String(panel.cup.length);
 }

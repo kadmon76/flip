@@ -1016,6 +1016,7 @@ Decided by the human on 2026-12-16, after he and his kid played the preview. Thr
     - The tap rules: next letter, the tray, chain snaps, a snap when a new word starts, the tray size from the bulbs (3 and 4), fail when full, a clean word, missed words on a fail.
   - Docs: PROGRESSION.md "Games" (the new rules, in place of M8a's); CLAUDE.md (screw.js's, screwview.js's, screwfx.js's and coach.js's bullets, and "Product rules": the screw puzzle's tray is its bulbs, no hint or reveal); DESIGN.md (the board and the tray).
   - Screenshots at 360x740: `screw-start.png` (the board, see-through plates), `screw-tray.png` (2 letters in the tray, 2 bulbs off), `screw-snap.png` (a letter snapping from the tray), `screw-plate-falling.png`, `screw-last-slot.png` (one tray slot left, pulsing), `screw-fail.png`, `screw-demo.png`. Checklist passes; `play-empty.png` (classic) unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/148
 
 ### B-249 The part goes into its machine
 - why: on the boss's win card, the part is a small brass shape nobody recognises, and nothing ties it to a machine (human, 2026-12-16: "show the machine and the part fill the machine"). The machine stays still until all its parts are in.
@@ -1376,3 +1377,4 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
 - newgame.js `markMoment`/`markDemo` start from `load()`, not the record in state: where localStorage writes fail, a later mark drops a moment marked earlier in the session and the crate plays again (B-237 review).
 - B-239: a player who reached stage 2 under B-236 and saw no stage map or round end before B-239 has no screw moment recorded and would lose the screw puzzle at stage 3; count `flip.lastgame.v1 === 'screw'` as given (B-237 review).
 - Boss screen: clip `#screen-play` (or the boss's fx box) while the entrance, a pair's zap and the burst play; the page's scroll size reaches 375x777 at 360x740 (B-241's measure).
+- Screw puzzle on short phones: size the board's rows (and the round's words) from the bench's height at round start, so a one-row round does not pan at 360x640 (B-248 pans 89–100px there to keep 48px bolt sites).

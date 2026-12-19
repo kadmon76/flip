@@ -24,12 +24,16 @@ export const state = {
     // The word showing is a new game's first-time demo (BACKLOG B-237,
     // B-241): the first word of the player's first round of a game with a
     // demo (newgame.js needsDemo; its step coach.js demoCoach: the screw
-    // puzzle's, screwCoach, the ghost mitten taps a plain bolt, then the
-    // next letter's bolt; the runner's, runnerCoach, the word's first row
-    // waits at the track's right edge while the mitten taps the right
-    // gate's lane, until the kid taps one), its first wrong tap or pass
-    // free (newgame.js freeMiss). Set by main.js startRound, cleared with
-    // the next word and when the round is left.
+    // puzzle's, screwCoach, BACKLOG B-248, the ghost mitten taps a plain
+    // bolt, the word's first letter, a later letter, which goes to the
+    // tray, and the next letter, which snaps it in (no step fills the
+    // word's last slot, screw.js demoTaps; the demo round serves a 4+
+    // letter word first, screw.js demoFirst); the runner's,
+    // runnerCoach, the word's first row waits at the track's right edge
+    // while the mitten taps the right gate's lane, until the kid taps
+    // one), its first wrong pass, or its first letter to the screw
+    // puzzle's tray, free (newgame.js freeMiss). Set by main.js
+    // startRound, cleared with the next word and when the round is left.
     demo: false,
     themes: [],                 // [{ name, dataUrl, image, words: [{ word, image }], stages }] from themes.json and the data files; image is the first word's; stages: stage.js stagesOf(data), the stages the data has words in (BACKLOG B-217)
     // The theme being played: set when its card is tapped (its stage
@@ -108,8 +112,13 @@ export const state = {
     // (games.js pickGame; the tutorial word's round is classic) and fixed
     // for the round; main.js PLAYS and character.js GAME_MOMENTS play it
     // ('classic', 'runner', the runner's gates mode, BACKLOG B-239, or
-    // 'screw', the screw puzzle, BACKLOG B-236); null while no round is in
-    // play.
+    // 'screw', the screw puzzle, BACKLOG B-236, B-248); null while no
+    // round is in play. board (BACKLOG B-248; a screw puzzle's round only,
+    // absent on the others): the round's one board (screw.js makeBoard:
+    // its plates, bolts, cup, fallen plates and tray, whose slots are the
+    // round's bulbs; main.js replaces it on every tap, screw.js tapBolt and
+    // startWord); a screw puzzle's round has as many words as fit on it
+    // (`size`, 5 down to 2, screw.js fitRound) and `bulbs` tray slots.
     round: { index: 0, size: 5, stage: null, bulbs: 3, results: [], cleared: [], justCleared: false, keyEarned: false, spareEarned: false, game: null },
     // A round is being set up: true from a tap that starts one (a station
     // on the stage map, play again) until main.js startRound has the theme's data file
@@ -132,6 +141,8 @@ export const state = {
         // 'playing' | 'wrong' (checked, not revealed; the next block move
         // makes it 'playing' again, as does the robot's letter when it
         // finishes the word, drag.js afterHint) | 'correct' | 'revealed'
+        // | 'stuck' (a screw puzzle's word whose letter found the tray full,
+        // BACKLOG B-248: the round ends after it)
         status: 'playing',
         // The reset lever's facts (BACKLOG B-215b, PROGRESSION.md "Lever
         // rule", drag.js leverResult). rightAtCheck: per slot, the tile id
@@ -162,14 +173,15 @@ export const state = {
         // with one is not clean (gears.js isClean). Counted apart from the
         // round's bulbs (`lives`).
         misses: 0,
-        // A screw puzzle's word (BACKLOG B-236, screw.js screwWord; absent
-        // on classic's) also has: panel (its plates and bolts, screw.js
-        // makePanel; its letter bolts' ids are the blocks' tile ids, and
-        // its tray holds only the blocks in slots, all locked), wrongBolt
-        // (the bolt of its last wrong tap while 'wrong', else null; screw.js
-        // tapBolt), missBolt (the same, kept through his letter and the
-        // reveal, for screwfx.js's jiggle; main.js onBolt) and seed (the
-        // seed its panel was made from, main.js screwPlayWord).
+        // A screw puzzle's word (BACKLOG B-248, screw.js boardWord; absent
+        // on classic's) is marked screw: true (its bolts are on the round's
+        // board, round.board; a letter bolt's id is its block's tile id, and
+        // its tray holds only the blocks in slots, all locked) and also has:
+        // trays (the letters sent to the board's tray while it is the word
+        // on the TV), its misses those that count against it (all but a
+        // first-time demo's first, newgame.js freeMiss; a word with none is
+        // clean) and stuck (the bolt whose letter found the tray full,
+        // status 'stuck', else null).
         // A runner word (BACKLOG B-238, B-239, runner.js runnerWord; absent
         // on the others) also has: lane (his lane on the track, 0 the top,
         // carried from word to word), row (the row of gates on the track:
@@ -186,7 +198,10 @@ export const state = {
     // off per wrong check on any word (none on the tutorial word, nor on a
     // new game's demo word's first wrong tap or pass, BACKLOG B-237, B-241), never
     // refilled on a new word; the round ends after the word its last went
-    // off on (revealed). The TV's bulbs are a render of it (card.js).
+    // off on (revealed). The TV's bulbs are a render of it (card.js). In
+    // the screw puzzle (BACKLOG B-248) the bulbs are the board's tray: its
+    // free slots (screw.js trayLeft), one off for each letter in it and on
+    // again when it snaps out; its round ends when a letter finds no slot.
     lives: 3,
     // Console control held down (DESIGN "Controls and states"): 'dome' for
     // 120ms after a press on the check dome, 'lever' for 250ms after a pull

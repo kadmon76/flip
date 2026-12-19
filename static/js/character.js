@@ -680,12 +680,45 @@ export const MOMENTS = {
         ],
         sound: null,
     },
-    // The screw puzzle (BACKLOG B-236; screwMoments): a letter bolt lands
-    // in its slot, "Letter placed" with no clack (the bolt's ratchet and
-    // clink are screwfx.js's); a plate falls, now and then (rare) his
+    // The screw puzzle (BACKLOG B-236, B-248; screwMoments): a letter bolt
+    // lands in its slot, "Letter placed" with no clack (the bolt's ratchet
+    // and clink are screwfx.js's); a plate falls, now and then (rare) his
     // excited look (wide eyes, eyebrows up, a gasp and a pop, his
-    // eyebrows jumping), else the same glance. No lines.
+    // eyebrows jumping), else the same glance; a letter goes to the tray,
+    // half the time his "hmm" (the kid-idle think: squinting, frowning, a
+    // mitten at his chin, looking up at the tray on the TV's plate), else
+    // the glance; letters snap from the tray to their slots, a small cheer
+    // (happy, a small pop, a fist up, looking up at the tray); a letter
+    // finds the tray full, he covers his eyes, then rest (never sad). He
+    // never points at a bolt. No lines.
     boltPlaced: { steps: LETTER_PLACED, sound: null },
+    trayLetter: {
+        variants: {
+            hmm: {
+                chance: 0.5,
+                steps: [
+                    { at: 0, sink: 0, head: -6, eyes: 'squint', brows: 'frown', hands: 'chin', look: [-6, -20] },
+                    { at: 1.3, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            glance: { chance: 0.5, steps: LETTER_PLACED },
+        },
+        sound: null,
+    },
+    traySnap: {
+        steps: [
+            { at: 0, sink: 0, head: -4, eyes: 'happy', brows: 'up', hands: 'pump', pop: 'small', look: [-6, -20] },
+            { at: 1, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+        ],
+        sound: null,
+    },
+    trayFull: {
+        steps: [
+            { at: 0, sink: 0, head: -3, eyes: 'dots', brows: 'worried', hands: 'cover' },
+            { at: 1.4, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0 },
+        ],
+        sound: null,
+    },
     plateFell: {
         variants: {
             glance: { chance: 0.8, steps: LETTER_PLACED },
@@ -1341,9 +1374,13 @@ export function snapshot(state) {
         lockedTaps: state.lockedTaps || 0,
         // the slot holding his second-miss letter (BACKLOG B-206), or -1
         hint: onWord ? current.placed.findIndex((p) => !!p && !!p.hint) : -1,
-        // the screw puzzle's plates fallen so far on this word (BACKLOG
-        // B-236; one more: plateFell), 0 on any other word
-        fallen: onWord && current.panel && Array.isArray(current.panel.fallen) ? current.panel.fallen.length : 0,
+        // the screw puzzle's board (BACKLOG B-248, round.board): its plates
+        // fallen so far (one more: plateFell), the letters in its tray (one
+        // more: trayLetter) and the letters snapped out of it so far (one
+        // more: traySnap); 0 on any other word
+        fallen: onWord && current.screw && round.board ? round.board.fallen.length : 0,
+        held: onWord && current.screw && round.board ? round.board.tray.filter((t) => t !== null).length : 0,
+        snaps: onWord && current.screw && round.board ? round.board.snaps || 0 : 0,
         // the runner (BACKLOG B-239): the number (`seq`) of the row on the
         // track whose right sign glows (his hint, from the word's second
         // miss) until it passes him, else 0 (a new one: gateHint); and
@@ -1427,7 +1464,7 @@ function bossMoments(prev, now) {
 // The moments between two snapshots, in the order they happen; [] when
 // nothing he reacts to changed. On the play screen they are the round's
 // game's (BACKLOG B-233: GAME_MOMENTS by the snapshot's `game`:
-// classic's, the screw puzzle's, B-236, and the runner's, B-239).
+// classic's, the screw puzzle's, B-236, B-248, and the runner's, B-239).
 export function momentsFor(prev, now) {
     // the boss (BACKLOG B-232): his moments on its beats only
     if (now.screen === 'boss') return now.bossRun === null ? [] : bossMoments(prev, now);
@@ -1500,17 +1537,25 @@ function classicMoments(prev, now) {
     return [];
 }
 
-// The screw puzzle's moments on the play screen (BACKLOG B-236): classic's
-// where they mean the same (round start, new picture, wrong, his peek and
-// his letter, third miss, correct, 3 in a row, the dome nudge, kid idle
-// and wake; the round end is the same for every game), read with the
-// slots left out; then a plate fallen (plateFell, now and then his excited
-// look), else a letter bolt into its slot (boltPlaced: "Letter placed"
-// with no clack). A plain bolt into the cup is no moment. No lines of
-// their own.
+// The screw puzzle's moments on the play screen (BACKLOG B-248): classic's
+// where they mean the same (round start, new picture, correct, 3 in a
+// row, the dome nudge, kid idle and wake; the round end is the same for
+// every game), read with the slots, the bulbs (its tray) and the word's
+// misses left out; then, on the same word: a letter found the tray full
+// (trayFull: he covers his eyes, never sad), else letters snapped from
+// the tray to their slots (traySnap, a small cheer), else a letter sent
+// to the tray (trayLetter, now and then his "hmm"), else a plate fallen
+// (plateFell, now and then his excited look), else a letter bolt into its
+// slot (boltPlaced: "Letter placed" with no clack). A plain bolt into the
+// cup is no moment. He never points at a bolt (no hint, no letter of his,
+// no reveal in this game). No lines of their own.
 function screwMoments(prev, now) {
-    const shared = classicMoments({ ...prev, placed: now.placed }, now);
+    const shared = classicMoments({ ...prev, placed: now.placed, lives: now.lives, misses: now.misses }, now);
     if (shared.length) return shared;
+    if (now.key !== prev.key) return [];
+    if (now.status === 'stuck' && prev.status !== 'stuck') return ['trayFull'];
+    if (now.snaps > prev.snaps) return ['traySnap'];
+    if (now.held > prev.held) return ['trayLetter'];
     if (now.fallen > prev.fallen) return ['plateFell'];
     if (now.placed !== prev.placed && blockEntered(prev.placed, now.placed)) return ['boltPlaced'];
     return [];
@@ -1754,7 +1799,7 @@ export function pressDue(state, armed) {
 
 // The snapshot before any state was seen: where renderRobot and audio.js's
 // renderSound start comparing from.
-export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, gateHint: 0, gateDir: null, lane: null, bump: 0, demoTap: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
+export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, held: 0, snaps: 0, gateHint: 0, gateDir: null, lane: null, bump: 0, demoTap: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
 
 // --- Render ---
 

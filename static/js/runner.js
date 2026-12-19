@@ -141,7 +141,7 @@ const inLane = (lane) => Number.isInteger(lane) && lane >= 0 && lane < RUN.lanes
 // classic's shape where the shared code reads it (round.js makeWord: word,
 // image, audio, break, tray, placed, status, rightAtCheck, justPulled,
 // filledOnce, boosts; and misses, BACKLOG B-231; null, false or 0 where this
-// game has no lever or boost, as screw.js screwWord), plus:
+// game has no lever or boost, as screw.js boardWord), plus:
 //   lane      his lane (0 the top); he keeps it from word to word, main.js
 //             passes in the last word's (a lane out of range reads as 1)
 //   row       the word's first row (gateWords; see the header), not started
