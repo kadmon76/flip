@@ -14,15 +14,17 @@ export const PRESS_MS = { dome: 120, lever: 250 };
 // and the arrangement has not been checked yet, 'next' after a correct
 // answer or a reveal, null otherwise (slots empty or partly filled, or
 // just checked wrong and not changed since). A screw puzzle's word
-// (BACKLOG B-236, a word with `panel`) is checked by its bolts, never by
-// the dome: it has no 'check', so the dome stays unlit until the word is
-// done (also while its last letter lands, before main.js settles it) and
-// goes straight from off to next. So does a runner word (BACKLOG B-239, a
-// word with `row`), answered by the gate he runs through.
+// (BACKLOG B-248, a word marked `screw`) is spelled by its bolts, never
+// checked by the dome: it has no 'check', so the dome stays unlit until
+// the word is done (also while its last letter lands, before main.js
+// settles it) and goes straight from off to next; so it does when a letter
+// found the tray full ('stuck': next ends the round). So does a runner
+// word (BACKLOG B-239, a word with `row`), answered by the gate he runs
+// through.
 export function domeAction(current) {
     if (!current || !current.word) return null;
-    if (current.status === 'correct' || current.status === 'revealed') return 'next';
-    if (current.panel || current.row) return null;
+    if (current.status === 'correct' || current.status === 'revealed' || current.status === 'stuck') return 'next';
+    if (current.screw || current.row) return null;
     const filled = current.placed.length > 0 && current.placed.every(Boolean);
     if (current.status === 'playing' && filled) return 'check';
     return null;

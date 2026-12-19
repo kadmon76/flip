@@ -62,12 +62,15 @@
 //     a boss is only the words he reads (a beat's `say`: the word's own
 //     clip as his voice, fetched as the boss starts, bossFetches; no
 //     lines);
-//   - the screw puzzle's sounds (BACKLOG B-236): effects made in code
-//     (SCREW_SFX: the ratchet while a bolt turns, the clink as it lands in
-//     its slot or the cup, the clang as a plate falls, the soft thunk of a
-//     wrong bolt), through one gain of SCREW_GAIN, quieter than his voice;
-//     screwfx.js plays each transition's at the times its motion has
-//     (screwSound, its schedule: fxPlan's `sounds`);
+//   - the screw puzzle's sounds (BACKLOG B-236, B-248): effects made in
+//     code (SCREW_SFX: the ratchet while a bolt turns, the clink as it
+//     lands in its slot or the cup, the clang as a plate falls, the clink
+//     into the tray as its bulb goes off, the bright click as a tray letter
+//     snaps out and its bulb comes back on, the soft thunk of a letter
+//     that finds the tray full), through one gain of SCREW_GAIN, quieter
+//     than his voice; screwfx.js plays each transition's at the times its
+//     motion has (screwSound, its schedule: fxPlan's `sounds`); its bulbs
+//     are its tray, so they never fizzle (bulbOut);
 //   - a new game's crate (BACKLOG B-237): effects made in code (CRATE_SFX:
 //     the thud as it lands, the creak of its lid, the burst as it opens),
 //     through one gain of CRATE_GAIN; crate.js plays them as its moment
@@ -524,17 +527,24 @@ export function bossSounds(beat, cards = 0) {
     return [];
 }
 
-// --- The screw puzzle's sounds (BACKLOG B-236) ---
+// --- The screw puzzle's sounds (BACKLOG B-236, B-248) ---
 
 // Every sound of the screw puzzle, made in code: name -> (kit, t, ...args),
 // started at context time `t` with sfxKit's tone and noise, through one
-// gain of SCREW_GAIN (starting values, DECISIONS 2026-12-12):
+// gain of SCREW_GAIN (starting values, DECISIONS 2026-12-12, 2026-12-18):
 //   ratchet  a bolt turning out: `dur` s of quick metal clicks, a little
 //            faster at the end, over a faint low whirr
 //   clink    a bolt landing (in its slot or the cup): two bright short
 //            pings and a tick
 //   clang    a plate falling off: a low metal ring and a knock
-//   thunk    a wrong bolt: a soft low knock, a bolt that won't turn
+//   tray     a letter landing in the tray (BACKLOG B-248): the clink, a
+//            little lower (it lands in a bulb's socket), and the bulb
+//            going off, a short soft low click under it
+//   snap     a tray letter snapping out to its slot (BACKLOG B-248): a
+//            bright click (a high noise tick and a quick rising ping) as
+//            its bulb comes back on
+//   thunk    a letter that finds the tray full: a soft low knock, a bolt
+//            that won't turn
 // SCREW_GAIN is under SFX_GAIN (0.55), so the puzzle stays quiet next to
 // his voice.
 export const SCREW_GAIN = 0.35;
@@ -555,6 +565,17 @@ export const SCREW_SFX = {
     clang(k, t) {
         for (const [f, p] of [[294, 0.2], [698, 0.12], [1175, 0.08], [1760, 0.05]]) k.tone(t, { type: 'sine', f0: f, f1: f * 0.97, dur: 0.5, peak: p, a: 0.003 });
         k.noise(t, { dur: 0.06, peak: 0.25, type: 'lowpass', f: 900 });
+    },
+    tray(k, t) {
+        k.tone(t, { type: 'sine', f0: 1880, f1: 1840, dur: 0.12, peak: 0.16, a: 0.002 });
+        k.tone(t + 0.012, { type: 'sine', f0: 2820, dur: 0.08, peak: 0.07, a: 0.002 });
+        k.noise(t, { dur: 0.02, peak: 0.1, type: 'highpass', f: 4200 });
+        k.tone(t + 0.03, { type: 'sine', f0: 320, f1: 180, dur: 0.06, peak: 0.18, a: 0.003 });
+    },
+    snap(k, t) {
+        k.noise(t, { dur: 0.012, peak: 0.22, type: 'highpass', f: 6000 });
+        k.tone(t, { type: 'sine', f0: 2600, f1: 3400, dur: 0.07, peak: 0.14, a: 0.002 });
+        k.tone(t + 0.02, { type: 'triangle', f0: 1320, dur: 0.09, peak: 0.08, a: 0.003 });
     },
     thunk(k, t) {
         k.tone(t, { type: 'sine', f0: 160, f1: 90, dur: 0.13, peak: 0.4, a: 0.004 });
@@ -663,7 +684,8 @@ export const STAGE_SFX = {
 //           from 170 to 110 Hz (60 ms), with a quiet brass tick (a 2.4 kHz
 //           sine, 40 ms); every frequency times `pitch` (labCue: 1 ± LAB_PITCH
 //           at random), so a run of blocks never sounds the same
-//   fizzle  a bulb going off (bulbOut; in every game, as feedback.js
+//   fizzle  a bulb going off (bulbOut; in every game but the screw
+//           puzzle, whose bulbs are its tray, B-248, as feedback.js
 //           flickers it; nothing when no bulb goes off): a low buzz (two
 //           sawtooths a few Hz apart), band-passed, stuttering in time with
 //           the bulb's three flickers (fizzleBursts, from motion.js's
@@ -753,9 +775,11 @@ export function labCue(name, rand = Math.random) {
 // snapshot): the same word on the play screen (`key`) with fewer of the
 // round's bulbs lit (`lives`), feedback.js's flicker (BACKLOG B-231: any
 // wrong check but the tutorial word's and a new game's demo word's first,
-// in every game). Never on a new word or round, nor off the play screen.
+// in classic and the runner). Never on a new word or round, nor off the
+// play screen, nor in the screw puzzle (BACKLOG B-248: its bulbs are its
+// tray, a letter landing in one clinks, screwfx.js's).
 export function bulbOut(prev, now) {
-    return !!(prev && now && now.key && prev.key === now.key
+    return !!(prev && now && now.key && prev.key === now.key && now.game !== 'screw'
         && typeof prev.lives === 'number' && typeof now.lives === 'number' && now.lives < prev.lives);
 }
 
@@ -2064,7 +2088,7 @@ export function bossTick(hurry = false) {
     bossPlay([[hurry ? 'fuseTick' : 'tick', 0]]);
 }
 
-// --- The screw puzzle (BACKLOG B-236) ---
+// --- The screw puzzle (BACKLOG B-236, B-248) ---
 
 // Each source of the screw puzzle's sounds joins the playing ones as
 // 'screw' until it ends, so the mute stops it.

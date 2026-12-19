@@ -1376,3 +1376,4 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
 - newgame.js `markMoment`/`markDemo` start from `load()`, not the record in state: where localStorage writes fail, a later mark drops a moment marked earlier in the session and the crate plays again (B-237 review).
 - B-239: a player who reached stage 2 under B-236 and saw no stage map or round end before B-239 has no screw moment recorded and would lose the screw puzzle at stage 3; count `flip.lastgame.v1 === 'screw'` as given (B-237 review).
 - Boss screen: clip `#screen-play` (or the boss's fx box) while the entrance, a pair's zap and the burst play; the page's scroll size reaches 375x777 at 360x740 (B-241's measure).
+- Screw puzzle on short phones: size the board's rows (and the round's words) from the bench's height at round start, so a one-row round does not pan at 360x640 (B-248 pans 89–100px there to keep 48px bolt sites).

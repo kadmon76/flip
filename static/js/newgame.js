@@ -100,8 +100,10 @@ export function needsDemo(record, game) {
 
 // Whether a wrong tap is free (bulbs.js afterCheck's third argument, as on
 // the tutorial word): on the demo word (`demo`, state.demo), its first
-// wrong tap (the screw puzzle's wrong bolt; the runner's wrong pass,
-// BACKLOG B-241), the word's `misses` before it 0.
+// wrong tap (the runner's wrong pass, BACKLOG B-241; the screw puzzle's
+// first letter into the tray, which then does not make the word unclean,
+// BACKLOG B-248: main.js passes the word's `trays`), the word's count
+// before it 0.
 export function freeMiss(demo, misses) {
     return !!demo && !(misses > 0);
 }

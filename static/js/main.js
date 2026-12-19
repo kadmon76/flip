@@ -28,16 +28,16 @@
 // round plays one game, picked as it starts (round.game); the play
 // screen's taps and each word's start reach it through PLAYS, and every
 // game writes a word's result through settle and ends the round through
-// onNext. Built: classic, the screw puzzle (BACKLOG B-236, screw.js:
-// its bolts' taps are onBolt; its panel screwview.js's, its motion
-// screwfx.js's) and the runner's gates mode (BACKLOG B-239, runner.js: its
+// onNext. Built: classic, the screw puzzle (BACKLOG B-248, screw.js: one
+// board for the round, round.board, its bolts' taps onBolt; its board
+// screwview.js's, its motion screwfx.js's) and the runner's gates mode (BACKLOG B-239, runner.js: its
 // lanes' taps are onLane and onSwipe, its rows' timers armRun's; its track
 // runnerview.js's, its feel runnerfx.js's, B-240). A new game opens
 // (BACKLOG B-237, newgame.js): its new-game moment, the crate, on the next
 // stage map or round end
 // (armCrate, startCrate; crate.js), and its first-time demo on the first
 // word of the player's first round of it (state.demo; coach.js's mitten:
-// on the screw puzzle it taps through onDemoTap, B-237; on the runner the
+// on the screw puzzle it taps through onDemoTap, B-248; on the runner the
 // word's first row waits for the kid's first tap while it shows the lane,
 // onTuned, B-241).
 
@@ -77,7 +77,7 @@ import { renderBoss, renderBossClock } from './bossview.js';
 import { renderBossFx } from './bossfx.js';
 import { thiefFace } from './thief.js';
 import { unlocked as unlockedGames, playable, pickGame, resultOf, CLASSIC, GAMES } from './games.js';
-import { screwWord, tapBolt, hintBolt, revealAll, spelled, seeded } from './screw.js';
+import { makeBoard, fitRound, demoFirst, boardWord, startWord, tapBolt, spelled, roundEnds, trayLeft, seeded } from './screw.js';
 import { renderScrew } from './screwview.js';
 import { renderScrewFx, fxView, fxPlan } from './screwfx.js';
 import { runnerWord, startRow, steer, pass, nextRow, hintGate, revealRun, passAt, holdRow, resumeRow, RUN } from './runner.js';
@@ -369,18 +369,43 @@ async function startRound({ name, dataUrl }, chosen = null) {
     // games.
     const tutorial = needsTutorial();
     const had = state.newgame ? state.newgame.moments : [];
-    const game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes, GAMES, had), state.progress), loadLastGame());
+    let game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes, GAMES, had), state.progress), loadLastGame());
+    const pick = (size) => pickRound(data, size, stage, missedWords(name), progress.solved);
+    // The screw puzzle's round (BACKLOG B-248): its words all go on one
+    // board, so it has as many as fit (screw.js fitRound: 5, else 4, down
+    // to 2, picked as any round's are); a stage whose words fit two at
+    // most on no board plays classic instead.
+    const fitted = game === 'screw' ? fitRound(pick, stage) : null;
+    if (game === 'screw' && !fitted) game = CLASSIC;
     recordGame(game);
     // The player's first round of a new game with a demo (BACKLOG B-237,
     // B-241; newgame.js needsDemo: the screw puzzle, the runner): its first
     // word is the game's demo (coach.js demoCoach).
     const demo = !tutorial && needsDemo(state.newgame, game);
-    const words = pickRound(data, ROUND_SIZE, stage, missedWords(name), progress.solved)
+    // The screw puzzle's demo round (BACKLOG B-248, DECISIONS 2026-12-19)
+    // serves first a word with at least 4 letters to place (screw.js
+    // demoFirst), so the demo's taps leave the kid letters to place; the
+    // board below is made for the words in the order they are served.
+    const served = game === 'screw' && demo ? demoFirst(fitted, stage) : fitted;
+    const words = (served || pick(ROUND_SIZE))
         .map((word) => ({ word, image: data[word].image, audio: data[word].audio, break: data[word].break }));
     // The round's bulbs (BACKLOG B-231, bulbs.js startBulbs): 3 and the
     // player's spare bulbs, for the whole round (state.lives, the ones
-    // still lit; round.bulbs, how many the TV shows).
+    // still lit; round.bulbs, how many the TV shows). In the screw puzzle
+    // they are its tray's slots (BACKLOG B-248).
     const bulbs = startBulbs(loadSpares());
+    // The screw puzzle's board (BACKLOG B-248, screw.js makeBoard): every
+    // letter of the round's words, made from a seed drawn now (`seed`, so
+    // a board can be made again), won with this tray in more than one way;
+    // for the first-time demo, with its bolts free (coach.js screwCoach).
+    // The debug output says how many ways the solver found.
+    let board = null;
+    if (game === 'screw') {
+        const seed = Math.floor(Math.random() * 4294967296);
+        board = { ...makeBoard(words, stage, seeded(seed), { tray: bulbs, demo, newId: newTileId }), seed };
+        console.debug('flip: screw board', { ways: board.ways, layers: board.layers, tries: board.tries, words: board.words, seed });
+    }
+    const round = { index: 0, size: words.length, stage, bulbs, results: [], cleared: [], justCleared: false, keyEarned: false, spareEarned: false, game };
     stopWord();
     setState({
         theme: name,
@@ -388,7 +413,7 @@ async function startRound({ name, dataUrl }, chosen = null) {
         wins,
         words,
         screen: 'play',
-        round: { index: 0, size: ROUND_SIZE, stage, bulbs, results: [], cleared: [], justCleared: false, keyEarned: false, spareEarned: false, game },
+        round: board ? { ...round, board } : round,
         // the runner's words (BACKLOG B-239) take their gates' words from
         // the theme's data, and he starts a round in the middle lane
         current: playOf(game).word(words[0], stage, { data, lane: 1 }),
@@ -417,11 +442,15 @@ async function startRound({ name, dataUrl }, chosen = null) {
 // runner reads) and the play screen's taps it handles. Classic: its words
 // are round.js makeWord's, its taps the console's (the dome, the lever, the
 // speaker) and the boosts' (the boost button, its tray, its glowing slots
-// and its scrim). The screw puzzle (BACKLOG B-236): its words are screw.js
-// screwWord's, each panel made from a seed drawn per word (`seed` on the
-// word, so a panel can be made again), its taps a bolt's (onBolt), the
-// speaker and the dome as "next" only (a word is checked by its bolts); no
-// lever and no boosts (games.js boostsOff). The runner (BACKLOG B-239):
+// and its scrim). The screw puzzle (BACKLOG B-248): its words are screw.js
+// boardWord's, their letters on the round's one board (round.board, made
+// by startRound), each word's start snapping in the tray's letters that
+// are its first (`begin`, screwBegin), its taps a bolt's (onBolt), the
+// speaker and the dome as "next" only (a word is spelled by its bolts); no
+// lever and no boosts (games.js boostsOff); its round ends when a letter
+// finds the tray full (`over`, screw.js roundEnds, in place of bulbs.js
+// roundOver), and keeps its words (`keepsWords`: no struggle swap, the
+// board holds their letters). The runner (BACKLOG B-239):
 // its words are runner.js runnerWord's, its first row's words and lanes
 // drawn from a seed drawn per word (`seed`), each later row's lanes at
 // random (runNext), his lane carried from the word before; its taps a lane's (onLane: a tap on a lane, onSwipe: a swipe or
@@ -440,10 +469,13 @@ const PLAYS = {
         boostClose: onBoostClose,
     },
     screw: {
-        word: screwPlayWord,
+        word: (entry, stage) => boardWord(entry, stage, newTileId),
+        begin: screwBegin,
         bolt: onBolt,
         speak: onSpeak,
         dome: onScrewDome,
+        over: () => roundEnds(state.current, state.round.index, state.round.size),
+        keepsWords: true,
     },
     runner: {
         word: runnerPlayWord,
@@ -494,82 +526,74 @@ function settle({ word, correct, clean = false, boosted = false }) {
     return { round: { ...round, results }, gears: addGears(wordGears(result)) };
 }
 
-// --- The screw puzzle (BACKLOG B-236, screw.js; PROGRESSION.md "Games") ---
+// --- The screw puzzle (BACKLOG B-248, screw.js; PROGRESSION.md "Games") ---
 
-// A screw word: screw.js screwWord with its panel made from a seed drawn
-// now (`seed`, kept on the word).
-function screwPlayWord(entry, stage) {
-    const seed = Math.floor(Math.random() * 4294967296);
-    return { ...screwWord(entry, stage, newTileId, seeded(seed)), seed };
-}
-
-// The dome on the screw puzzle: "next" only, once the word is answered
-// (the bolts check every letter as it is tapped; controls.js domeAction
-// has no 'check' for a screw word, so the dome is unlit until then).
+// The dome on the screw puzzle: "next" only, once the word is answered or
+// stuck (its bolts spell it; controls.js domeAction has no 'check' for a
+// screw word, so the dome is unlit until then).
 function onScrewDome() {
     if (domeAction(state.current) === 'next') onDome();
 }
 
-// A tap on a bolt (screw.js tapBolt). A plain bolt goes to the cup; the
-// next letter's goes to its slot, and when it spells the word the word is
-// settled as classic's correct check is (settleSpelled), once its letter
-// has landed. Any other letter is classic's wrong check (onCheck): one of
-// the round's bulbs off (bulbs.js afterCheck; none on the tutorial word,
-// nor for a new game's demo word's first wrong tap, BACKLOG B-237,
-// newgame.js freeMiss), the word's own misses one more, its result written
-// as not correct (settle); the word's second miss brings his letter
-// (screw.js hintBolt, in the same setState, as drag.js giveHint is), its
-// third, or the round's last bulb gone, reveals it (screw.js revealAll;
-// the round then ends after it, onNext); the word answered ends a demo
-// (demoSeen). `missBolt` keeps the bolt of the last wrong tap
-// through his letter and the reveal, for its jiggle (screwfx.js). A
-// covered bolt, or one tapped while nothing can change, does nothing.
-function onBolt(boltId) {
-    const { current, lives } = state;
-    if (state.screen !== 'play' || state.pressed || !current.panel) return;
-    const { kind, current: tapped } = tapBolt(current, boltId);
-    if (kind === 'plain') {
-        setState({ current: tapped });
-    } else if (kind === 'letter') {
-        setState({ current: tapped });
-        if (spelled(tapped)) settleSpelled(current, tapped);
-    } else if (kind === 'wrong') {
-        const misses = (current.misses || 0) + 1;
-        const left = afterCheck(lives, false, state.tutorial || freeMiss(state.demo, current.misses));
-        const miss = missKind(misses, left);
-        const settled = settle({ word: current.word, correct: false });
-        const word = { ...tapped, misses, missBolt: boltId };
-        if (miss === 'reveal') {
-            setState({ lives: left, ...settled, current: revealAll(word) });
-            tutorialSeen();
-            demoSeen();
-            armNudge();
-            return;
-        }
-        const next = miss === 'hint' ? hintBolt(word) : word;
-        setState({ lives: left, ...settled, current: next });
-        // his letter can be the word's last (as with extras on classic,
-        // drag.js afterHint): the word is then spelled, not clean
-        if (spelled(next)) settleSpelled(current, next);
-    }
+// The board and the word after a tap (screw.js tapBolt) or a word's start
+// (startWord): into state together, the bulbs lit the tray's free slots
+// (screw.js trayLeft); a word its letters have spelled is settled.
+function screwMove(before, moved) {
+    setState({ round: { ...state.round, board: moved.board }, current: moved.current, lives: trayLeft(moved.board) });
+    if (spelled(moved.current)) settleSpelled(before, moved.current);
 }
 
-// A screw word whose slots are all filled (`word`, from `before`) is
-// settled as classic's correct check (onCheck): its result through settle
-// (clean when it had no miss of its own: gears.js isClean; no boosts on
-// this game), so its sticker when clean and its gears, and the word
+// A tap on a bolt (screw.js tapBolt): a plain bolt goes to the cup, the
+// word's next letter to its slot, any other letter to the tray (its bulb
+// off; the first one on a new game's demo word costs the word nothing,
+// BACKLOG B-237, newgame.js freeMiss), and the tray's letters that are now
+// the next ones snap in (screwMove). A letter that finds the tray full
+// sticks: the word's result is written as not correct (settle) and the
+// round ends after it (onNext, through PLAYS.screw.over); no hint, no
+// reveal. A covered bolt, or a tap while the word is not in play (spelled,
+// answered or stuck), does nothing.
+function onBolt(boltId) {
+    const { current, round } = state;
+    if (state.screen !== 'play' || state.pressed || !current.screw || !round.board) return;
+    const before = fxView(round.board, current, round.index);
+    const tapped = tapBolt(round.board, current, boltId, { free: freeMiss(state.demo, current.trays) });
+    if (tapped.kind === 'none' || tapped.kind === 'covered') return;
+    if (tapped.kind === 'stuck') {
+        setState({ ...settle({ word: current.word, correct: false }), current: tapped.current });
+        demoSeen();
+        armNudge();
+        return;
+    }
+    screwMove(before, tapped);
+}
+
+// A new word on the board (PLAYS.screw.begin, right after onNext shows it):
+// the tray's letters that are its first ones snap into its slots (screw.js
+// startWord), in their own setState so the motion and the robot see them
+// come.
+function screwBegin() {
+    const { current, round } = state;
+    if (!current.screw || !round.board) return;
+    const before = fxView(round.board, current, round.index);
+    const begun = startWord(round.board, current);
+    if (begun.snapped.length) screwMove(before, begun);
+}
+
+// A screw word whose slots are all filled (`word`, after the board view
+// `before`) is settled as classic's correct check (onCheck): its result
+// through settle (clean when no letter went to the tray while it was on
+// the TV, but a demo's first: gears.js isClean with its misses; no boosts
+// on this game), so its sticker when clean and its gears, and the word
 // 'correct' (the TV's win, the robot's correct moment, the dome "next").
 // Not at once: when its last letter has landed (screwfx.js fxPlan's
 // length), if the word is still the one on the screen; meanwhile the dome
-// stays unlit (controls.js domeAction: no 'check' on a screw word).
+// stays unlit and its bolts take no tap.
 function settleSpelled(before, word) {
-    const wait = fxPlan(fxView(before), fxView(word)).length;
+    const wait = fxPlan(before, fxView(state.round.board, word, state.round.index)).length;
     setTimeout(() => {
         if (state.screen !== 'play' || state.current !== word) return;
-        const misses = word.misses || 0;
-        const settled = settle({ word: word.word, correct: true, clean: isClean(true, misses, false), boosted: false });
+        const settled = settle({ word: word.word, correct: true, clean: isClean(true, word.misses || 0, false), boosted: false });
         setState({ ...settled, current: { ...word, status: 'correct' } });
-        tutorialSeen();
         demoSeen();
         armNudge();
     }, wait);
@@ -865,18 +889,26 @@ function onCheck(extra = {}) {
 // word starts through the round's game (PLAYS).
 function onNext(extra = {}) {
     const { round, current } = state;
+    const play = playOf(round.game);
     const results = [...round.results];
     if (!results[round.index]) results[round.index] = resultOf(round.game, { word: current.word, correct: false, clean: false });
 
     stopWord();
     const nextIndex = round.index + 1;
-    if (roundOver(state.lives, round.index, round.size)) {
+    if (play.over ? play.over() : roundOver(state.lives, round.index, round.size)) {
+        // a game with its own end (the screw puzzle, BACKLOG B-248: a full
+        // tray): the words it did not finish are missed
+        if (play.over) state.words.forEach((w, i) => {
+            if (!results[i]) results[i] = resultOf(round.game, { word: w.word, correct: false, clean: false });
+        });
         recordMissed(state.theme, results);
         const { progress, justCleared } = recordProgress(state.theme, state.data, round.stage, results);
         // theme keys (keys.js; human, 2026-10-24): a first stage cleared,
         // or the safety key after rounds with none
         const all = loadProgress();
         const keys = recordKeys(state.progress, all, (state.themes || []).map((t) => t.name));
+        // (in the screw puzzle the bulbs still lit are its tray's free
+        // slots, BACKLOG B-248)
         const spare = recordBulbs(state.lives, results, round.size);
         setState({
             round: { ...round, results, cleared: progress.cleared, justCleared, keyEarned: keys.earned, spareEarned: spare.earned },
@@ -894,7 +926,7 @@ function onNext(extra = {}) {
             ...extra,
         });
     } else {
-        const words = swapForStruggle(state.words, round.index, results, state.data, round.stage, progressFor(state.theme).solved);
+        const words = play.keepsWords ? state.words : swapForStruggle(state.words, round.index, results, state.data, round.stage, progressFor(state.theme).solved);
         setState({
             words,
             round: { ...round, index: nextIndex, results },
@@ -910,6 +942,7 @@ function onNext(extra = {}) {
             boostMenu: null,
             ...extra,
         });
+        if (play.begin) play.begin();
         armIdle();
     }
 }
@@ -1625,7 +1658,7 @@ function onCrateSkip() {
 
 // What the demo mitten's tap does in each game with a demo (newgame.js
 // DEMOS), by the round's game: on the screw puzzle it taps the step's
-// bolt as the kid's tap would (BACKLOG B-237); the runner has none (B-241:
+// bolt as the kid's tap would (BACKLOG B-237, B-248); the runner has none (B-241:
 // its mitten only shows the kid the lane to tap, and the kid's own tap
 // moves him and starts the row; coach.js never calls onTap there).
 const DEMO_TAPS = { screw: (step) => tap('bolt', step.bolt) };
@@ -1709,8 +1742,8 @@ subscribe((s) => renderStart(s, START));   // after renderScreens: focuses the n
 subscribe(renderPlayerButton);
 subscribe(renderThemeButtons);
 subscribe(renderCard);
-subscribe((s) => renderScrew(s, SCREW_TAPS));   // the screw puzzle's panel and cup (BACKLOG B-236)
-subscribe(renderScrewFx);     // after the card and the panel: moves their bolts, plates and letters
+subscribe((s) => renderScrew(s, SCREW_TAPS));   // the screw puzzle's board and cup (BACKLOG B-248)
+subscribe(renderScrewFx);     // after the card and the board: moves their bolts, plates and letters, to the slots and the tray
 subscribe((s) => renderRunner(s, RUNNER_TAPS));   // the runner's track, its row of gates and the robot on it (BACKLOG B-239), after the card (its rail)
 subscribe(renderRunnerFx);    // after the track: its feel, his rise, lean, bumps and passes, the letters flying to the slots (B-240)
 subscribe((s) => renderBoost(s, BOOST_TAPS));   // after the card render: places the boost tray and the glowing slots on it
