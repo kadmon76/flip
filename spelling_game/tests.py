@@ -1,5 +1,6 @@
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -8658,6 +8659,8 @@ class GearsTests(TestCase):
             "const swapForStruggle = (words) => words; const progressFor = () => ({ solved: [], cleared: [] });"
             f"const {{ roundOver }} = await import('{(self.JS / 'bulbs.js').as_uri()}'); state.lives = 3;"
             "const recordBulbs = () => ({ spares: 0, earned: false });"
+            # the day played (daily.js, BACKLOG B-250)
+            "const recordDay = (d) => ({ played: d }); const dayOf = () => 'today';"
             + nxt +
             "onNext(); const mid = [state.screen, state.gears, calls.slice()];"
             "onNext(); out([mid, [state.screen, state.gears, calls.slice()], state.round.results]);")
@@ -14167,6 +14170,9 @@ class RoundBulbsTests(TestCase):
         const makeWord = (w) => ({ word: w.word, status: 'playing' }); const newTileId = () => 't';
         const playOf = () => ({ word: (e, st) => makeWord(e, st, newTileId) });
         const swapForStruggle = (words) => words; const progressFor = () => ({ solved: [], cleared: [] });
+        // the day played (daily.js, BACKLOG B-250); DailyTests puts the real one in
+        let recordDay = (d) => { calls.push(['day', d]); return { played: d }; };
+        let dayOf = (date) => (date instanceof Date ? 'today' : null);
     """
 
     def test_the_last_bulb_ends_the_round_after_its_word(self):
@@ -14185,11 +14191,11 @@ class RoundBulbsTests(TestCase):
         ended, goes_on, perfect = res
         # the words not reached (hen, fox) have no result: not played, not missed
         self.assertEqual(ended, ['round-end', ['cat', 'dog', 'pig'], False, [
-            ['missed', ['cat', 'dog', 'pig']], ['progress', ['cat', 'dog', 'pig']], ['keys'], ['bulbs', 0, 3, 5], ['gears', 2]]])
+            ['missed', ['cat', 'dog', 'pig']], ['progress', ['cat', 'dog', 'pig']], ['keys'], ['bulbs', 0, 3, 5], ['day', 'today'], ['gears', 2]]])
         self.assertEqual(goes_on, ['play', 2, 'pig', 2, []])
         self.assertEqual(perfect, ['round-end', True, [
             ['missed', ['cat', 'dog', 'pig', 'hen', 'fox']], ['progress', ['cat', 'dog', 'pig', 'hen', 'fox']], ['keys'], ['bulbs', 3, 5, 5],
-            ['gears', 2]]])
+            ['day', 'today'], ['gears', 2]]])
 
     def test_main_wiring(self):
         main = self.code('main.js')
@@ -14346,7 +14352,7 @@ class RoundBulbsTests(TestCase):
         for phrase in ('`flip.bulbs.v1`', 'keyOf', 'try/catch', '`startBulbs`', '`afterCheck', '`missKind', '`roundOver',
                        '`isPerfect', '`afterRound', '`record(', 'round.spareEarned', '`SPARE_MAX` (2)', '`BULBS` (3)'):
             self.assertIn(phrase, bullet, phrase)
-        self.assertIn('keys.js, bulbs.js, lastgame.js and newgame.js import only it', claude)
+        self.assertIn('keys.js, bulbs.js, lastgame.js, newgame.js and daily.js import only it', claude)
         self.assertIn('isClean(correct, current.misses, boosted)', claude)
         self.assertNotIn('LIVES - lives', claude)
         self.assertIn('a round its bulbs ended early (B-231)', claude)
@@ -14787,6 +14793,10 @@ class BossTests(TestCase):
         const addGears = (n) => { calls.push(['gears', n]); return state.gears + n; };
         const recordBoss = (t, s, won) => { calls.push(['record', t, s, won]); };
         const loadProgress = () => ({ read: calls.length });
+        // the day played as a boss ends (daily.js, BACKLOG B-250); DailyTests puts the real one in
+        const days = [];
+        let recordDay = (d) => { days.push(d); return { played: d }; };
+        let dayOf = (date) => (date instanceof Date ? 'today' : null);
         const { BEAT, KNOCK, PUSH, zapMs, pairMs, swapMs, fakeMs, judge, hold, release, withEvent, thiefAt, reachesAt, bossStars,
             pairGears, BOSS_GEARS, swapsOn, swapPick, swapCards, startClock, entranceMs, canDecline, declineOf, RETAP_MS } = B;
         const mk = (id, kind, word, text = null) => ({ id, kind, word, text, audio: '/' + word + '.mp3' });
@@ -16576,6 +16586,7 @@ class ScrewPlayTests(TestCase):
             "const recordProgress = () => ({ progress: { cleared: [] }, justCleared: false }); const loadProgress = () => ({});"
             "const recordKeys = () => ({ earned: false, ring: null }); const recordBulbs = (l, r, n) => { calls.push(['bulbs', l, n]); return { earned: false }; };"
             "const addGears = (n) => n; const GEARS = { round: 2 };"
+            "const recordDay = (d) => ({ played: d }); const dayOf = () => 'today';"
             + fns +
             "onNext(); const ended = [state.screen, state.round.results.map((r) => [r.word, r.correct]), calls.slice()];"
             # a word spelled (not the last): the next word starts, the same words, its start's snaps
@@ -22063,3 +22074,477 @@ class MachineTests(TestCase):
             out.append(up)
             up = parent.get(up)
         return out
+
+
+class DailyTests(TestCase):
+    """Days, the streak and the day's box: the rules (BACKLOG B-250,
+    PROGRESSION.md "Coming back"): daily.js's pure part (the local day, the
+    day before across month and year ends and daylight saving, the record
+    cleaned on read, a play, the streak, the box's state, the gift and its
+    seeded draw), its store (`flip.daily.v1`, per player, a storage that
+    throws), and main.js recording a finished round and a boss's end once
+    each and nothing for one left (run through node with RoundBulbsTests'
+    and BossTests' harnesses and the real daily.js). Through node, in a
+    time zone with daylight saving."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    def run_node(self, body, tz='Asia/Jerusalem', prelude=''):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            "const store = new Map(); let writes = 0;"
+            "globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null),"
+            " setItem: (k, v) => { writes++; store.set(k, String(v)); }, removeItem: (k) => store.delete(k) };"
+            f"const D = await import('{(self.JS / 'daily.js').as_uri()}');"
+            f"const P = await import('{(self.JS / 'players.js').as_uri()}');"
+            "const rec = (played, streak = 1, opened = null, openedOn = null, boxes = 0) => ({ played, streak, opened, openedOn, boxes });"
+            "const EMPTY = rec(null, 0);"
+            # five players' boxes over 2000 days in a row: 10,000 boxes
+            "const DAYS = []; for (let d = '2026-12-19'; DAYS.length < 2000; d = D.dayBefore(d)) DAYS.push(d);"
+            "const BOXES = ['p1', 'p2', 'p3', 'p4', 'p5'].flatMap((p) => DAYS.map((d) => [p, d]));"
+            "const DECOR = [{ id: 'duck', price: 12 }, { id: 'lamp', price: 12 }, { id: 'fern', price: 20 },"
+            " { id: 'globe', price: 30 }, { id: 'rocket', price: 30 }];"
+            "const seq = (...xs) => { let i = 0; return () => xs[Math.min(i++, xs.length - 1)]; };"
+            + prelude + body
+        )
+        env = {**os.environ, 'TZ': tz}
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def function(self, name, file='main.js'):
+        code = self.code(file)
+        start = code.index(f'function {name}(')
+        start = code.rindex('\n', 0, start)
+        return code[start:code.index('\n}\n', start) + 2]
+
+    # --- days ---
+
+    def test_the_day_is_the_local_calendar_day_near_midnight(self):
+        res = self.run_node(
+            "out([D.dayOf(new Date(2026, 11, 19, 23, 59, 59, 999)), D.dayOf(new Date(2026, 11, 20, 0, 0, 0, 0)),"
+            # Jerusalem is UTC+2 in December: 22:30 UTC is 00:30 the next day there
+            " D.dayOf(new Date(Date.UTC(2026, 11, 19, 21, 59))), D.dayOf(new Date(Date.UTC(2026, 11, 19, 22, 30))),"
+            # the night daylight saving starts (02:00 -> 03:00) and ends (02:00 -> 01:00)
+            " D.dayOf(new Date(2026, 2, 26, 23, 59)), D.dayOf(new Date(2026, 2, 27, 2, 30)), D.dayOf(new Date(2026, 9, 25, 1, 30)),"
+            " D.dayOf(new Date(2026, 0, 1, 0, 0)), D.dayOf(new Date(2025, 11, 31, 23, 59)),"
+            " D.dayOf('2026-12-19'), D.dayOf(new Date(NaN)), D.dayOf(null), D.dayOf(1766181600000)]);")
+        self.assertEqual(res, ['2026-12-19', '2026-12-20', '2026-12-19', '2026-12-20',
+                               '2026-03-26', '2026-03-27', '2026-10-25', '2026-01-01', '2025-12-31', None, None, None, None])
+        # where midnight itself does not exist (Brazil, 2018-11-04 00:00 -> 01:00)
+        res = self.run_node(
+            "out([D.dayOf(new Date(2018, 10, 3, 23, 59)), D.dayOf(new Date(2018, 10, 4, 0, 0)), D.dayOf(new Date(2018, 10, 4, 1, 0))]);",
+            tz='America/Sao_Paulo')
+        self.assertEqual(res, ['2018-11-03', '2018-11-04', '2018-11-04'])
+
+    def test_the_day_before_across_month_and_year_ends_and_daylight_saving(self):
+        body = (
+            "const naive = (day) => D.dayOf(new Date(new Date(day + 'T00:00').getTime() - 864e5));"
+            "out([['2026-03-01', '2024-03-01', '2026-05-01', '2026-12-01', '2027-01-01', '2026-12-20', '2000-03-01', '1900-03-01']"
+            " .map(D.dayBefore),"
+            " DST.map(D.dayBefore), DST.map(naive),"
+            " ['2026-02-30', '2026-2-3', '26-12-19', '', null, 20261219, '2026-13-01', '2026-00-10'].map(D.dayBefore)]);")
+        ends = ['2026-02-28', '2024-02-29', '2026-04-30', '2026-11-30', '2026-12-31', '2026-12-19', '2000-02-29', '1900-02-28']
+        bad = [None] * 8
+        # Jerusalem: daylight saving starts on 2026-03-27 and ends on 2026-10-25
+        res = self.run_node(body, prelude="const DST = ['2026-03-28', '2026-03-27', '2026-10-26', '2026-10-25'];")
+        self.assertEqual(res[0], ends)
+        self.assertEqual(res[1], ['2026-03-27', '2026-03-26', '2026-10-25', '2026-10-24'])
+        self.assertEqual(res[3], bad)
+        self.assertNotEqual(res[2], res[1])        # 24 hours off local midnight would miss a day there
+        # Brazil (midnight skipped), New Zealand (south, the other half of the year), UTC
+        for tz, dst, before in (('America/Sao_Paulo', ['2018-11-05', '2018-11-04', '2019-02-17'], ['2018-11-04', '2018-11-03', '2019-02-16']),
+                                ('Pacific/Auckland', ['2026-09-28', '2026-04-06'], ['2026-09-27', '2026-04-05']),
+                                ('UTC', ['2026-03-30'], ['2026-03-29'])):
+            res = self.run_node(body, tz=tz, prelude=f"const DST = {json.dumps(dst)};")
+            self.assertEqual(res[0], ends, tz)
+            self.assertEqual(res[1], before, tz)
+            self.assertEqual(res[3], bad, tz)
+        res = self.run_node(body, tz='America/Sao_Paulo', prelude="const DST = ['2018-11-05'];")
+        self.assertEqual(res[2], ['2018-11-03'])   # the naive way's mistake, which dayBefore does not make
+
+    # --- the record ---
+
+    def test_clean_reads_anything_broken_as_the_empty_record(self):
+        res = self.run_node(
+            "out([[null, undefined, 'x', 42, [], [1], true, {}].map(D.clean),"
+            # a good record is kept, extra fields dropped
+            " D.clean({ ...rec('2026-12-19', 4, '2026-12-18', '2026-12-19', 3), extra: 1 }),"
+            # a broken day: no streak and no box opened (the boxes count stays)
+            " D.clean(rec('2026-02-30', 4, '2026-02-01', '2026-02-01', 2)), D.clean(rec('yesterday', 4)),"
+            # a broken streak with a day played: 1
+            " [0, -2, 1.5, '4', null].map((n) => D.clean(rec('2026-12-19', n)).streak),"
+            # opened later than played, or not a day: none; openedOn broken: none
+            " D.clean(rec('2026-12-19', 2, '2026-12-20', '2026-12-20', 1)), D.clean(rec('2026-12-19', 2, 7, '2026-12-19', 1)),"
+            " D.clean(rec('2026-12-19', 2, '2026-12-19', 'today', 1)),"
+            # boxes: a whole number, at least 1 once one was opened
+            " [-1, 1.5, '3', null, 5].map((n) => D.clean(rec(null, 0, null, null, n)).boxes),"
+            " D.clean(rec('2026-12-19', 2, '2026-12-19', '2026-12-19', 0)).boxes]);")
+        empties, good, bad_day, bad_word, streaks, later, not_day, opened_on, boxes, at_least = res
+        empty = {'played': None, 'streak': 0, 'opened': None, 'openedOn': None, 'boxes': 0}
+        self.assertEqual(empties, [empty] * 8)
+        self.assertEqual(good, {'played': '2026-12-19', 'streak': 4, 'opened': '2026-12-18', 'openedOn': '2026-12-19', 'boxes': 3})
+        self.assertEqual(bad_day, {**empty, 'boxes': 2})
+        self.assertEqual(bad_word, empty)
+        self.assertEqual(streaks, [1, 1, 1, 1, 1])
+        self.assertEqual(later, {'played': '2026-12-19', 'streak': 2, 'opened': None, 'openedOn': None, 'boxes': 1})
+        self.assertEqual(not_day, later)
+        self.assertEqual(opened_on, {'played': '2026-12-19', 'streak': 2, 'opened': '2026-12-19', 'openedOn': None, 'boxes': 1})
+        self.assertEqual(boxes, [0, 0, 0, 0, 5])
+        self.assertEqual(at_least, 1)
+
+    def test_a_play_the_same_day_the_next_a_gap_and_the_clock_set_back(self):
+        res = self.run_node(
+            "const first = D.afterPlay(EMPTY, '2026-12-19');"
+            "const same = D.afterPlay(first, '2026-12-19');"
+            "const next = D.afterPlay(first, '2026-12-20');"
+            "const third = D.afterPlay(next, '2026-12-21');"
+            "const gap = D.afterPlay(third, '2026-12-23');"
+            "const back = D.afterPlay(third, '2026-12-20');"
+            "const kept = D.afterPlay(rec('2026-12-19', 5, '2026-12-19', '2026-12-19', 7), '2026-12-20');"
+            # across a year end and the night daylight saving starts
+            "const year = D.afterPlay(rec('2026-12-31', 3), '2027-01-01'); const dst = D.afterPlay(rec('2026-03-27', 3), '2026-03-28');"
+            "const nothing = [null, 'today', '2026-12-32'].map((t) => D.afterPlay(third, t));"
+            "const given = rec('2026-12-19', 2); D.afterPlay(given, '2026-12-20');"
+            "out([first, same, next, third, gap, back, kept, year.streak, dst.streak, nothing, given, D.afterPlay('junk', '2026-12-19')]);")
+        first, same, nxt, third, gap, back, kept, year, dst, nothing, given, junk = res
+        self.assertEqual(first, {'played': '2026-12-19', 'streak': 1, 'opened': None, 'openedOn': None, 'boxes': 0})
+        self.assertEqual(same, first)
+        self.assertEqual([nxt['played'], nxt['streak']], ['2026-12-20', 2])
+        self.assertEqual([third['played'], third['streak']], ['2026-12-21', 3])
+        self.assertEqual([gap['played'], gap['streak']], ['2026-12-23', 1])          # a missed day: the next day played makes it 1
+        self.assertEqual(back, third)                                                  # the clock set back changes nothing
+        self.assertEqual(kept, {'played': '2026-12-20', 'streak': 6, 'opened': '2026-12-19', 'openedOn': '2026-12-19', 'boxes': 7})
+        self.assertEqual([year, dst], [4, 4])
+        self.assertEqual(nothing, [third] * 3)
+        self.assertEqual(given, {'played': '2026-12-19', 'streak': 2, 'opened': None, 'openedOn': None, 'boxes': 0})   # not changed
+        self.assertEqual(junk, first)
+
+    def test_the_streak_today(self):
+        res = self.run_node(
+            "const r = rec('2026-12-19', 4);"
+            "out([D.streakOf(r, '2026-12-19'), D.streakOf(r, '2026-12-20'), D.streakOf(r, '2026-12-21'), D.streakOf(r, '2027-03-01'),"
+            # the clock set back changes nothing
+            " D.streakOf(r, '2026-12-18'),"
+            " D.streakOf(EMPTY, '2026-12-19'), D.streakOf(r, null), D.streakOf(null, '2026-12-19'),"
+            " D.streakOf(rec('2026-12-31', 9), '2027-01-01'), D.streakOf(rec('2026-03-27', 2), '2026-03-28')]);")
+        self.assertEqual(res, [4, 4, 0, 0, 4, 0, 0, 0, 9, 2])
+
+    def test_the_days_box(self):
+        res = self.run_node(
+            "const states = (r, days) => days.map((d) => D.boxState(r, d));"
+            "const a = D.afterPlay(EMPTY, '2026-12-19');"
+            # opened the same day, then the next day: waiting until a round
+            "const opened = { ...a, opened: a.played, openedOn: '2026-12-19', boxes: 1 };"
+            # yesterday's box opened today, then today's round
+            "const late = { ...a, opened: a.played, openedOn: '2026-12-20', boxes: 1 };"
+            "const today = D.afterPlay(late, '2026-12-20');"
+            # three days played without opening: one box
+            "const three = D.afterPlay(D.afterPlay(a, '2026-12-20'), '2026-12-21');"
+            "out([states(EMPTY, ['2026-12-19']), states(a, ['2026-12-19', '2026-12-20', '2027-01-05']),"
+            " states(opened, ['2026-12-19', '2026-12-20']), states(late, ['2026-12-20', '2026-12-21']), states(today, ['2026-12-20']),"
+            " states(three, ['2026-12-21']), D.boxState(a, '2026-12-18')]);")
+        self.assertEqual(res, [
+            ['waiting'],
+            ['ready', 'ready', 'ready'],          # ready after a play, still past midnight
+            ['opened', 'waiting'],
+            ['opened', 'waiting'],
+            ['ready'],                             # today's first round still brings today's
+            ['ready'],
+            'ready'])                              # the clock set back: still ready
+
+    def test_the_box_through_the_store_never_two_at_once(self):
+        res = self.run_node(
+            "const log = []; const at = (r, d) => [D.boxState(r, d), r.played, r.streak, r.opened, r.openedOn, r.boxes];"
+            "log.push(at(D.load(), '2026-12-18'));"
+            "log.push(at(D.played('2026-12-18'), '2026-12-18'));"
+            "log.push(at(D.played('2026-12-19'), '2026-12-19'));"
+            "log.push(at(D.open('2026-12-19'), '2026-12-19'));"
+            # a second open the same day: nothing (one box, opened)
+            "const w = writes; log.push(at(D.open('2026-12-19'), '2026-12-19')); const none = writes - w;"
+            "log.push(at(D.played('2026-12-19'), '2026-12-19'));"
+            "log.push(at(D.load(), '2026-12-20'));"
+            # yesterday's box opened today; then today's round brings today's
+            "log.push(at(D.played('2026-12-20'), '2026-12-21'));"
+            "log.push(at(D.open('2026-12-21'), '2026-12-21'));"
+            "log.push(at(D.played('2026-12-21'), '2026-12-21'));"
+            "log.push(at(D.open('2026-12-21'), '2026-12-21'));"
+            "log.push(at(D.open('bad'), '2026-12-21'));"
+            "out([log, none, [...store.keys()]]);")
+        log, none, keys = res
+        self.assertEqual(log, [
+            ['waiting', None, 0, None, None, 0],
+            ['ready', '2026-12-18', 1, None, None, 0],
+            ['ready', '2026-12-19', 2, None, None, 0],
+            ['opened', '2026-12-19', 2, '2026-12-19', '2026-12-19', 1],
+            ['opened', '2026-12-19', 2, '2026-12-19', '2026-12-19', 1],
+            ['opened', '2026-12-19', 2, '2026-12-19', '2026-12-19', 1],
+            ['waiting', '2026-12-19', 2, '2026-12-19', '2026-12-19', 1],
+            ['ready', '2026-12-20', 3, '2026-12-19', '2026-12-19', 1],
+            ['opened', '2026-12-20', 3, '2026-12-20', '2026-12-21', 2],
+            ['ready', '2026-12-21', 4, '2026-12-20', '2026-12-21', 2],
+            ['opened', '2026-12-21', 4, '2026-12-21', '2026-12-21', 3],
+            ['opened', '2026-12-21', 4, '2026-12-21', '2026-12-21', 3]])
+        self.assertEqual(none, 0)
+        self.assertEqual(keys, ['flip.daily.v1'])
+
+    # --- the gift ---
+
+    def test_the_table(self):
+        res = self.run_node(f"const B = await import('{(self.JS / 'bulbs.js').as_uri()}'); out([D.BOX, D.KEY, B.SPARE_MAX]);")
+        self.assertEqual(res, [{'gears': 4, 'perDay': 1, 'maxGears': 8, 'week': 7, 'weights': {'gears': 0.6, 'bulb': 0.2, 'decor': 0.2}},
+                               'flip.daily.v1', 2])
+
+    def test_every_seventh_day_a_decoration_of_the_dearest_price_left(self):
+        res = self.run_node(
+            "const on = (streak, notOwned, rand, spares = 0) => D.giftFor(rec('2026-12-19', streak), { spares, notOwned }, rand);"
+            "const ids = (streak, notOwned) => [...new Set(BOXES.slice(0, 400).map(([p, d]) => on(streak, notOwned, D.boxRand(p, d)).id))].sort();"
+            "out([ids(7, DECOR), ids(14, DECOR), ids(21, DECOR.slice(0, 3)), on(7, DECOR, () => 0, 2), on(14, DECOR, () => 0.99),"
+            # none left: 2 x maxGears gears
+            " on(7, [], () => 0), on(14, [], () => 0.99, 2), on(28, [{ id: 'x' }, null, { price: 4 }], () => 0)]);")
+        self.assertEqual(res, [
+            ['globe', 'rocket'], ['globe', 'rocket'], ['fern'],
+            {'kind': 'decor', 'id': 'globe'}, {'kind': 'decor', 'id': 'rocket'},
+            {'kind': 'gears', 'n': 16}, {'kind': 'gears', 'n': 16}, {'kind': 'gears', 'n': 16}])
+
+    def test_the_weights_over_ten_thousand_seeded_boxes(self):
+        res = self.run_node(
+            f"const B = await import('{(self.JS / 'bulbs.js').as_uri()}');"
+            "const shares = (spares, notOwned, streak = 3) => { const n = { gears: 0, bulb: 0, decor: 0 };"
+            " for (const [p, d] of BOXES) n[D.giftFor(rec(d, streak), { spares, notOwned }, D.boxRand(p, d)).kind]++;"
+            " return [BOXES.length, n.gears / BOXES.length, n.bulb / BOXES.length, n.decor / BOXES.length]; };"
+            # every kind; no bulb at SPARE_MAX; no decoration with all owned; neither
+            "out([shares(0, DECOR), shares(1, DECOR, 5), shares(B.SPARE_MAX, DECOR), shares(B.SPARE_MAX + 1, DECOR, 2),"
+            " shares(0, []), shares(B.SPARE_MAX, [], 9)]);")
+        expected = [[0.6, 0.2, 0.2], [0.6, 0.2, 0.2], [0.8, 0.0, 0.2], [0.8, 0.0, 0.2], [0.8, 0.2, 0.0], [1.0, 0.0, 0.0]]
+        for (n, *got), want in zip(res, expected):
+            self.assertEqual(n, 10000)
+            for g, w in zip(got, want):
+                self.assertLessEqual(abs(g - w), 0.03, (got, want))
+                if w == 0:
+                    self.assertEqual(g, 0, (got, want))   # a kind left out never comes
+                if w == 1:
+                    self.assertEqual(g, 1, (got, want))
+
+    def test_the_gears_by_the_streak_and_the_cheapest_price_left(self):
+        res = self.run_node(
+            "const gift = (streak, notOwned, rand, spares = 0) => D.giftFor(rec('2026-12-19', streak), { spares, notOwned }, rand);"
+            # a draw under the gears' weight: gears, 4 to 8 by the streak
+            "const gears = [1, 2, 3, 4, 5, 6, 8, 9, 13, 50].map((n) => gift(n, DECOR, () => 0).n);"
+            # every gift gears (no bulb, no decoration): the 7th day's 16 among them
+            "const only = Array.from({ length: 14 }, (_, i) => gift(i + 1, [], Math.random, 2).n);"
+            # a draw over the gears' and the bulb's weights: a decoration of the cheapest price left
+            "const cheap = [gift(3, DECOR, seq(0.9, 0)), gift(3, DECOR, seq(0.9, 0.99)), gift(3, DECOR.slice(2), seq(0.9, 0)),"
+            " gift(3, DECOR.slice(3), seq(0.95, 0.6)), gift(3, DECOR, seq(0.7, 0)),"
+            # the bulb left out (spares at SPARE_MAX): its weight goes to gears, so 0.7 is gears, 0.85 a decoration
+            " gift(3, DECOR, seq(0.7, 0), 2), gift(3, DECOR, seq(0.85, 0), 2)];"
+            # over the seeded boxes: every decoration on a day not of the week is of the cheapest price, both of them come
+            "const seen = new Set(); let off = 0; for (const [p, d] of BOXES) { const g = D.giftFor(rec(d, 4), { notOwned: DECOR }, D.boxRand(p, d));"
+            " if (g.kind === 'decor') { seen.add(g.id); if (!['duck', 'lamp'].includes(g.id)) off++; } }"
+            "out([gears, only, cheap, [...seen].sort(), off, [0, 1, 4, 5, 6, 7, 99, -1, 1.5].map(D.gearsOn)]);")
+        gears, only, cheap, seen, off, on = res
+        self.assertEqual(gears, [4, 5, 6, 7, 8, 8, 8, 8, 8, 8])
+        self.assertEqual(only, [4, 5, 6, 7, 8, 8, 16, 8, 8, 8, 8, 8, 8, 16])
+        self.assertEqual(cheap, [{'kind': 'decor', 'id': 'duck'}, {'kind': 'decor', 'id': 'lamp'}, {'kind': 'decor', 'id': 'fern'},
+                                 {'kind': 'decor', 'id': 'rocket'}, {'kind': 'bulb'}, {'kind': 'gears', 'n': 6}, {'kind': 'decor', 'id': 'duck'}])
+        self.assertEqual([seen, off], [['duck', 'lamp'], 0])
+        self.assertEqual(on, [4, 4, 7, 8, 8, 8, 8, 4, 4])
+
+    def test_the_same_seed_gives_the_same_gift(self):
+        res = self.run_node(
+            f"const S = await import('{(self.JS / 'screw.js').as_uri()}');"
+            "const opts = { spares: 1, notOwned: DECOR };"
+            "const days = DAYS.slice(0, 300);"
+            "const twice = days.every((d) => JSON.stringify(D.giftFor(rec(d, 3), opts, D.boxRand('p1', d)))"
+            " === JSON.stringify(D.giftFor(rec(d, 3), opts, D.boxRand('p1', d))));"
+            # no rand given: the box's own day's, with no player
+            "const unseeded = days.every((d) => JSON.stringify(D.giftFor(rec(d, 3), opts)) === JSON.stringify(D.giftFor(rec(d, 3), opts, D.boxRand(null, d))));"
+            # another player's or another day's box: another draw
+            "const players = days.filter((d) => D.boxRand('p1', d)() !== D.boxRand('p2', d)()).length;"
+            "const firsts = new Set(days.map((d) => D.boxRand('p1', d)())).size;"
+            # mulberry32, as screw.js seeded
+            "const same = [0, 1, -7, 123456789, D.seedOf('p3', '2026-12-19')].every((s) => { const a = D.seeded(s), b = S.seeded(s);"
+            " return [1, 2, 3, 4, 5].every(() => a() === b()); });"
+            "out([twice, unseeded, players, firsts, same, D.seedOf('p1', '2026-12-19') === D.seedOf('p1', '2026-12-19'),"
+            " D.seedOf('p1', '2026-12-19') !== D.seedOf('p1', '2026-12-20')]);")
+        self.assertEqual(res, [True, True, 300, 300, True, True, True])
+
+    # --- the store ---
+
+    def test_a_storage_that_throws(self):
+        res = self.run_node(
+            "const run = () => [D.load(), D.played('2026-12-19'), D.open('2026-12-19'), D.load()];"
+            "const thrower = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); }, removeItem() { throw new Error('no'); } };"
+            "globalThis.localStorage = thrower; const a = run();"
+            # reading localStorage itself throws
+            "Object.defineProperty(globalThis, 'localStorage', { get() { throw new Error('denied'); }, configurable: true }); const b = run();"
+            # reads work, writes throw: nothing kept, the record still comes back
+            "Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => (store.has(k) ? store.get(k) : null),"
+            " setItem() { throw new Error('quota'); }, removeItem() {} }, configurable: true, writable: true });"
+            "store.set('flip.daily.v1', JSON.stringify(rec('2026-12-18', 2))); const c = [D.played('2026-12-19'), D.open('2026-12-19'), D.load()];"
+            "store.set('flip.daily.v1', '{bad'); const d = D.load();"
+            "out([a, b, c, d]);")
+        a, b, c, d = res
+        empty = {'played': None, 'streak': 0, 'opened': None, 'openedOn': None, 'boxes': 0}
+        played = {'played': '2026-12-19', 'streak': 1, 'opened': None, 'openedOn': None, 'boxes': 0}
+        self.assertEqual(a, [empty, played, empty, empty])
+        self.assertEqual(b, [empty, played, empty, empty])
+        self.assertEqual(c, [{'played': '2026-12-19', 'streak': 3, 'opened': None, 'openedOn': None, 'boxes': 0},
+                             {'played': '2026-12-18', 'streak': 2, 'opened': '2026-12-18', 'openedOn': '2026-12-19', 'boxes': 1},
+                             {'played': '2026-12-18', 'streak': 2, 'opened': None, 'openedOn': None, 'boxes': 0}])
+        self.assertEqual(d, empty)
+
+    def test_two_players_kept_apart(self):
+        res = self.run_node(
+            "P.add('fox', [], 'Noa'); D.played('2026-12-18'); const noa = D.played('2026-12-19');"
+            "P.add('cat'); const fresh = D.load(); const tal = D.played('2026-12-19'); D.open('2026-12-19');"
+            "P.select('p1'); const back = D.load();"
+            "P.select('p2'); const other = D.load();"
+            "out([noa.streak, fresh, tal.streak, back, other, [...store.keys()].filter((k) => k.startsWith('flip.daily')).sort()]);")
+        noa, fresh, tal, back, other, keys = res
+        self.assertEqual([noa, tal], [2, 1])
+        self.assertEqual(fresh, {'played': None, 'streak': 0, 'opened': None, 'openedOn': None, 'boxes': 0})
+        self.assertEqual(back, {'played': '2026-12-19', 'streak': 2, 'opened': None, 'openedOn': None, 'boxes': 0})
+        self.assertEqual(other, {'played': '2026-12-19', 'streak': 1, 'opened': '2026-12-19', 'openedOn': '2026-12-19', 'boxes': 1})
+        self.assertEqual(keys, ['flip.daily.v1@p1', 'flip.daily.v1@p2'])
+
+    def test_only_daily_js_names_the_key_and_it_has_no_dom(self):
+        for path in sorted(self.JS.glob('*.js')):
+            text = path.read_text()
+            if path.name == 'daily.js':
+                self.assertIn("export const KEY = 'flip.daily.v1';", text)
+            else:
+                self.assertNotIn('flip.daily', text, path.name)
+        code = self.code('daily.js')
+        for word in ('document', 'window', 'state.', 'setState', 'gsap', 'Math.random', 'new Date()', 'Date.now'):
+            self.assertNotIn(word, code, word)
+        self.assertEqual(re.findall(r"^import .*$", code, flags=re.M),
+                         ["import { keyOf } from './players.js';", "import { SPARE_MAX } from './bulbs.js';"])
+        self.assertNotRegex(code, r'(?m)^(let|var) ')
+        self.assertEqual(code.count('try {'), 4)   # storage, load (twice), save
+        self.assertIn('store.getItem(keyOf(KEY))', code)
+        self.assertIn('store.setItem(keyOf(KEY), JSON.stringify(clean(record)));', code)
+
+    # --- main.js ---
+
+    def round_run(self, body):
+        # RoundBulbsTests' onNext harness, with the real daily.js
+        bulbs = f"const B = await import('{(self.JS / 'bulbs.js').as_uri()}');"
+        games = f"const {{ resultOf }} = await import('{(self.JS / 'games.js').as_uri()}');"
+        fns = ''.join(self.function(n) for n in ('onNext', 'leaveRound', 'onPlayBack'))
+        return self.run_node(
+            bulbs + "const clean = (word) => ({ word, correct: true, clean: true }); const PERFECT = ['cat', 'dog', 'pig', 'hen', 'fox'].map(clean);"
+            + RoundBulbsTests.NEXT + games +
+            "recordDay = (d) => { calls.push(['day', d]); return D.played(d); }; dayOf = D.dayOf;"
+            "const removeSticker = () => {}; const leaveBoss = () => {}; const ROUND_SIZE = 5; const BULBS = B.BULBS;"
+            + fns + body)
+
+    def test_main_records_a_finished_round_once_and_nothing_for_one_left(self):
+        res = self.round_run(
+            "P.add('fox');"
+            "const days = () => calls.filter((c) => c[0] === 'day');"
+            # a word in the middle of a round: nothing
+            "Object.assign(state, { screen: 'play', lives: 2, round: { ...state.round, index: 1, results: state.round.results.slice(0, 2) },"
+            " current: { word: 'dog', status: 'correct' } });"
+            "onNext({ pressed: null }); const middle = [state.screen, days().length, D.load().played];"
+            # the round left with the back arrow: nothing
+            "onPlayBack(); const left = [state.screen, days().length, D.load().played, store.has('flip.daily.v1@p1')];"
+            # a round its last bulb ended early: recorded once, after bulbs.js record
+            "calls.length = 0; const t0 = D.dayOf(new Date());"
+            "Object.assign(state, { screen: 'play', lives: 0, round: { index: 2, size: 5, stage: 1, bulbs: 3,"
+            " results: [clean('cat'), clean('dog'), { word: 'pig', correct: false, clean: false }] }, current: { word: 'pig', status: 'revealed' } });"
+            "onNext({ pressed: null }); const t1 = D.dayOf(new Date());"
+            "const ended = [state.screen, calls.map((c) => c[0]), days().length, [t0, t1].includes(D.load().played), state.daily];"
+            "const stored = D.load();"
+            "out([middle, left, ended, stored]);")
+        middle, left, ended, stored = res
+        self.assertEqual(middle, ['play', 0, None])
+        self.assertEqual(left, ['stages', 0, None, False])
+        self.assertEqual(ended[:4], ['round-end', ['missed', 'progress', 'keys', 'bulbs', 'day', 'gears'], 1, True])
+        self.assertEqual(ended[4], stored)
+        self.assertEqual([stored['streak'], stored['opened'], stored['boxes']], [1, None, 0])
+
+    def boss_run(self, body):
+        # BossTests' beats harness, with the real daily.js
+        names = ('bossLater', 'onBossCard', 'judgeBoss', 'bossPair', 'bossFake', 'bossCatch', 'bossMiss', 'bossEnding', 'bossFix', 'bossBurst',
+                 'bossCard', 'onBossSkip', 'bossEscape', 'armEscape', 'onBossAway', 'leaveBoss')
+        main = self.code('main.js')
+        say = re.search(r'\nconst sayOf = [^\n]*\n', main).group(0)
+        boss = f"const B = await import('{(self.JS / 'boss.js').as_uri()}');"
+        machine = f"const {{ momentMs, isWhole }} = await import('{(self.JS / 'machine.js').as_uri()}');"
+        return self.run_node(
+            boss + machine + BossTests.BEATS + say + 'let clockHeard = null;' + ''.join(self.function(n) for n in names) +
+            "recordDay = (d) => { days.push(d); return D.played(d); }; dayOf = D.dayOf;" + body)
+
+    def test_main_records_a_bosss_end_once_won_or_lost_and_nothing_for_one_left(self):
+        res = self.boss_run(
+            "P.add('fox'); const played = () => (state.daily ? state.daily.played : null);"
+            # won: as the last pair is found, beside recordBoss; nothing more to the end card
+            "state.boss = fresh('match', { found: 3, row: 1, gone: ['c0', 'c1', 'c2', 'c3', 'c5', 'c6'] });"
+            "tap('c7', 'c8'); advance(BEAT.flip); const won = [days.length, calls.map((c) => c[0]), played()];"
+            "advance(30000); const wonEnd = [days.length, b().card];"
+            # lost: as he reaches the vent; nothing more to the end card
+            "days.length = 0; calls.length = 0; state.daily = null; subs.push(armEscape);"
+            "setState({ boss: fresh('match', { clock: startClock(now - 99000, 100) }) });"
+            "advance(1500); const lost = [days.length, calls.map((c) => c[0]), b().phase, played()];"
+            "advance(30000); const lostEnd = [days.length, b().card];"
+            # left with the back arrow before his end: nothing, also when his time comes
+            "days.length = 0; state.daily = null; setState({ screen: 'boss', boss: fresh('match') }); tap('c0', 'c1'); advance(BEAT.flip);"
+            "leaveBoss(); advance(200000); const left = [days.length, state.screen, state.daily];"
+            "out([won, wonEnd, lost, lostEnd, left, D.load(), D.dayOf(new Date())]);")
+        won, won_end, lost, lost_end, left, stored, today = res
+        self.assertEqual(won, [1, ['gears', 'record'], today])
+        self.assertEqual(won_end, [1, True])
+        self.assertEqual(lost, [1, ['record'], 'escape', today])
+        self.assertEqual(lost_end, [1, True])
+        self.assertEqual(left, [0, 'stages', None])
+        self.assertEqual([stored['played'], stored['streak']], [today, 1])
+
+    def test_main_wiring_and_the_state(self):
+        main = self.code('main.js')
+        self.assertIn("import { load as loadDaily, played as recordDay, dayOf } from './daily.js';", main)
+        self.assertIn('daily: loadDaily(),', self.function('startAs'))
+        self.assertIn('setState({ daily: loadDaily() });', main)
+        # once at a round's end (after bulbs.js record) and once at each of a boss's two ends
+        self.assertEqual(main.count('recordDay('), 3)
+        self.assertEqual(main.count('recordDay(dayOf(new Date()))'), 3)
+        nxt = self.function('onNext')
+        self.assertLess(nxt.index('const spare = recordBulbs('), nxt.index('const daily = recordDay(dayOf(new Date()));'))
+        self.assertLess(nxt.index('const daily = recordDay('), nxt.index("screen: 'round-end',"))
+        self.assertIn('            daily,\n', nxt)
+        pair = self.function('bossPair')
+        self.assertLess(pair.index('recordBoss(b.theme, b.stage, true);'), pair.index('patch.daily = recordDay(dayOf(new Date()));'))
+        self.assertLess(pair.index('if (last) {'), pair.index('patch.daily = recordDay('))
+        escape = self.function('bossEscape')
+        self.assertLess(escape.index('recordBoss(b.theme, b.stage, false);'), escape.index('daily: recordDay(dayOf(new Date())),'))
+        for name in ('onPlayBack', 'leaveRound', 'onThemes', 'startRound', 'onCheck', 'settle', 'leaveBoss', 'onBossBack', 'startBoss',
+                     'bossCard', 'onBossAgain', 'onRoundBoss', 'startAs'):
+            self.assertNotIn('recordDay', self.function(name), name)
+        state = (self.JS / 'state.js').read_text()
+        self.assertIn('\n    daily: { played: null, streak: 0, opened: null, openedOn: null, boxes: 0 },\n', state)
+
+    # --- docs ---
+
+    def test_docs(self):
+        claude = (self.ROOT / 'CLAUDE.md').read_text()
+        bullet = claude[claude.index('  - `daily.js` is'):]
+        bullet = bullet[:bullet.index('\n  - ')]
+        for phrase in ('`flip.daily.v1`', 'keyOf', 'try/catch', '`{ played, streak, opened, openedOn, boxes }`', '`dayOf(date)`', '`dayBefore(day)`',
+                       '`clean`', '`afterPlay(record, today)`', '`streakOf(record, today)`', '`boxState(record, today)`', '`BOX`', '`giftFor(record, { spares, notOwned }, rand)`',
+                       '`boxRand(player, day)`', '`load`', '`played(today)`', '`open(today)`', 'state.daily', "onNext`'s round-end branch",
+                       '`recordBoss`', 'back arrow'):
+            self.assertIn(phrase, bullet, phrase)
+        self.assertIn('keys.js, bulbs.js, lastgame.js, newgame.js and daily.js import only it', claude)
+        progression = (self.ROOT / 'PROGRESSION.md').read_text()
+        section = progression[progression.index('## Coming back'):]
+        section = ' '.join(section[:section.index('\n## ')].split())
+        for phrase in ('local calendar day', 'finishes a round', 'a boss (won or lost)', 'days played in a row', 'A clock set back changes nothing',
+                       'waits, also past midnight', 'at most one', 'every 7th day', 'dearest price', 'cheapest price', 'spare bulb',
+                       '`BOX`', '0.6', '4', '8', '16 gears', 'B-250'):
+            self.assertIn(phrase, section, phrase)

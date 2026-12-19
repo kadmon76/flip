@@ -42,6 +42,9 @@
 // on the screw puzzle it taps through onDemoTap, B-248; on the runner the
 // word's first row waits for the kid's first tap while it shows the lane,
 // onTuned, B-241).
+// The days played (BACKLOG B-250, daily.js): a round reaching its end or
+// a boss ending (won or lost) marks today played, for the streak and the
+// day's box (state.daily; nothing shows it yet).
 
 import { state, setState, subscribe } from './state.js';
 import { renderScreens } from './screens.js';
@@ -91,6 +94,7 @@ import { load as loadLastGame, record as recordGame } from './lastgame.js';
 import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss, nextGame } from './newgame.js';
 import { renderCrate, crateScreen, CRATE } from './crate.js';
 import { renderMenuRobot, renderMenuTalk } from './menurobot.js';
+import { load as loadDaily, played as recordDay, dayOf } from './daily.js';
 // The save modules' keys, for the first player to take over the saves
 // made before players existed (players.js add); each key stays named only
 // in its own module.
@@ -186,7 +190,7 @@ function renderThemeButtons(state) {
 function startAs(players) {
     setState({
         screen: 'theme', players: players.list, player: players.current, picking: false, naming: null, theme: null,
-        progress: loadProgress(), gears: loadGears(), keys: loadKeys(), newgame: loadNewgame(),
+        progress: loadProgress(), gears: loadGears(), keys: loadKeys(), newgame: loadNewgame(), daily: loadDaily(),
     });
 }
 
@@ -914,10 +918,13 @@ function onNext(extra = {}) {
         // (in the screw puzzle the bulbs still lit are its tray's free
         // slots, BACKLOG B-248)
         const spare = recordBulbs(state.lives, results, round.size);
+        // today played (daily.js, BACKLOG B-250): the streak, the day's box
+        const daily = recordDay(dayOf(new Date()));
         setState({
             round: { ...round, results, cleared: progress.cleared, justCleared, keyEarned: keys.earned, spareEarned: spare.earned },
             progress: all,
             keys: keys.ring,
+            daily,
             gears: addGears(GEARS.round),
             screen: 'round-end',
             tutorial: false,
@@ -1431,6 +1438,7 @@ function bossPair(b, a, c, seq) {
         next = hold({ ...next, stars: bossStars(thiefAt(b.clock, now).p) }, 'end', now);
         recordBoss(b.theme, b.stage, true);
         patch.progress = loadProgress();
+        patch.daily = recordDay(dayOf(new Date()));   // today played (daily.js, BACKLOG B-250)
     }
     setState({ ...patch, boss: { ...next, beat: { kind: 'pair', seq, ids: [a.id, c.id], big, last, say: sayOf(a.kind === 'word' ? a : c) } } });
     if (last) bossLater(ms + KNOCK.ms, bossEnding);
@@ -1568,7 +1576,9 @@ function bossEscape() {
     const b = state.boss;
     const e = BEAT.escape;
     recordBoss(b.theme, b.stage, false);
-    setState({ progress: loadProgress(), boss: { ...hold(b, 'end', performance.now()), phase: 'escape', busy: true, up: [], caught: null,
+    // a boss lost is a day played too (daily.js, BACKLOG B-250)
+    setState({ progress: loadProgress(), daily: recordDay(dayOf(new Date())),
+        boss: { ...hold(b, 'end', performance.now()), phase: 'escape', busy: true, up: [], caught: null,
         beat: { kind: 'escape', seq: b.beat.seq + 1 } } });
     bossLater(e.laugh + e.dive, () => {
         const w = state.boss;
@@ -1884,6 +1894,8 @@ setState({ keys: loadKeys() });
 setState({ gears: loadGears() });
 // The player's new-game moments and demos had (newgame.js, BACKLOG B-237).
 setState({ newgame: loadNewgame() });
+// The player's days played, streak and day's box (daily.js, BACKLOG B-250).
+setState({ daily: loadDaily() });
 loadThemes();
 
 // Box sizing depends on the row width (layout.js); re-render on rotate,

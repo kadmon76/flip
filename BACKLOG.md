@@ -1071,7 +1071,7 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
     - `dayBefore(day)`: right across month ends, year ends and a daylight-saving change.
     - `clean(parsed)`: anything broken reads as the empty record.
     - `afterPlay(record, today)`: the same day as `played` changes nothing; the day after it adds one to `streak`; a later day, or none before, sets `streak` to 1; a day before `played` (the clock set back) changes nothing.
-    - `streakOf(record, today)`: `streak` while `played` is today or yesterday, else 0.
+    - `streakOf(record, today)`: `streak` while `played` is today or yesterday (or later than today: the clock set back changes nothing), else 0.
     - `boxState(record, today)`:
       - `'ready'` while `played` is later than `opened` (a box waits, also past midnight; at most one);
       - else `'opened'` when `openedOn` is today;
@@ -1081,12 +1081,12 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
   - `giftFor(record, { spares, notOwned }, rand)` returns `{ kind: 'gears', n } | { kind: 'bulb' } | { kind: 'decor', id }`. `notOwned` is `[{ id, price }]` and is passed in, so daily.js imports nothing of the decorations. With `n` the streak as of `played`:
     - On a day that is a multiple of `week`: a decoration, a random one of the dearest price not owned; with none left, `2 × maxGears` gears.
     - Otherwise by `weights`:
-      - gears: `gears + perDay × min(n − 1, maxGears − gears)`, so 4 to 8;
+      - gears: `min(maxGears, gears + perDay × (n − 1))`, so 4 to 8;
       - a spare bulb, only while `spares` is under bulbs.js `SPARE_MAX`;
       - a decoration, a random one of the cheapest price not owned, only while one is left.
     - A kind left out gives its weight to gears.
     - `rand` is seeded from the player's id and the day (mulberry32, as screw.js `seeded`), so the same box gives the same gift.
-  - Store: `load()`; `played(today)` (`afterPlay` and write); `open(today)` (`opened` becomes `played`, `openedOn` today, `boxes` one more). Each returns the record.
+  - Store: `load()`; `played(today)` (`afterPlay` and write); `open(today)` (on a ready box only: `opened` becomes `played`, `openedOn` today, `boxes` one more; anything else writes nothing). Each returns the record.
   - main.js:
     - keeps `load()` in `state.daily` (at start-up and in `startAs`);
     - calls `played(dayOf(new Date()))` once in `onNext`'s round-end branch, after bulbs.js `record`, and once when a boss ends, beside its `recordBoss` (won or lost); a round or boss left with the back arrow records nothing;
@@ -1113,6 +1113,7 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
     - PROGRESSION.md: a new section "Coming back" (the day, the streak, the box and when it is ready, its gifts, `BOX`).
     - CLAUDE.md: a `daily.js` bullet, and daily.js joins players.js's list of save modules that import `keyOf`.
   - No screen change. Screenshots are not needed beyond the checklist's `play-empty.png` and B-243's `menu-theme.png`, both unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/150
 
 ### B-251 Lab decorations: the catalogue, the drawings and the store
 - why: gears have one job today (boosts, at most one per word), so the counter only grows. Decorations give them a second job and give the kid a lab of their own (ROADMAP M11: "Lab decorations bought with gears", approved 2026-11-02). This item makes the decorations' rules, their store and their drawings, tested before any screen shows them.
@@ -1264,7 +1265,7 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
     - The scrim fades, and the box is back in its spot, open.
     - A tap skips to the end. Reduced motion: fades only.
   - **The gift is saved at the tap that opens the box**, so a reload mid-moment loses nothing. main.js `onDayBox`, on a ready box only:
-    - picks the gift with daily.js `giftFor`, with the player's spares (bulbs.js `load`) and lab.js `notOwned`;
+    - picks the gift with daily.js `giftFor`, with the player's spares (bulbs.js `load`), lab.js `notOwned` and `boxRand(state.player, state.daily.played)` as its `rand`;
     - applies it through one of gears.js `add`, bulbs.js `addSpare` (new: one more spare, at most `SPARE_MAX`; bulbs.js stays the only writer of its key) or lab.js `afterGive` and `save`;
     - then calls daily.js `open`.
     - `state.dayGift` (`{ gift, run }`) plays the moment. It is cleared when the moment ends, on a tap, or when the screen is left.

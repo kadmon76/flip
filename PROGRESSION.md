@@ -350,6 +350,45 @@ glows, never depends on whether a placed letter is right.
   are kept and the ones turned off are gone, so a perfect round can earn
   one again. Kept per player (bulbs.js).
 
+## Coming back
+Reasons to come back tomorrow (ROADMAP M11, approved by the human
+2026-11-02; B-250, `daily.js`). The rules and the count come first (B-250);
+the box on the theme screen comes with B-254, so nothing shows yet, but
+the streak already counts real days.
+
+- **The day.** A day is the device's local calendar day (no server, no
+  login). A day counts as played when the player finishes a round (its
+  round end, also a round its bulbs ended early) or a boss (won or lost).
+  A round or a boss left with the back arrow does not count. Kept per
+  player.
+- **The streak** is the number of days played in a row. A missed day sets
+  it back: the next day played makes it 1. Nothing else is ever lost. A
+  clock set back changes nothing (a day before the last day played counts
+  as nothing, and the streak still shows).
+- **The day's box.** The day's first finished round (or boss) makes it
+  ready; it is ready after playing, not on arrival, so the streak counts
+  play and the gift is earned by playing. A ready box waits, also past
+  midnight, and there is at most one: days played without opening it
+  still bring one box. Once opened it shows open for the rest of the day
+  it was opened on; the next day's first round makes the next one ready.
+  A box from yesterday opened today shows open, and today's first round
+  still brings today's.
+- **Its gift**, with `n` the streak on the day the box is from:
+  - every 7th day in a row (7, 14, 21, ...): a decoration for the lab of
+    the dearest price the player does not own yet (one of them at random);
+    with none left, 16 gears (2 x the most gears);
+  - any other day, at random by weight: gears (0.6): 4 on the first day of
+    a streak, one more each day in a row, up to 8; a spare bulb (0.2),
+    only while the player holds fewer than 2 (the most, `SPARE_MAX`); a
+    decoration (0.2) of the cheapest price not owned, only while one is
+    left. A kind left out gives its weight to gears.
+  - The draw is seeded by the player and the box's day, so the same box
+    always holds the same gift.
+  - No sticker: a word's sticker means it was spelled clean, and a box
+    can't give that.
+- **`BOX`** (starting values, to tune in play): `gears` 4, `perDay` 1,
+  `maxGears` 8, `week` 7, `weights` gears 0.6, bulb 0.2, decor 0.2.
+
 ## Build decisions (2026-10-21, starting values)
 These answer the doc's open questions so the build can start; each can
 change.
