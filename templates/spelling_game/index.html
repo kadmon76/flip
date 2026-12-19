@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=54">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=55">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -176,6 +176,10 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M19.5 12H5.5M11 5.5L4.5 12l6.5 6.5"/></svg>
             </button>
             <div id="stages-pic" class="stages-pic panel" role="img" aria-label="Theme"><img id="stages-picture" src="" alt="" /></div>
+            <!-- the theme's machine, small (BACKLOG B-249, stagemap.js,
+                 drawn in code by machine.js): a socket per stage, its part
+                 in once the stage's boss is beaten; still -->
+            <div id="stages-machine" class="stages-machine" aria-hidden="true"></div>
             <!-- the shelf of game icons (BACKLOG B-237, stagemap.js): one icon
                  per game the player has, drawn in code (gameicons.js), on a
                  brass ledge under the theme's picture; a new game's crate
@@ -422,9 +426,11 @@
         <!-- The boss's motion over the scene (bossfx.js: the zaps, sparks,
              bolts and the part's flight), the bubble over a fake caught (the
              right spelling, its fixed letters marked) and the end card
-             (BACKLOG B-232: the part, the stars and the gears won, or the
-             thief getting away; back to the stage map and play again, icons
-             only). -->
+             (BACKLOG B-232: won, the theme's machine with the stage's part
+             going into its socket, BACKLOG B-249, machine.js, machinefx.js,
+             the stars and the gears won under it; lost, the thief getting
+             away with the part and the gears; back to the stage map and
+             play again, icons only). -->
         <svg id="boss-fx" class="boss-fx" aria-hidden="true"></svg>
         <div id="boss-bubble" class="boss-bubble" aria-hidden="true" hidden></div>
         <div id="boss-end" class="boss-end" hidden>

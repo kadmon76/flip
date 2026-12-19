@@ -15,7 +15,8 @@
 // place of B-216's pop), with the power-up sound (audio.js stageSound),
 // then the theme key the round earned pops in (human, 2026-10-24), then
 // the thief pops up behind the score panel's top edge at its right,
-// laughing with the stolen part, with his cackle, and ducks back; the
+// laughing with the stolen part (the stage's own, BACKLOG B-249), with his
+// cackle, and ducks back; the
 // spare bulb a perfect round earned pops in beside the stars right after
 // them, before the bulb and the key (BACKLOG B-231); on the
 // theme screen a key opening a theme pops the card's padlock off. It
@@ -81,7 +82,7 @@ export function renderCelebrate(state) {
             // a stage cleared (BACKLOG B-244): the flare, the key, the thief
             const at = stageClearAt(earnedStars(), spare, key);
             flareBulb(state.round.stage, at.flare);
-            popThief(at.thief);
+            popThief(at.thief, state.round.stage);
             stageSound(stageSounds(at));
         }
         if (key) popKey(cleared, spare);
@@ -535,12 +536,14 @@ function flareBurst(bulb, at) {
 
 // The thief pops up behind the score panel's top edge at its right
 // (thiefSpot) at `at` s (stageClearAt's thief: after the key's pop), the
-// stolen part held up in his claw, laughs and ducks back, inside a clip box
+// stolen part held up in his claw (the part of `stage`, the stage just
+// cleared, whose boss he is: BACKLOG B-249, machine.js's drawing), laughs
+// and ducks back, inside a clip box
 // put just before the panel, so he is drawn over the stage row (the wall
 // behind him) and under the panel (game.css: both are positioned). Removed
 // when he has ducked back. Reduced motion: he fades in where he peeks, and
 // out.
-function popThief(at) {
+function popThief(at, stage) {
     const screen = document.getElementById('screen-round-end');
     const panel = screen && screen.querySelector('.round-panel');
     if (!panel) return;
@@ -552,7 +555,7 @@ function popThief(at) {
     clip.className = 'stage-thief';
     clip.setAttribute('aria-hidden', 'true');
     Object.assign(clip.style, { left: `${spot.left}px`, top: `${spot.top}px`, width: `${spot.width}px`, height: `${spot.height}px` });
-    const thief = thiefSvg();
+    const thief = thiefSvg(stage);
     thief.classList.add('is-laugh');
     thief.style.width = `${spot.w}px`;
     thief.style.left = `${spot.x}px`;

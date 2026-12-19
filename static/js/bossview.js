@@ -6,11 +6,15 @@
 // bubble over a fake caught (the right spelling,
 // its fixed letters marked), the thief's track (#boss-fuse, the fuse bar
 // that is the clock, BACKLOG B-247; #boss-vent at its end; #boss-thief
-// riding its burning end), the console's window with the part once he is beaten, the
-// lab dimmed red, and the end card (#boss-end: the part, the stars and
-// the gears won, or the thief getting away). The boss screen is the play
-// scene with state.screen 'boss' (screens.js); everything here is the
-// interim look drawn in code (thief.js, game.css "Boss").
+// riding its burning end, the stage's part in his claw), the console's
+// window with the part once he is beaten (until it flies into its machine,
+// BACKLOG B-249), the lab dimmed red, and the end card (#boss-end: won,
+// the theme's machine with its sockets, the part going into its own
+// (machine.js, machinefx.js plays the moment), the stars and the gears
+// won; lost, the thief getting away with the part, the gears). The boss
+// screen is the play scene with state.screen 'boss' (screens.js);
+// everything here is the interim look drawn in code (thief.js, machine.js,
+// game.css "Boss").
 //
 // renderBoss(state, taps) is a subscriber: it builds the table once per
 // boss (state.boss.run) and updates it in place on every render; a tap on
@@ -32,7 +36,8 @@
 // aria only.
 
 import { thiefAt, fuseLeft, fuseTone, isHurry, knocksBy, tickEvery, letterMarks } from './boss.js';
-import { thiefSvg, ventSvg, windowSvg, partIcon, cardBackSvg } from './thief.js';
+import { thiefSvg, ventSvg, windowSvg, cardBackSvg } from './thief.js';
+import { partIcon, machineEl, setMachine, socketsOf } from './machine.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -149,7 +154,8 @@ function cardEl(card, onCard) {
 }
 
 // The elements of a new boss (run): its cards, the fuse's parts, the
-// vent, the thief and the console's window.
+// vent, the thief holding the stage's part and the console's window with
+// that part waiting in it (shown once he is beaten).
 function build(boss, onCard) {
     const table = $('boss-cards');
     table.innerHTML = '';
@@ -169,13 +175,13 @@ function build(boss, onCard) {
     thief.innerHTML = '';
     const move = document.createElement('span');
     move.className = 'thief-move';
-    move.appendChild(thiefSvg());
+    move.appendChild(thiefSvg(boss.stage));
     thief.appendChild(move);
     const win = $('boss-window');
-    if (!win.firstElementChild) {
-        win.appendChild(windowSvg());
-        win.appendChild(partIcon());
-    }
+    if (!win.firstElementChild) win.appendChild(windowSvg());
+    const old = win.querySelector('.boss-part');
+    if (old) old.remove();
+    win.appendChild(partIcon(boss.stage));
     shown = { run: boss.run, knocks: 0, tickAt: -Infinity };
     return { run: boss.run, cards, fuse, runEl: fuse.querySelector('.fuse-run'), flash: fuse.querySelector('.fuse-flash'),
         words: new Map(), order: '', walk: null };
@@ -249,10 +255,12 @@ export function renderBoss(state, taps = {}) {
     document.querySelector('#screen-play .boss-dim').classList.toggle('is-on', boss.phase !== 'won' && boss.phase !== 'lost');
     // the thief: gone once he burst or dove into the vent
     $('boss-thief').style.visibility = boss.phase === 'won' || boss.phase === 'lost' ? 'hidden' : '';
-    // the part in the console's window once he is beaten
-    $('boss-window').classList.toggle('is-full', boss.phase === 'won');
+    // the part in the console's window once he is beaten, until the end
+    // card shows: then it flies into its machine (BACKLOG B-249,
+    // machinefx.js)
+    $('boss-window').classList.toggle('is-full', boss.phase === 'won' && !boss.card);
 
-    renderEnd(boss);
+    renderEnd(boss, state.progress);
 }
 
 // The bubble above the card `el`, inside the scene: its middle over the
@@ -269,28 +277,37 @@ function placeBubble(bubble, el) {
     bubble.style.setProperty('--tip', `${Math.round(want - x)}px`);
 }
 
-// The end card (state.boss.card): won, the part, the stars lit by how far
-// he was from the vent, the gears (cogs.js fills #boss-end-gears); lost,
-// the thief laughing with the part, the gears.
-function renderEnd(boss) {
+// The end card (state.boss.card): won, the theme's machine (BACKLOG
+// B-249, machine.js: its sockets from the theme's progress, the boss's
+// stage just beaten among them; while the moment plays, `fitting`, that
+// stage's part is on its way, its socket showing its outline, and
+// machinefx.js clicks it in), the stars lit by how far he was from the
+// vent, the gears (cogs.js fills #boss-end-gears), all under the machine;
+// lost, the thief laughing with the stage's part, the gears. The art is
+// made again only when what it shows changes (`data-art`: the machine, or
+// the thief with that stage's part; a DOM cache), its sockets updated in
+// place.
+function renderEnd(boss, progress) {
     const end = $('boss-end');
     end.hidden = !boss.card;
     if (!boss.card) return;
     const won = boss.phase === 'won';
     end.classList.toggle('is-lost', !won);
     const art = $('boss-end-art');
-    const want = won ? 'part' : 'thief';
+    const want = won ? 'machine' : `thief-${boss.stage}`;
     if (art.dataset.art !== want) {
         art.dataset.art = want;
         art.innerHTML = '';
         if (won) {
-            art.appendChild(partIcon());
+            art.appendChild(machineEl());
         } else {
-            const t = thiefSvg();
+            const t = thiefSvg(boss.stage);
             t.classList.add('is-laugh');
             art.appendChild(t);
         }
     }
+    art.classList.toggle('is-machine', won);
+    if (won) setMachine(art.firstElementChild, socketsOf((progress || {})[boss.theme], boss.fitting ? boss.stage : null));
     document.querySelectorAll('#boss-stars > span').forEach((star, i) => star.classList.toggle('earned', won && i < boss.stars));
     $('boss-stars').setAttribute('aria-label', `stars: ${won ? boss.stars : 0}`);
 }

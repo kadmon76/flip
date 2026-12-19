@@ -94,6 +94,14 @@
 //     the kid leaves the round end before they played (stopStageSound).
 //     His `stage` line, in place of his end line, is his voice as ever
 //     (the stageCleared moment's lines, after the fanfare);
+//   - the part going into its machine (BACKLOG B-249): effects made in
+//     code (MACHINE_SFX: a clunk as the part clicks into its socket, with
+//     a puff; and, as a whole machine powers on, its motor humming up, a
+//     tick per lamp and a parade organ's chord), through one gain of
+//     MACHINE_GAIN; machinefx.js plays them as the boss's win card shows
+//     (machineSound, its schedule: machine.js machineSounds) and stops
+//     them when a tap skips the moment or the boss is left
+//     (stopMachineSound). A machine with an empty socket makes no sound;
 //   - the music (BACKLOG B-245): "the lab radio", a lounge loop made in
 //     code (MUSIC_SCORE: 8 bars at 92 bpm in F major, vibraphone chords,
 //     a walking plucked bass, brushes, a theremin's tune on bars 5-8),
@@ -669,6 +677,39 @@ export const STAGE_SFX = {
         k.tone(t + 0.3, { type: 'sine', f0: 2093, dur: 0.4, peak: 0.08, a: 0.004 });
     },
     cackle(k, t) { BOSS_SFX.cackle(k, t); },
+};
+
+// --- The part going into its machine (BACKLOG B-249) ---
+
+// The machine's sounds on the boss's win card, made in code: name ->
+// (kit, t, ...args), started at context time `t` with sfxKit's tone and
+// noise, through one gain of MACHINE_GAIN (starting values, DECISIONS
+// 2026-12-19):
+//   clunk    the part clicking into its socket: a low metal thump falling
+//            from 150 to 65 Hz, a brass knock (band-passed noise about
+//            1.6 kHz), a latch's tick just after, and a soft puff (noise
+//            sweeping up from 500 Hz) for its dust
+//   powerOn  a whole machine powering on (`lamps` lamps, `gap` s apart):
+//            its motor humming up (a low-passed sawtooth from 55 to 165 Hz
+//            and a sine an octave over it, swelling over 1.4 s), a small
+//            tick as each lamp comes on, and a parade organ's chord as its
+//            parts move, F major (F4, A4, C5, the music's key, and F5 over
+//            them), triangle waves, 0.8 s
+// MACHINE_GAIN is under SFX_GAIN (0.55), as the crate's.
+export const MACHINE_GAIN = 0.45;
+export const MACHINE_SFX = {
+    clunk(k, t) {
+        k.tone(t, { type: 'sine', f0: 150, f1: 65, dur: 0.18, peak: 0.55, a: 0.003 });
+        k.noise(t, { dur: 0.06, peak: 0.32, type: 'bandpass', f: 1600, q: 3 });
+        k.noise(t + 0.035, { dur: 0.014, peak: 0.2, type: 'highpass', f: 5200 });
+        k.noise(t + 0.02, { dur: 0.28, peak: 0.1, type: 'bandpass', f: 500, f1: 1500, q: 0.7 });
+    },
+    powerOn(k, t, lamps = 10, gap = 0.07) {
+        k.tone(t, { type: 'sawtooth', f0: 55, f1: 165, dur: 1.4, peak: 0.07, a: 0.5 });
+        k.tone(t, { type: 'sine', f0: 110, f1: 330, dur: 1.4, peak: 0.08, a: 0.5 });
+        for (let i = 0; i < lamps; i++) k.tone(t + i * gap, { type: 'triangle', f0: 2200 + i * 40, dur: 0.035, peak: 0.05, a: 0.002 });
+        for (const f of [349.2, 440, 523.3, 698.5]) k.tone(t + 0.42, { type: 'triangle', f0: f, dur: 0.8, peak: 0.1, a: 0.02 });
+    },
 };
 
 // --- The lab's own sounds (BACKLOG B-246) ---
@@ -2265,6 +2306,57 @@ export function stageSound(schedule) {
 export function stopStageSound() {
     for (const entry of [...live]) {
         if (entry.kind === 'stage') stopSource(entry);
+    }
+}
+
+// --- The part going into its machine (BACKLOG B-249) ---
+
+// Each source of the machine's sounds joins the playing ones as 'machine'
+// until it ends, so the mute stops it, and so does a tap that skips the
+// moment or leaving the boss.
+function keepMachine(...sources) {
+    for (const src of sources) {
+        const entry = { src, kind: 'machine' };
+        live.add(entry);
+        src.onended = () => live.delete(entry);
+    }
+}
+
+// The machine's sounds (machinefx.js calls it as the boss's win card
+// shows): `schedule` ([[name, at s from now, ...args]], machine.js
+// machineSounds: the clunk as the part clicks in, the power-on of a whole
+// machine), each of MACHINE_SFX at its time through one gain of
+// MACHINE_GAIN. Effects: they may overlap anything. Muted or before the
+// first gesture: nothing.
+export function machineSound(schedule) {
+    if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;
+    try {
+        if (ctx.state !== 'running') {
+            const p = ctx.resume();
+            if (p && p.catch) p.catch(() => {});
+        }
+        const t0 = ctx.currentTime || 0;
+        let kit = null;
+        for (const [name, at, ...args] of schedule) {
+            if (!hasOwn(MACHINE_SFX, name) || typeof at !== 'number') continue;
+            if (!kit) {
+                const out = ctx.createGain();
+                out.gain.value = MACHINE_GAIN;
+                out.connect(ctx.destination);
+                kit = sfxKit(ctx, out, keepMachine);
+            }
+            MACHINE_SFX[name](kit, t0 + at, ...args);
+        }
+    } catch (e) {
+        // no sound here; the moment still plays
+    }
+}
+
+// The machine's sounds still playing or due stop (a tap skipped the
+// moment, or the boss was left).
+export function stopMachineSound() {
+    for (const entry of [...live]) {
+        if (entry.kind === 'machine') stopSource(entry);
     }
 }
 

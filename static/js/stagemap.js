@@ -14,9 +14,14 @@
 // raised glow. The bosses (BACKLOG B-232): a cleared stage whose boss is
 // not beaten yet shows the thief's face on its station's corner, pulsing,
 // and is the start (raised and glowing; the next stage stays closed until
-// he is beaten); a tap starts the boss. A beaten boss shows the part
-// there instead, and a tap replays the stage. The face and the part are
-// drawn in code (thief.js). Under the theme's picture, the shelf of game
+// he is beaten); a tap starts the boss. A beaten boss shows its stage's
+// part there instead (BACKLOG B-249: the motor, the drum, the bellows, the
+// organ pipes, the horn, the big bulb), and a tap replays the stage. The
+// face and the part are drawn in code (thief.js, machine.js). Beside the
+// theme's picture, in the top row's right half (#stages-machine), the
+// theme's machine small with its parts so far (BACKLOG B-249, machine.js:
+// a socket per stage, full once its boss is beaten, else its part's
+// outline; lit once whole), still. Under the theme's picture, the shelf of game
 // icons (BACKLOG B-237, #game-shelf): one icon per game the player has
 // (newgame.js shelfOf: classic, then each game whose new-game moment has
 // played), drawn in code (gameicons.js); the slot of the game whose crate
@@ -28,13 +33,15 @@
 //
 // Renders from state.theme (the theme whose map shows), state.themes (its
 // picture and `stages`), state.progress (its cleared stages, through
-// progress.js stations), state.newgame and state.crate (the shelf); it
+// progress.js stations; its machine's parts, machine.js socketsOf),
+// state.newgame and state.crate (the shelf); it
 // never mutates state and keeps no module state. A tap on an open station calls `onPick(stage)` (main.js
 // onStation, which starts the round, or the boss).
 
 import { stations } from './progress.js';
 import { renderFlaps } from './flaps.js';
-import { thiefFace, partIcon } from './thief.js';
+import { thiefFace } from './thief.js';
+import { partIcon, machineEl, setMachine, socketsOf } from './machine.js';
 import { shelfOf, nextGame } from './newgame.js';
 import { gameIcon } from './gameicons.js';
 import { sealedCrate } from './crate.js';
@@ -78,8 +85,8 @@ function label({ stage, cleared, open, boss }) {
 }
 
 // The station's corner badge (BACKLOG B-232): the thief's face while its
-// boss waits, the part once he is beaten, none before the stage is
-// cleared. Between the mark and the bulb (game.css places it on the
+// boss waits, its stage's part once he is beaten (BACKLOG B-249), none
+// before the stage is cleared. Between the mark and the bulb (game.css places it on the
 // corner); made again only when what it shows changes (`data-badge`).
 function badge(btn, s) {
     const want = s.boss ? 'thief' : s.beaten ? 'part' : '';
@@ -91,7 +98,7 @@ function badge(btn, s) {
     made.className = 'station-badge';
     made.dataset.badge = want;
     made.setAttribute('aria-hidden', 'true');
-    made.appendChild(want === 'thief' ? thiefFace() : partIcon());
+    made.appendChild(want === 'thief' ? thiefFace() : partIcon(s.stage));
     btn.insertBefore(made, btn.lastElementChild);
 }
 
@@ -128,6 +135,7 @@ export function renderStageMap(state, onPick) {
     const img = $('stages-picture');
     if (img.getAttribute('src') !== (theme.image || '')) img.setAttribute('src', theme.image || '');
     renderShelf($('game-shelf'), state);
+    renderMachine($('stages-machine'), (state.progress || {})[theme.name]);
 
     const list = stations(theme.stages, (state.progress || {})[theme.name]);
     // DOM cache: the station buttons. They are rebuilt only when the
@@ -160,6 +168,15 @@ export function renderStageMap(state, onPick) {
     const at = list.findIndex((s) => s.boss);
     const game = at === -1 ? null : nextGame(state.progress, state.themes, theme.name, list[at].stage, state.newgame);
     list.forEach((s, i) => nextCrate(el.children[i].lastElementChild, game && i === at + 1 ? game : null));
+}
+
+// The theme's machine, small (BACKLOG B-249): its sockets from the theme's
+// `progress` (machine.js socketsOf), lit once whole; still. DOM cache: the
+// machine, made once and updated in place.
+function renderMachine(el, progress) {
+    if (!el) return;
+    if (!el.firstElementChild) el.appendChild(machineEl(true));
+    setMachine(el.firstElementChild, socketsOf(progress));
 }
 
 // The sealed crate on a station's bulb (BACKLOG B-244): there while `game`

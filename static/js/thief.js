@@ -1,4 +1,4 @@
-// thief.js — the thief bot and the stolen part, drawn in code (BACKLOG
+// thief.js — the thief bot holding the stolen part, drawn in code (BACKLOG
 // B-232; inline SVG, lit from the upper left, like locks.js's key and
 // padlock and cogs.js's cog): new scene objects of the boss screen until a
 // clay version comes as content (DESIGN "The layer model", its exception
@@ -20,28 +20,17 @@
 // (`.t-dizzy`, `hit`). His poses (game.css "Boss"): sneak (walking), laugh
 // (eye squints, body shakes, key spins fast), hit (eye spins, the spring
 // pops, a smoke puff), swap (the claw grabs), point, escape, burst.
+//
+// The stolen part is the stage's own (BACKLOG B-249: the motor, the drum,
+// the bellows, the organ pipes, the horn or the big bulb, which go into
+// the theme's machine): machine.js draws them, and the part on its own
+// (partIcon) is machine.js's. B-232's plain brass horn is gone.
 
-// The stolen part, a plain brass horn in a 40x40 box (a later item makes
-// the machine it goes into): its tube, its flared bell lit from the upper
-// left, the bell's mouth.
-const PART = '<path class="p-tube" d="M6 35 L19 22"/>'
-    + '<path class="p-bell-lo" transform="translate(0.8 1)" d="M15 25 C21 19 27 11 35 4 C39 12 37 23 29 29 C23 31 19 30 15 25 Z"/>'
-    + '<path class="p-bell" d="M15 25 C21 19 27 11 35 4 C39 12 37 23 29 29 C23 31 19 30 15 25 Z"/>'
-    + '<path class="p-shine" d="M19 22 C23 18 27 13 32 8"/>'
-    + '<ellipse class="p-mouth" cx="33" cy="16.5" rx="3.6" ry="12" transform="rotate(42 33 16.5)"/>';
+import { partMarkup } from './machine.js';
 
-// The part on its own, for the stage map's beaten boss, the console's
-// window, the end card and its flight.
-export function partIcon() {
-    const el = document.createElement('span');
-    el.className = 'boss-part';
-    el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = `<svg viewBox="0 0 40 40">${PART}</svg>`;
-    return el;
-}
-
-// The thief in a 130x150 box, facing right, his feet at the bottom.
-const THIEF = '<g class="t-all">'
+// The thief in a 130x150 box, facing right, his feet at the bottom,
+// holding `part` (a part's markup in its 64-unit box) in his claw.
+const thiefMarkup = (part) => '<g class="t-all">'
     // legs: thin, a little bend at the knee, small tin feet
     + '<g class="t-leg t-leg-l"><path class="t-limb-o" d="M54 112 L48 127 L52 140"/><path class="t-limb" d="M54 112 L48 127 L52 140"/>'
     + '<ellipse class="t-foot" cx="56" cy="141.5" rx="7" ry="3.4"/></g>'
@@ -73,17 +62,18 @@ const THIEF = '<g class="t-all">'
     + '<path class="t-bars" d="M53 88 V100 M59 88 V100 M65 88 V100 M71 88 V100 M77 88 V100"/></g>'
     // the claw holding the part in front
     + '<g class="t-claw"><path class="t-limb-o t-arm" d="M103 72 Q116 74 116 88"/><path class="t-limb t-arm" d="M103 72 Q116 74 116 88"/>'
-    + `<g class="t-part" transform="translate(110 67) scale(0.8)">${PART}</g>`
+    + `<g class="t-part mc" transform="translate(110 67) scale(0.5)">${part}</g>`
     + '<path class="t-brass t-pincer" d="M110 88 L121 86 L117 95 Z M110 92 L113 103 L120 96 Z"/></g>'
     + '</g>';
 
 // The thief (a new element each call): the SVG in a span that game.css
-// sizes and bossview.js / bossfx.js place and pose.
-export function thiefSvg() {
+// sizes and bossview.js / bossfx.js place and pose, holding the part of
+// `stage` in his claw (BACKLOG B-249; none for anything not a stage).
+export function thiefSvg(stage) {
     const el = document.createElement('span');
     el.className = 'thief';
     el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = `<svg viewBox="0 0 134 150">${THIEF}</svg>`;
+    el.innerHTML = `<svg viewBox="0 0 134 150">${thiefMarkup(partMarkup(stage))}</svg>`;
     return el;
 }
 
@@ -125,7 +115,8 @@ export function ventSvg() {
 
 // The console's middle window on the boss screen (a round brass-rimmed
 // port, dark glass), where the part drops when he is beaten: in a 48x48
-// box; the part goes in its `.w-glass` (bossview.js).
+// box; the part (machine.js partIcon) shows over its glass (bossview.js)
+// until it flies into its machine (BACKLOG B-249).
 export function windowSvg() {
     const el = document.createElement('span');
     el.className = 'boss-window-art';
