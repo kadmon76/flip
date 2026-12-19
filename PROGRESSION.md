@@ -72,7 +72,7 @@ cards train telling a right spelling from an almost-right one.
   loses an open stage).
 - **Ways in.** On the stage map a cleared stage whose boss waits shows
   the thief's face on its station, pulsing; a tap starts the boss (a
-  beaten one shows the part instead, and a tap replays the stage). The
+  beaten one shows the stage's part instead, and a tap replays the stage). The
   round end of a round that just cleared a stage shows a thief button
   that starts it at once; the kid can also leave and come back.
 - **The deck.** The stage's words, a picture card and a word card each:
@@ -131,6 +131,22 @@ cards train telling a right spelling from an almost-right one.
   reaches the vent): the gears earned stay, nothing else is lost; a retry
   is offered. After 2 losses on the same boss he walks 10% slower, 10% more
   per further loss (at most 30% slower); beating him resets it.
+- **The part goes into its machine** (B-249, human 2026-12-16; `machine.js`).
+  Each stage's boss guards one part of the theme's machine: stage 1 a
+  motor, 2 a drum, 3 bellows, 4 organ pipes, 5 a horn, long a big bulb
+  (the Parade Organ's six, for every theme until M9 designs each theme's
+  machine; the machine is a still placeholder until then). A stage's part
+  is in its socket once its boss is beaten (progress.js `bosses`; a save
+  from before the bosses counts its cleared stages', as the map does); an
+  empty socket shows the part's outline. The machine is whole only with
+  all six. On a win's end card the part flies from the console's window
+  into its socket and clicks in (about 1.5 s; a tap skips to the end);
+  with the last part the machine powers on once (about 2 s) and stays
+  lit. Every win plays it, a replay's too (the thief stole it again).
+  Where beating the boss opens a new game, the crate comes after, on the
+  stage map. The stage map shows the machine small beside the theme's
+  picture, and the thief holds the stage's own part (the boss screen, the
+  lost card, the round end's peek, B-244).
 
 ## Games
 A round plays one game for all of its words (B-233, M8; human

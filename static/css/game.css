@@ -103,6 +103,13 @@
     --acrylic-amber-rim: color-mix(in srgb, var(--amber-deep) 80%, transparent);
     --acrylic-shine: color-mix(in srgb, var(--cream) 70%, transparent);
     --acrylic-hole: color-mix(in srgb, var(--ink) 45%, transparent);
+    /* the machine and its parts (B-249): its teal body lit along its top
+       and left, a bulb's glass, a lamp's and the bulb's light, an empty
+       socket's dashed outline */
+    --teal-hi: color-mix(in srgb, var(--teal) 85%, #fff);
+    --glass: color-mix(in srgb, var(--cream) 82%, transparent);
+    --glass-lit: color-mix(in srgb, var(--amber) 92%, transparent);
+    --ghost-line: color-mix(in srgb, var(--cream) 55%, transparent);
 
     /* type (DESIGN.md "Type"): Andika Bold for the letter blocks,
        Courier Prime Bold for the split-flap logo and counter. The interim
@@ -2859,6 +2866,43 @@ body[data-screen="theme"] .header-gears {
     height: 100%;
 }
 
+/* The theme's machine, small (BACKLOG B-249, stagemap.js): in the top
+   row's right half, beside the picture, its bottom level with the
+   picture's (a row under the picture would push station 1 under the frame
+   at 360x640, where the stations already fill the height left), 8px
+   shorter than the picture up to 84px (72px at 360x640, 84px at 740), so
+   its top is always 8px or more under the picture's (y 78 or lower), clear
+   of the music and mute toggles' tap boxes (y 29-77), and the row keeps
+   the picture's height; still. No taps. */
+.stages-machine {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: center;
+    align-self: end;
+    height: clamp(64px, 100vh - 568px, 84px);
+    aspect-ratio: 240 / 222;
+    pointer-events: none;
+}
+
+.stages-machine .machine {
+    width: 100%;
+}
+
+/* small, its lines thicker for its size (.machine.machine-small, so they
+   win over the machine's own rules), its shadow smaller */
+.machine.machine-small svg {
+    filter: drop-shadow(1px 2px 1.5px var(--shadow-contact));
+}
+
+.machine.machine-small .mc-ghost .o {
+    stroke-width: 3;
+    stroke-dasharray: 5 4;
+}
+
+.machine.machine-small .mc-hole {
+    stroke-width: 3.4;
+}
+
 .stations {
     flex: 1 1 auto;
     min-height: 0;
@@ -3434,6 +3478,14 @@ body[data-screen="theme"] .header-gears {
 
 .stage-thief .t-claw {
     transform: rotate(-65deg);
+}
+
+/* his part (the stage's, BACKLOG B-249) mirrored back, so its own light
+   stays on its upper left */
+.stage-thief .t-part .mp {
+    transform: scaleX(-1);
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
 }
 
 /* The sealed crate of the new game the next boss brings (crate.js
@@ -4076,7 +4128,16 @@ body[data-screen="boss"] #screen-play .console::after {
     display: none;
 }
 
-/* the stolen part (thief.js partIcon): a plain brass horn */
+/* The parts and the machine (machine.js, BACKLOG B-249): drawn in code,
+   inline SVG under `.mc`, coloured here from the palette, lit from the
+   upper left. `o` is a shape of the drawing's silhouette (an ink outline);
+   `f-*` a fill and `k-*` a stroke in a tone: br brass, bh brass lit, bd
+   brass dark, lo brass dark shaded (a shape's shadow, offset down-right),
+   cr cream, tl teal, tl-hi teal lit, am amber, ad amber deep, wd wood (a
+   dark bulb's brown, lit), off a dark bulb, ch charcoal, ink, gl a bulb's
+   glass. A part on its own (`.boss-part`, the stolen part: in the thief's
+   claw, the console's window, the stage map's beaten station, in flight)
+   is its 64-unit drawing in a span game.css sizes. */
 .boss-part {
     display: block;
 }
@@ -4088,34 +4149,144 @@ body[data-screen="boss"] #screen-play .console::after {
     overflow: visible;
 }
 
-.p-tube {
-    fill: none;
-    stroke: var(--brass-dark);
-    stroke-width: 5;
+.mc .o {
+    stroke: var(--ink);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
     stroke-linecap: round;
 }
 
-.p-bell-lo {
-    fill: var(--brass-dark-lo);
-}
-
-.p-bell {
-    fill: var(--brass);
-    stroke: var(--ink);
-    stroke-width: 2.4;
-}
-
-.p-shine {
+.mc [class^="k-"],
+.mc [class*=" k-"] {
     fill: none;
-    stroke: var(--brass-hi);
-    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.mc .f-br { fill: var(--brass); }
+.mc .f-bh { fill: var(--brass-hi); }
+.mc .f-bd { fill: var(--brass-dark); }
+.mc .f-lo { fill: var(--shadow-contact); }
+.mc .f-cr { fill: var(--cream); }
+.mc .f-tl { fill: var(--teal); }
+.mc .f-am { fill: var(--amber); }
+.mc .f-ad { fill: var(--amber-deep); }
+.mc .f-wd { fill: var(--bulb-off-hi); }
+.mc .f-off { fill: var(--bulb-off); }
+.mc .f-ch { fill: var(--charcoal); }
+.mc .f-ink { fill: var(--ink); }
+.mc .f-gl { fill: var(--glass); }
+.mc .k-br { stroke: var(--brass); }
+.mc .k-bh { stroke: var(--brass-hi); }
+.mc .k-bd { stroke: var(--brass-dark); }
+.mc .k-cr { stroke: var(--cream-hi); }
+.mc .k-tl-hi { stroke: var(--teal-hi); }
+.mc .k-ad { stroke: var(--amber-deep); }
+.mc .k-ink { stroke: var(--ink); }
+
+/* the bulb's light: off on its own and in a machine not whole; lit in a
+   whole machine (machinefx.js lights it as the machine powers on) */
+.mc .bulb-lit {
+    fill: var(--glass-lit);
+    opacity: 0;
+}
+
+.mc.is-lit .bulb-lit {
+    opacity: 1;
+}
+
+.mc.is-lit .mp-bulb {
+    filter: drop-shadow(0 0 6px var(--glow-amber));
+}
+
+/* The machine (machineEl): a parade organ's cabinet, its drawing filling
+   the span's width, its contact shadow down-right. */
+.machine {
+    display: block;
+}
+
+.machine svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    filter: drop-shadow(2px 4px 3px var(--shadow-contact));
+}
+
+/* a socket: a dark recess in a brass rim, shaded along its top and left
+   inside (sunk, light from the upper left) */
+.mc-hole {
+    fill: var(--charcoal);
+    stroke: var(--brass);
+    stroke-width: 2.6;
+}
+
+.mc-hole-shade {
+    fill: none;
+    stroke: var(--shadow-deep);
+    stroke-width: 3;
     stroke-linecap: round;
 }
 
-.p-mouth {
-    fill: var(--brass-dark);
-    stroke: var(--ink);
-    stroke-width: 2;
+/* an empty socket shows its part's outline, dashed and dim (its
+   silhouette's shapes only, nested groups' too: a group itself always
+   shows, so the motor's flywheel, the bellows' boards and the drum's
+   sticks keep their outlines); a full one its part. The outline restyles
+   the part's `.mc .o` and `.mc .f-*` (0,2,0), so it chains the base class
+   (.mc .mc-ghost .o, 0,3,0) and wins wherever those sit; the hiding rule
+   (0,3,1) already outranks every `.mc` part rule. */
+.mc-ghost .mp :not(g):not(.o) {
+    display: none;
+}
+
+.mc .mc-ghost .o {
+    fill: none;
+    stroke: var(--ghost-line);
+    stroke-width: 1.8;
+    stroke-dasharray: 3.2 2.6;
+}
+
+.mc-fill,
+.mc-socket.is-filled .mc-ghost {
+    display: none;
+}
+
+.mc-socket.is-filled .mc-fill,
+.mc-socket.is-arriving .mc-fill {
+    display: inline;
+}
+
+/* a part on its way waits hidden until machinefx.js clicks it in */
+.mc-socket.is-arriving .mc-fill {
+    opacity: 0;
+}
+
+.mc-fill,
+.mc-move,
+.mc-cog,
+.mv-spin {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+}
+
+/* a socket's light, lit once as its part clicks in (machinefx.js) */
+.mc-glow {
+    fill: none;
+    stroke: var(--amber);
+    stroke-width: 3;
+    opacity: 0;
+    filter: drop-shadow(0 0 4px var(--glow-amber));
+}
+
+/* a lamp: dark, lit while the machine is whole */
+.mc .lamp-on {
+    fill: var(--amber);
+    opacity: 0;
+    filter: drop-shadow(0 0 3px var(--glow-amber));
+}
+
+.mc.is-lit .lamp-on {
+    opacity: 1;
 }
 
 /* His moving parts turn about their own points (in the drawing's units). */
@@ -4614,9 +4785,12 @@ body[data-screen="boss"] #screen-play .console::after {
     fill: var(--teal);
 }
 
-/* The end card over the scene: the part, the stars and the gears won (or
-   the thief getting away and the gears won), back to the stage map and
-   play again (icons only). */
+/* The end card over the scene: won, the theme's machine (BACKLOG B-249)
+   with the stars and the gears won under it (or the thief getting away
+   with the part and the gears won), back to the stage map and play again
+   (icons only). Its box clips what flies in it (the part from the
+   console's window to its socket, the dust; machinefx.js), so nothing it
+   moves can scroll the page. */
 .boss-end {
     position: absolute;
     inset: 0;
@@ -4624,6 +4798,7 @@ body[data-screen="boss"] #screen-play .console::after {
     place-items: center;
     padding: 24px;
     background: var(--scrim);
+    overflow: hidden;
 }
 
 .boss-end-card {
@@ -4641,10 +4816,44 @@ body[data-screen="boss"] #screen-play .console::after {
     height: 100px;
 }
 
-.boss-end-art .boss-part {
-    width: 84px;
-    height: 84px;
-    filter: drop-shadow(0 0 12px var(--glow-amber));
+/* won: the machine across the card, 240 wide at 360 (its sockets 54px,
+   a part in one about 48px), sliding up into view inside this box
+   (machinefx.js), which clips it; its padding keeps its contact shadow */
+.boss-end-art.is-machine {
+    display: block;
+    width: 248px;
+    height: auto;
+    padding: 2px 4px 6px;
+    overflow: hidden;
+}
+
+.boss-end-art .machine {
+    width: 240px;
+}
+
+/* the part in flight from the console's window to its socket, and the
+   dust as it clicks in (machinefx.js; removed when their motion ends) */
+.machine-temp {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 2;
+    pointer-events: none;
+}
+
+.machine-flying {
+    width: 64px;
+    height: 64px;
+    filter: drop-shadow(2px 4px 3px var(--shadow-contact)) drop-shadow(0 0 6px var(--glow-amber));
+}
+
+/* hidden until its puff starts at the click (machinefx.js, fill forwards) */
+.machine-dust {
+    display: block;
+    opacity: 0;
+    border-radius: 50%;
+    background: var(--cream-hi);
+    box-shadow: 1px 1px 2px var(--shadow-contact);
 }
 
 .boss-end-art .thief {
@@ -4673,8 +4882,8 @@ body[data-screen="boss"] #screen-play .console::after {
 }
 
 /* The stage map (stagemap.js): a cleared stage whose boss waits shows the
-   thief's face on its station, pulsing; a beaten boss shows the part. A
-   badge on the station's top right corner. */
+   thief's face on its station, pulsing; a beaten boss shows its stage's
+   part (BACKLOG B-249). A badge on the station's top right corner. */
 .station {
     position: relative;
 }

@@ -23,7 +23,9 @@
 // its beats (flip, pair, miss and his swap on every second one (BACKLOG
 // B-247), a fake caught, a fake called
 // out by a second tap (BACKLOG B-234), the ending, his escape) are timers
-// here, its screen bossview.js's and bossfx.js's.
+// here, its screen bossview.js's and bossfx.js's; a win's end card plays
+// the part going into the theme's machine (BACKLOG B-249, machine.js,
+// machinefx.js), a tap skipping it to its end.
 // The game slot (BACKLOG B-233, games.js; PROGRESSION.md "Games"): a
 // round plays one game, picked as it starts (round.game); the play
 // screen's taps and each word's start reach it through PLAYS, and every
@@ -75,6 +77,8 @@ import { rulesOf, dealDeck, judge, canDecline, declineOf, swapsOn, swapPick, swa
     bossStars, pairGears, BOSS_GEARS, BEAT, KNOCK, PUSH, zapMs, pairMs, swapMs, fakeMs, entranceMs } from './boss.js';
 import { renderBoss, renderBossClock } from './bossview.js';
 import { renderBossFx } from './bossfx.js';
+import { momentMs, isWhole } from './machine.js';
+import { renderMachineFx } from './machinefx.js';
 import { thiefFace } from './thief.js';
 import { unlocked as unlockedGames, playable, pickGame, resultOf, CLASSIC, GAMES } from './games.js';
 import { makeBoard, fitRound, demoFirst, boardWord, startWord, tapBolt, spelled, roundEnds, trayLeft, seeded } from './screw.js';
@@ -1352,7 +1356,7 @@ async function startBoss({ name, dataUrl }, stage) {
             run, theme: name, stage, rules, cards: deck.cards, pairs: deck.pairs,
             phase: 'entrance', busy: true, holds: [], clock: null,
             up: [], upAt: null, gone: [], found: 0, row: 0, misses: 0, gears: 0,
-            caught: null, shown: [], fixed: [], stars: 0, card: false,
+            caught: null, shown: [], fixed: [], stars: 0, card: false, fitting: false,
             beat: { kind: 'entrance', seq: 1 },
         },
     });
@@ -1500,8 +1504,9 @@ function bossMiss(b, seq) {
 // The end (BACKLOG B-232): the fakes still on the table turn face up
 // together, their wrong letters red; one by one each fixes itself (its
 // letters, the robot says the word, it zaps him); then the final big zap,
-// he bursts, the part drops into the console's window ('won'), and the end
-// card. With no fakes left, straight to the final zap.
+// he bursts, the stage's part drops into the console's window ('won'), and
+// the end card, where the part goes into its machine (bossCard, BACKLOG
+// B-249). With no fakes left, straight to the final zap.
 function bossEnding() {
     const b = state.boss;
     const fakes = b.cards.filter((c) => c.kind === 'fake' && !b.gone.includes(c.id)).map((c) => c.id);
@@ -1525,8 +1530,35 @@ function bossBurst() {
     bossLater(e.swell + e.drop, () => {
         const w = state.boss;
         setState({ boss: { ...w, phase: 'won', beat: { kind: 'won', seq: w.beat.seq + 1 } } });
-        bossLater(e.card, () => setState({ boss: { ...state.boss, card: true } }));
+        bossLater(e.card, bossCard);
     });
+}
+
+// The win's end card (BACKLOG B-249): the theme's machine slides up into
+// view and the part flies from the console's window into its own socket
+// and clicks in (machinefx.js), and with the machine whole (its last part
+// in; machine.js isWhole of the progress the win recorded) it powers on;
+// `fitting` while it plays, over momentMs later, or at once on a tap
+// (onBossSkip). The stars and the gears are on the card under the machine
+// from the start.
+function bossCard() {
+    const b = state.boss;
+    setState({ boss: { ...b, card: true, fitting: true } });
+    bossLater(momentMs(isWhole((state.progress || {})[b.theme])), () => {
+        if (state.boss.fitting) setState({ boss: { ...state.boss, fitting: false } });
+    });
+}
+
+// A tap on the win's end card while its moment plays skips it to its end
+// (the part in its socket, a whole machine lit; machinefx.js stops its
+// motion and its sounds) and does nothing else: it is caught on the way
+// down (capture), so the card's back and play again don't get it.
+function onBossSkip(e) {
+    const b = state.boss;
+    if (state.screen !== 'boss' || !b || !b.fitting) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setState({ boss: { ...b, fitting: false } });
 }
 
 // He reached the vent: he dives in with the part. Lost (progress.js
@@ -1762,6 +1794,7 @@ subscribe(renderGallery);
 subscribe((s) => renderStageMap(s, onStation));
 subscribe((s) => renderBoss(s, BOSS_TAPS));   // the boss screen (BACKLOG B-232)
 subscribe(renderBossFx);      // after the boss render: its beats' motion
+subscribe(renderMachineFx);   // after the boss render: a win's part going into its machine (B-249)
 subscribe(armEscape);         // the thief reaching the vent
 subscribe(renderCelebrate);   // after the card and round-end renders: keys off their DOM
 subscribe(renderCrate);       // after the stage map and the round end: a new game's crate over them (B-237)
@@ -1809,6 +1842,7 @@ $('console-gears').addEventListener('click', () => tap('boost'));
 $('boss-btn').addEventListener('click', onRoundBoss);
 $('boss-back-btn').addEventListener('click', onBossBack);
 $('boss-again-btn').addEventListener('click', onBossAgain);
+$('boss-end').addEventListener('click', onBossSkip, true);
 $('boost-scrim').addEventListener('click', () => tap('boostClose'));
 $('newgame').addEventListener('click', onCrateSkip);
 // Any touch, click or key counts as input for the idle timer (capture:

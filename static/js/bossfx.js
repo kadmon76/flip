@@ -31,7 +31,7 @@
 // fades in instead of filling; the clock still runs.
 
 import { BEAT, ENTRANCE, zapMs, letterMarks } from './boss.js';
-import { partIcon } from './thief.js';
+import { partIcon } from './machine.js';
 import { wordEl, splitAt } from './bossview.js';
 
 const $ = (id) => document.getElementById(id);
@@ -66,7 +66,7 @@ export function renderBossFx(state) {
     else if (beat.kind === 'fake') fake(beat);
     else if (beat.kind === 'fix') fix(boss, beat);
     else if (beat.kind === 'catchFix') catchFix(boss, beat);
-    else if (beat.kind === 'burst') burst();
+    else if (beat.kind === 'burst') burst(boss);
     else if (beat.kind === 'escape') escape();
 }
 
@@ -401,9 +401,9 @@ function catchFix(boss, beat) {
     if (el) offTable(el, BEAT.catch.leave, BEAT.catch.off);
 }
 
-// The final big zap: he swells and bursts, the part drops into the
-// console's window.
-function burst() {
+// The final big zap: he swells and bursts, the stage's part (BACKLOG
+// B-249) drops into the console's window.
+function burst(boss) {
     const e = BEAT.ending;
     const reduced = reducedMotion();
     const big = zapMs(true);
@@ -427,7 +427,7 @@ function burst() {
         const win = $('boss-window');
         if (!win) return;
         const to = rel(win);
-        const part = partIcon();
+        const part = partIcon(boss.stage);
         part.classList.add('boss-flying-part');
         part.style.cssText = `position:absolute;left:0;top:0;width:52px;height:52px;z-index:5;pointer-events:none;`;
         scene().appendChild(part);

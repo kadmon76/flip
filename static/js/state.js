@@ -299,7 +299,11 @@ export const state = {
     //     BACKLOG B-234), 'show', 'fix', 'burst', 'won', 'escape', 'lost';
     //     `say`: the word the robot reads, audio.js);
     //     bossfx.js, audio.js and character.js play each one once;
-    //   stars (a win's, boss.js bossStars), card: the end card shows.
+    //   stars (a win's, boss.js bossStars), card: the end card shows;
+    //   fitting: on a win's end card, the stage's part going into the
+    //     theme's machine plays now (BACKLOG B-249: machinefx.js; main.js
+    //     bossCard sets it with the card and clears it machine.js momentMs
+    //     later, or at once on a tap, onBossSkip).
     boss: null,
     // Bosses started this session; a new boss's `run` is one more.
     bossRuns: 0,

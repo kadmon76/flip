@@ -8280,7 +8280,9 @@ class StageMapTests(TestCase):
         self.assertNotRegex(code, r'(?m)^(let|var) ')
         self.assertEqual(re.findall(r"^import .*$", code, flags=re.M),
                          ["import { stations } from './progress.js';", "import { renderFlaps } from './flaps.js';",
-                          "import { thiefFace, partIcon } from './thief.js';",
+                          "import { thiefFace } from './thief.js';",
+                          # the stage's part and the theme's machine (BACKLOG B-249)
+                          "import { partIcon, machineEl, setMachine, socketsOf } from './machine.js';",
                           # the shelf of game icons (BACKLOG B-237); what the
                           # next boss brings, its sealed crate (B-244)
                           "import { shelfOf, nextGame } from './newgame.js';", "import { gameIcon } from './gameicons.js';",
@@ -14802,10 +14804,12 @@ class BossTests(TestCase):
 
     def run_beats(self, body):
         names = ('bossLater', 'onBossCard', 'judgeBoss', 'bossPair', 'bossFake', 'bossCatch', 'bossMiss', 'bossEnding', 'bossFix', 'bossBurst',
-                 'bossEscape', 'armEscape', 'onBossAway', 'leaveBoss')
+                 'bossCard', 'onBossSkip', 'bossEscape', 'armEscape', 'onBossAway', 'leaveBoss')
         main = self.code('main.js')
         say = re.search(r'\nconst sayOf = [^\n]*\n', main).group(0)
-        return self.run_node(self.BEATS + say + 'let clockHeard = null;' + ''.join(self.function(n) for n in names) + body)
+        # the machine's moment (BACKLOG B-249): its length from machine.js
+        machine = f"const {{ momentMs, isWhole }} = await import('{(self.JS / 'machine.js').as_uri()}');"
+        return self.run_node(machine + self.BEATS + say + 'let clockHeard = null;' + ''.join(self.function(n) for n in names) + body)
 
     def test_flips_and_a_pair_and_a_second_pair_in_a_row(self):
         res = self.run_beats(
@@ -14918,9 +14922,10 @@ class BossTests(TestCase):
             "advance(BEAT.ending.show); const fix = pick();"
             "advance(BEAT.ending.fix); const burst = pick();"
             "advance(BEAT.ending.swell + BEAT.ending.drop); const won = pick();"
-            "advance(BEAT.ending.card); const card = pick();"
-            "out([last, rec, prog, show, fix, burst, won, card]);")
-        last, rec, prog, show, fix, burst, won, card = res
+            "advance(BEAT.ending.card); const card = pick(); const fitting = b().fitting;"
+            "advance(momentMs(false) - 1); const still = b().fitting; advance(1); const fitted = b().fitting;"
+            "out([last, rec, prog, show, fix, burst, won, card, [fitting, still, fitted]]);")
+        last, rec, prog, show, fix, burst, won, card, fit = res
         # beaten as the last pair is found: recorded, its gears and the win's
         self.assertEqual(rec, [['gears', 4], ['record', 'animals', 3, True]])
         self.assertEqual(prog, {'read': 2})
@@ -14933,6 +14938,9 @@ class BossTests(TestCase):
         self.assertEqual([burst['phase'], burst['beat']['kind']], ['burst', 'burst'])
         self.assertEqual([won['phase'], won['card']], ['won', False])
         self.assertEqual(card['card'], True)
+        # the card comes with the machine's moment (BACKLOG B-249): the part
+        # fits for momentMs, then it is still
+        self.assertEqual(fit, [True, True, False])
 
     def test_stars_by_how_far_he_was(self):
         res = self.run_beats(
@@ -15208,11 +15216,17 @@ class BossTests(TestCase):
     def test_the_thief_is_drawn_in_code(self):
         thief = (self.JS / 'thief.js').read_text()
         for part in ('t-pupil', 't-rim', 't-glass', 't-grille', 't-lamp', 't-key', 't-leg-l', 't-leg-r', 't-claw', 't-part',
-                     't-point', 't-spring', 't-squint', 't-dizzy', 'p-bell'):
+                     't-point', 't-spring', 't-squint', 't-dizzy'):
             self.assertIn(part, thief, part)
-        for fn in ('export function thiefSvg(', 'export function thiefFace(', 'export function partIcon(', 'export function ventSvg(',
+        for fn in ('export function thiefSvg(stage)', 'export function thiefFace(', 'export function ventSvg(',
                    'export function windowSvg(', 'export function cardBackSvg('):
             self.assertIn(fn, thief, fn)
+        # the part in his claw is the stage's own, machine.js's (BACKLOG
+        # B-249); B-232's plain brass horn and its partIcon are gone
+        self.assertIn("import { partMarkup } from './machine.js';", thief)
+        self.assertIn('thiefMarkup(partMarkup(stage))', thief)
+        for gone in ('p-bell', 'p-tube', 'export function partIcon('):
+            self.assertNotIn(gone, thief, gone)
         self.assertNotRegex(thief, r'#[0-9a-fA-F]{3,6}\b')       # colours from game.css
         for gone in ('v-lamp', 'v-halo', 'v-base'):                # the vent's alarm lamp is gone (BACKLOG B-247)
             self.assertNotIn(gone, thief, gone)
@@ -20294,7 +20308,7 @@ class StageClearTests(TestCase):
         branch = code[code.index("if (screen === 'round-end' && prev.screen !== 'round-end') {"):]
         branch = branch[:branch.index('} else if')]
         for line in ('const at = stageClearAt(earnedStars(), spare, key);', 'flareBulb(state.round.stage, at.flare);',
-                     'popThief(at.thief);', 'stageSound(stageSounds(at));', 'if (key) popKey(cleared, spare);'):
+                     'popThief(at.thief, state.round.stage);', 'stageSound(stageSounds(at));', 'if (key) popKey(cleared, spare);'):
             self.assertIn(line, branch)
         self.assertLess(branch.index('popStars();'), branch.index('flareBulb('))
         self.assertIn('stopStageSound();', self.function('settleStage', 'celebrate.js'))
@@ -21391,3 +21405,661 @@ class LabSoundTests(TestCase):
         now, old = sum(size(u) for u in start), sum(size(u) for u in start + self.OLD_PICKS)
         self.assertLess(now, old)
         self.assertEqual(len(set(start)), len(start))
+
+
+class MachineTests(TestCase):
+    """The part goes into its machine (BACKLOG B-249, PROGRESSION.md
+    "Bosses"): machine.js's pure part (each stage's part, which sockets are
+    filled from progress.js's `bosses`, "whole" only with all six, the
+    numbers, the moment's length and sounds, the drawings in code),
+    machine.js's DOM part and machinefx.js's moment with a stand-in DOM
+    (the flight, the click, the dust, the power-on of a whole machine, a
+    stop that cuts it short, fades only under reduced motion), audio.js's
+    machine sounds made in code, and the wiring (main.js's card and its
+    skip, bossview.js's card, stagemap.js's small machine, the thief's
+    part, the template and the CSS)."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    def run_node(self, body):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            "const store = new Map(); globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null),"
+            " setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };"
+            "let reduced = false; globalThis.window = { matchMedia: () => ({ matches: reduced }) };"
+            + body
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def imp(self, name, var):
+        return f"const {var} = await import('{(self.JS / name).as_uri()}');"
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def function(self, name, file='main.js'):
+        js = self.code(file)
+        start = re.search(rf'\n(export )?(async )?function {name}\(', js).start()
+        return js[start:js.index('\n}\n', start) + 2]
+
+    def css(self):
+        return re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+
+    def rule(self, selector):
+        css = self.css()
+        m = re.search(r'(?:^|\})\s*' + re.escape(selector) + r'\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(m, selector)
+        return m.group(1)
+
+    # --- machine.js: the parts and the sockets ---
+
+    def test_each_stage_has_its_part(self):
+        res = self.run_node(
+            self.imp('machine.js', 'M') + self.imp('stage.js', 'S')
+            + "out([M.PARTS, S.STAGES.map(M.partOf), [0, 6, '1', 'x', null, undefined].map(M.partOf)]);")
+        parts, of_stages, others = res
+        # the Parade Organ's six, for every theme until M9
+        self.assertEqual(parts, {'1': 'motor', '2': 'drum', '3': 'bellows', '4': 'pipes', '5': 'horn', 'long': 'bulb'})
+        self.assertEqual(of_stages, ['motor', 'drum', 'bellows', 'pipes', 'horn', 'bulb'])
+        self.assertEqual(others, [None] * 6)
+
+    def test_the_sockets_are_filled_from_the_bosses_beaten(self):
+        res = self.run_node(
+            self.imp('machine.js', 'M')
+            + "const ALL = [1, 2, 3, 4, 5, 'long'];"
+            "const filled = (p, a) => M.socketsOf(p, a).filter((s) => s.filled).map((s) => s.stage);"
+            "const cases = [undefined, null, {}, { cleared: [1, 2, 3], bosses: [1, 2] }, { cleared: [1, 2] },"
+            " { cleared: [1], bosses: [1, 2] }, { cleared: ALL, bosses: ALL }, { cleared: ALL, bosses: [1, 2, 3, 4, 5] },"
+            " { cleared: ALL }, { solved: ['cat'], cleared: [], bosses: [] }];"
+            "out([cases.map((p) => filled(p)), cases.map(M.isWhole), cases.map((p) => M.isLit(M.socketsOf(p))),"
+            " M.socketsOf({ cleared: [1, 2, 3], bosses: [1, 2, 3] }, 3), filled({ cleared: ALL, bosses: ALL }, 'long'),"
+            " M.isLit(M.socketsOf({ cleared: ALL, bosses: ALL }, 'long')), M.filledOf({ cleared: [1, 2], bosses: [2] }),"
+            " M.isLit(null), M.isLit([])]);")
+        filled, whole, lit, arriving, last, last_lit, filled_of, lit_null, lit_empty = res
+        self.assertEqual(filled, [
+            [], [], [],                   # no progress: six outlines
+            [1, 2],                       # stage 3 cleared, its boss not beaten: its outline
+            [1, 2],                       # a save from before the bosses counts its cleared stages
+            [1],                          # a boss recorded on a stage not cleared does not count
+            [1, 2, 3, 4, 5, 'long'],
+            [1, 2, 3, 4, 5],
+            [1, 2, 3, 4, 5, 'long'],
+            [],
+        ])
+        # whole (and lit) only with all six
+        self.assertEqual(whole, [False, False, False, False, False, False, True, False, True, False])
+        self.assertEqual(lit, whole)
+        # the part on its way shows its outline until it clicks in; the
+        # machine is not lit while its last part is on its way
+        self.assertEqual(arriving, [
+            {'stage': 1, 'part': 'motor', 'filled': True, 'arriving': False},
+            {'stage': 2, 'part': 'drum', 'filled': True, 'arriving': False},
+            {'stage': 3, 'part': 'bellows', 'filled': False, 'arriving': True},
+            {'stage': 4, 'part': 'pipes', 'filled': False, 'arriving': False},
+            {'stage': 5, 'part': 'horn', 'filled': False, 'arriving': False},
+            {'stage': 'long', 'part': 'bulb', 'filled': False, 'arriving': False},
+        ])
+        self.assertEqual(last, [1, 2, 3, 4, 5])
+        self.assertFalse(last_lit)
+        self.assertEqual(filled_of, [2])
+        self.assertEqual([lit_null, lit_empty], [False, False])
+
+    def test_the_numbers_the_moment_and_its_sounds(self):
+        res = self.run_node(
+            self.imp('machine.js', 'M')
+            + "out([M.MACHINE, M.momentMs(false), M.momentMs(true), M.machineSounds(false), M.machineSounds(true),"
+            " Object.keys(M.POWER_MOVES)]);")
+        m, short, long_, sounds, whole_sounds, moves = res
+        mo, pw = m['moment'], m['power']
+        # about 1.5 s; with the last part the power-on, about 2 s more
+        self.assertEqual([short, long_], [1500, 3500])
+        self.assertEqual(mo['ms'], 1500)
+        self.assertEqual(pw['ms'], 2000)
+        self.assertEqual(pw['at'], mo['ms'])
+        # the flight, then the turn, then the click, inside the moment
+        self.assertEqual(mo['fly'][0] + mo['fly'][1], mo['turn'][0])
+        self.assertEqual(mo['turn'][0] + mo['turn'][1], mo['click'])
+        self.assertLessEqual(mo['click'] + max(mo['glow'], mo['dustMs'], mo['pressMs']), mo['ms'])
+        self.assertEqual(mo['off'], -90)                  # the last quarter turn fits it
+        # six sockets inside the drawing, none overlapping
+        view, s = m['view'], m['socket']
+        boxes = list(m['sockets'].values())
+        self.assertEqual(sorted(m['sockets']), ['1', '2', '3', '4', '5', 'long'])
+        for x, y in boxes:
+            self.assertTrue(0 <= x and x + s <= view['w'] and 0 <= y and y + s <= view['h'], (x, y))
+        for i, (x1, y1) in enumerate(boxes):
+            for x2, y2 in boxes[i + 1:]:
+                self.assertTrue(abs(x1 - x2) >= s or abs(y1 - y2) >= s, ((x1, y1), (x2, y2)))
+        self.assertEqual(len(m['lamps']), 10)
+        self.assertEqual(len(m['cogs']), 2)
+        # a part in its socket about 48px on the card: readable
+        self.assertGreaterEqual(240 / view['w'] * s * m['fit'] / 64 * 64, 40)
+        # the clunk as it clicks in; the power-on only for a whole machine
+        self.assertEqual(sounds, [['clunk', 1.1]])
+        self.assertEqual(whole_sounds, [['clunk', 1.1], ['powerOn', 1.5, 10, 0.07]])
+        self.assertEqual(moves, ['motor', 'drum', 'bellows', 'pipes', 'horn', 'bulb'])
+
+    def test_the_parts_and_the_machine_are_drawn_in_code(self):
+        res = self.run_node(
+            self.imp('machine.js', 'M') + self.imp('stage.js', 'S')
+            + "out([S.STAGES.map(M.partMarkup), [0, 'x', null].map(M.partMarkup), M.machineMarkup()]);")
+        parts, none, machine = res
+        self.assertEqual(none, ['', '', ''])
+        self.assertEqual(len(set(parts)), 6)              # six different drawings
+        for stage, part, svg in zip([1, 2, 3, 4, 5, 'long'], ['motor', 'drum', 'bellows', 'pipes', 'horn', 'bulb'], parts):
+            self.assertTrue(svg.startswith(f'<g class="mp mp-{part}">'), stage)
+            self.assertIn('class="o ', svg)                # its silhouette: the outline an empty socket shows
+            self.assertRegex(svg, r'class="(f-bh|k-bh|k-cr)"')   # lit from the upper left (its lit edge)
+        self.assertIn('class="bulb-lit"', parts[5])        # the big bulb lights when the machine is whole
+        self.assertIn('class="mv-spin"', parts[0])         # the motor's wheel spins
+        self.assertTrue(machine.startswith('<svg class="mc" viewBox="0 0 240 222"'))
+        self.assertEqual(re.findall(r'class="mc-socket" data-stage="([^"]+)"', machine), ['1', '2', '3', '4', '5', 'long'])
+        for cls in ('mc-hole', 'mc-hole-shade', 'mc-ghost', 'mc-fill', 'mc-move', 'mc-glow'):
+            self.assertEqual(machine.count(f'class="{cls}"'), 6, cls)
+        self.assertEqual(machine.count('class="lamp-on"'), 10)
+        self.assertEqual(machine.count('class="mc-cog"'), 2)
+        # colours from game.css: no inline colour, no text
+        src = (self.JS / 'machine.js').read_text()
+        for text in parts + [machine, src]:
+            self.assertNotRegex(text, r'#[0-9a-fA-F]{3,6}\b')
+            self.assertNotIn('<text', text)
+            self.assertNotIn('style=', text)
+            self.assertNotRegex(text, r'\b(fill|stroke)="(?!none)')
+        code = self.code('machine.js')
+        self.assertNotRegex(code, r'(?m)^(let|var) ')        # no module state
+        self.assertNotIn('localStorage', code)
+        self.assertNotIn('setState', code)
+        self.assertEqual(re.findall(r"^import .*$", code, flags=re.M),
+                         ["import { STAGES, isStage } from './stage.js';", "import { stations } from './progress.js';"])
+
+    # --- the DOM part and the moment, with a stand-in DOM ---
+
+    DOM = """
+        const made = [];
+        const match1 = (el, part) => {
+            const tag = /^([a-z]+)/.exec(part); if (tag && el.name !== tag[1]) return false;
+            const id = /#([\\w-]+)/.exec(part); if (id && el.id !== id[1]) return false;
+            for (const c of part.match(/\\.[\\w-]+/g) || []) if (!el.cls().includes(c.slice(1))) return false;
+            for (const [, k, v] of part.matchAll(/\\[([\\w-]+)="([^"]*)"\\]/g)) if (el.attrs[k] !== v) return false;
+            return true;
+        };
+        const match = (el, sel) => {
+            const parts = sel.trim().split(/\\s+/);
+            if (!match1(el, parts.pop())) return false;
+            let p = el.parentElement;
+            while (parts.length && p) { if (match1(p, parts[parts.length - 1])) parts.pop(); p = p.parentElement; }
+            return !parts.length;
+        };
+        class El {
+            constructor(name, cls = '', attrs = {}) {
+                this.name = name; this.className = cls; this.attrs = { ...attrs }; this.children = []; this.parentElement = null;
+                this.id = attrs.id || ''; this.rect = { left: 0, top: 0, width: 10, height: 10 }; this.style = {};
+            }
+            cls() { return this.className.split(' ').filter(Boolean); }
+            get classList() { const el = this; return {
+                add: (...c) => { el.className = [...new Set([...el.cls(), ...c])].join(' '); },
+                remove: (...c) => { el.className = el.cls().filter((x) => !c.includes(x)).join(' '); },
+                toggle: (c, on) => { const has = el.cls().includes(c); const want = on === undefined ? !has : !!on;
+                    if (want && !has) el.classList.add(c); if (!want && has) el.classList.remove(c); return want; },
+                contains: (c) => el.cls().includes(c) }; }
+            get dataset() { const el = this; return new Proxy({}, { get: (o, k) => el.attrs['data-' + String(k)],
+                set: (o, k, v) => { el.attrs['data-' + String(k)] = String(v); return true; } }); }
+            get firstElementChild() { return this.children[0] || null; }
+            set innerHTML(html) {
+                this.children.forEach((c) => { c.parentElement = null; }); this.children = [];
+                const stack = [this];
+                for (const [, close, tag, rest, self] of html.matchAll(/<(\\/?)([\\w-]+)([^>]*?)(\\/?)>/g)) {
+                    if (close) { stack.pop(); continue; }
+                    const attrs = {}; for (const [, k, v] of rest.matchAll(/([\\w:-]+)="([^"]*)"/g)) attrs[k] = v;
+                    const el = new El(tag, attrs.class || '', attrs); stack[stack.length - 1].appendChild(el);
+                    if (!self) stack.push(el);
+                }
+            }
+            appendChild(c) { c.remove(); c.parentElement = this; this.children.push(c); return c; }
+            remove() { const p = this.parentElement; if (p) { p.children = p.children.filter((x) => x !== this); this.parentElement = null; } }
+            contains(t) { for (let p = t; p; p = p.parentElement) if (p === this) return true; return false; }
+            setAttribute(k, v) { this.attrs[k] = String(v); }
+            getBoundingClientRect() { const r = this.rect; return { ...r, right: r.left + r.width, bottom: r.top + r.height }; }
+            animate(frames, opts = {}) {
+                const a = { el: this, frames, opts, cancelled: false, effect: { target: this } };
+                a.cancel = () => { if (a.cancelled) return; a.cancelled = true; if (a.oncancel) a.oncancel(); };
+                made.push(a); return a;
+            }
+            all() { return [this, ...this.children.flatMap((c) => c.all())]; }
+            querySelectorAll(sel) { return this.all().slice(1).filter((el) => sel.split(',').some((s) => match(el, s))); }
+            querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+        }
+        const root = new El('root');
+        globalThis.document = {
+            querySelector: (sel) => root.querySelector(sel),
+            querySelectorAll: (sel) => root.querySelectorAll(sel),
+            getElementById: (id) => root.all().find((el) => el.id === id) || null,
+            createElement: (tag) => new El(tag),
+            getAnimations: () => made.filter((a) => !a.cancelled),
+        };
+        const M = await import('MACHINE');
+        const make = (name, id, parent, rect) => { const el = new El(name, '', { id }); if (rect) el.rect = rect; parent.appendChild(el); return el; };
+    """
+
+    def dom(self, body):
+        return self.run_node(self.DOM.replace('MACHINE', (self.JS / 'machine.js').as_uri()) + body)
+
+    def test_the_machine_shows_its_sockets(self):
+        res = self.dom(
+            "const host = make('div', 'host', root);"
+            "const el = M.machineEl(); host.appendChild(el); const small = M.machineEl(true);"
+            "const view = () => [1, 2, 3, 4, 5, 'long'].map((s) => el.querySelector(`.mc-socket[data-stage=\"${s}\"]`).className);"
+            "M.setMachine(el, M.socketsOf({ cleared: [1, 2, 3], bosses: [1, 2, 3] }, 3)); const three = [view(), el.querySelector('svg').className];"
+            "M.setMachine(el, M.socketsOf({ cleared: [1, 2, 3], bosses: [1, 2, 3] })); const fitted = view();"
+            "const ALL = [1, 2, 3, 4, 5, 'long'];"
+            "M.setMachine(el, M.socketsOf({ cleared: ALL, bosses: ALL }, 'long')); const arriving = el.querySelector('svg').className;"
+            "M.setMachine(el, M.socketsOf({ cleared: ALL, bosses: ALL })); const whole = [view(), el.querySelector('svg').className];"
+            "M.setMachine(el, M.socketsOf({})); const empty = [view(), el.querySelector('svg').className];"
+            "M.setMachine(null, []);"
+            "const icon = M.partIcon(4); const none = M.partIcon('x');"
+            "out([el.className, small.className, el.attrs['aria-hidden'], three, fitted, arriving, whole, empty,"
+            " [icon.className, icon.attrs['data-stage'], icon.attrs['aria-hidden'], icon.children[0].attrs.viewBox, icon.children[0].className,"
+            "  icon.querySelectorAll('.mp-pipes').length], [none.className, none.children[0].children.length]]);")
+        cls, small, hidden, three, fitted, arriving, whole, empty, icon, none = res
+        self.assertEqual([cls, small, hidden], ['machine', 'machine machine-small', 'true'])
+        s = 'mc-socket'
+        self.assertEqual(three, [[f'{s} is-filled', f'{s} is-filled', f'{s} is-arriving', s, s, s], 'mc'])
+        self.assertEqual(fitted, [f'{s} is-filled'] * 3 + [s] * 3)
+        self.assertEqual(arriving, 'mc')                  # not lit while its last part is on its way
+        self.assertEqual(whole, [[f'{s} is-filled'] * 6, 'mc is-lit'])
+        self.assertEqual(empty, [[s] * 6, 'mc'])
+        self.assertEqual(icon, ['boss-part part-pipes', '4', 'true', '0 0 64 64', 'mc', 1])
+        self.assertEqual(none, ['boss-part part-none', 0])
+
+    FX = """
+        const F = await import('MACHINEFX');
+        const B = (o = {}) => ({ run: 7, theme: 'animals', stage: 1, phase: 'won', card: true, fitting: true, stars: 3, ...o });
+        const ALL = [1, 2, 3, 4, 5, 'long'];
+        const end = make('div', 'boss-end', root, { left: 20, top: 100, width: 320, height: 500 });
+        const art = make('div', 'boss-end-art', end);
+        const win = make('div', 'boss-window', root, { left: 150, top: 630, width: 48, height: 48 });
+        const winPart = M.partIcon(1); winPart.rect = { left: 160, top: 640, width: 30, height: 30 }; win.appendChild(winPart);
+        const card = (stage, progress) => { art.innerHTML = ''; const el = M.machineEl(); art.appendChild(el);
+            M.setMachine(el, M.socketsOf(progress, stage));
+            el.querySelector(`.mc-socket[data-stage="${stage}"] .mc-hole`).rect = { left: 60, top: 300, width: 42, height: 42 }; return el; };
+        const st = (boss, progress) => ({ screen: 'boss', boss, progress: { animals: progress } });
+        const live = () => made.filter((a) => !a.cancelled);
+        const by = (list) => { const n = {}; for (const a of list) { const k = a.el.cls()[0] || a.el.name; n[k] = (n[k] || 0) + 1; } return n; };
+        const temps = () => root.querySelectorAll('.machine-temp').map((el) => el.className);
+    """
+
+    def fx(self, body):
+        return self.dom(self.FX.replace('MACHINEFX', (self.JS / 'machinefx.js').as_uri()) + body)
+
+    def test_the_part_flies_into_its_socket_once_per_win(self):
+        res = self.fx(
+            "const p1 = { cleared: [1], bosses: [1] }; card(1, p1);"
+            "F.renderMachineFx(st(B(), p1)); const first = by(made); const flight = made.find((a) => a.el.cls().includes('machine-flying'));"
+            "const fly = [flight.el.parentElement.id, flight.el.className, flight.opts, flight.frames[0].transform, flight.frames[3].transform];"
+            "const fill = made.find((a) => a.el.cls().includes('mc-fill'));"
+            "const fillAt = [fill.el.parentElement.attrs['data-stage'], fill.opts.delay, fill.frames];"
+            "const ghost = made.find((a) => a.el.cls().includes('mc-ghost')).opts.delay;"
+            "const rise = made.find((a) => a.el.cls().includes('machine')).frames;"
+            "const dusts = made.filter((a) => a.el.cls().includes('machine-dust')).map((a) => [a.opts.delay, a.opts.duration, a.opts.fill]);"
+            "const n = made.length; F.renderMachineFx(st(B(), p1)); F.renderMachineFx(st(B({ stars: 2 }), p1)); const again = made.length - n;"
+            "const during = temps().length;"
+            # the moment's end (or a tap): what still runs stops, the copies go
+            "F.renderMachineFx(st(B({ fitting: false }), p1)); const after = [live().length, temps()];"
+            "F.renderMachineFx(st(B({ fitting: false }), p1)); const none = live().length;"
+            # a lost boss, another screen, no card: nothing
+            "const m = made.length;"
+            "F.renderMachineFx(st(B({ phase: 'lost', run: 8 }), p1)); F.renderMachineFx({ ...st(B({ run: 9 }), p1), screen: 'stages' });"
+            "F.renderMachineFx(st(B({ run: 10, card: false }), p1)); const quiet = made.length - m;"
+            "out([first, fly, fillAt, ghost, rise, dusts, again, during, after, none, quiet]);")
+        first, fly, fill_at, ghost, rise, dusts, again, during, after, none, quiet = res
+        # the machine rises, the part flies, clicks in (its part pressed in,
+        # its outline gone, its light), a puff of 8 specks; no power-on
+        self.assertEqual(first, {'machine': 1, 'boss-part': 1, 'mc-fill': 1, 'mc-ghost': 1, 'mc-glow': 1, 'machine-temp': 8})
+        self.assertEqual(rise, [{'transform': 'translateY(105%)'}, {'transform': 'none'}])
+        host, cls, opts, start, stop = fly
+        self.assertEqual([host, cls], ['boss-end', 'boss-part part-motor machine-temp machine-flying'])
+        self.assertEqual(opts, {'duration': 850, 'delay': 250, 'fill': 'both'})
+        # from the window's part (its centre in the card's box, at its size)
+        # to the socket's hole (its centre, a part's size in it)
+        self.assertEqual(start, 'translate(123px, 523px) rotate(0deg) scale(0.469)')
+        self.assertEqual(stop, 'translate(29px, 189px) rotate(-360deg) scale(0.607)')
+        self.assertEqual(fill_at, ['1', 1100, [{'opacity': 1, 'transform': 'scale(0.9)'}, {'opacity': 1, 'transform': 'none'}]])
+        self.assertEqual(ghost, 1100)
+        # the dust puffs at the click and shows nothing before it: its first
+        # frame is not held through the delay (fill forwards), and game.css
+        # keeps a speck hidden until then
+        self.assertEqual(dusts, [[1100, 400, 'forwards']] * 8)
+        self.assertIn('opacity: 0;', self.rule('.machine-dust'))
+        self.assertEqual([again, during], [0, 9])          # never on a re-render
+        self.assertEqual(after, [0, []])
+        self.assertEqual([none, quiet], [0, 0])
+
+    def test_a_whole_machine_powers_on_once(self):
+        res = self.fx(
+            "const whole = { cleared: ALL, bosses: ALL }; const el = card('long', whole);"
+            "F.renderMachineFx(st(B({ stage: 'long' }), whole)); const all = by(made);"
+            "const lamps = made.filter((a) => a.el.cls().includes('lamp-on')).map((a) => a.opts.delay);"
+            "const moves = made.filter((a) => a.el.cls().includes('mc-move')).map((a) => [a.el.parentElement.parentElement.parentElement.attrs['data-stage'],"
+            " a.opts.delay, a.opts.duration, a.frames[0].transformOrigin]);"
+            "const ends = made.map((a) => (a.opts.delay || 0) + (a.opts.duration || 0));"
+            "const bulb = made.find((a) => a.el.cls().includes('bulb-lit')).opts.delay;"
+            # five parts in: still
+            "made.length = 0; const five = { cleared: ALL, bosses: [1, 2, 3, 4, 5] }; card(3, five);"
+            "F.renderMachineFx(st(B({ run: 8, stage: 3 }), five)); const still = by(made);"
+            "out([all, lamps, moves, Math.max(...ends), bulb, still]);")
+        all_, lamps, moves, last, bulb, still = res
+        self.assertEqual(all_['lamp-on'], 10)
+        self.assertEqual(all_['mc-move'], 6)
+        self.assertEqual(all_['mv-spin'], 1)
+        self.assertEqual(all_['mc-cog'], 2)
+        self.assertEqual(all_['machine'], 2)                # its rise and its jolt
+        # the lamps one by one, then each part once, in stage order
+        self.assertEqual(lamps, [1500 + 70 * i for i in range(10)])
+        self.assertEqual(moves, [['1', 1800, 600, '50% 50%'], ['2', 1910, 600, '50% 100%'], ['3', 2020, 600, '100% 50%'],
+                                 ['4', 2130, 600, '50% 100%'], ['5', 2240, 600, '0% 50%'], ['long', 2350, 600, '50% 100%']])
+        self.assertEqual(bulb, 2350)
+        self.assertLessEqual(last, 3500)                    # all of it inside momentMs(true)
+        self.assertNotIn('lamp-on', still)
+        self.assertNotIn('mc-move', still)
+
+    def test_reduced_motion_fades_only(self):
+        res = self.fx(
+            "reduced = true; const whole = { cleared: ALL, bosses: ALL }; card('long', whole);"
+            "F.renderMachineFx(st(B({ stage: 'long' }), whole));"
+            "out([by(made), made.map((a) => a.frames.map((f) => Object.keys(f).filter((k) => k !== 'offset').sort().join('+'))),"
+            " made.filter((a) => a.el.cls().includes('lamp-on')).map((a) => a.opts.delay), temps()]);")
+        kinds, frames, lamps, temps = res
+        self.assertEqual(kinds, {'machine': 1, 'mc-fill': 1, 'mc-ghost': 1, 'mc-glow': 1, 'lamp-on': 10, 'bulb-lit': 1})
+        # nothing flies, turns, puffs or moves: opacity only
+        self.assertEqual({k for f in frames for k in f}, {'opacity'})
+        self.assertEqual(lamps, [1500] * 10)                # the lamps fade on together
+        self.assertEqual(temps, [])
+
+    def test_the_moments_pure_helpers(self):
+        res = self.run_node(
+            self.imp('machinefx.js', 'F')
+            + "const B = (o = {}) => ({ run: 3, phase: 'won', card: true, fitting: true, ...o });"
+            "out([F.fittingRun({ screen: 'boss', boss: B() }), F.fittingRun({ screen: 'boss', boss: B({ fitting: false }) }),"
+            " F.fittingRun({ screen: 'boss', boss: B({ card: false }) }), F.fittingRun({ screen: 'boss', boss: B({ phase: 'lost' }) }),"
+            " F.fittingRun({ screen: 'stages', boss: B() }), F.fittingRun({ screen: 'boss', boss: null }), F.fittingRun(null),"
+            " F.flightFrames({ x: 100, y: 500 }, { x: 60, y: 200 }, 0.5, 0.6), F.dustSpecs(), F.dustSpecs(4, [10, 20]),"
+            " [0, 9].map((i) => F.lampAt(i)), F.lampAt(9, true), [0, 5].map(F.moveAt)]);")
+        runs, frames, dust, dust4, lamps, lamp_reduced, moves = res[:7], res[7], res[8], res[9], res[10], res[11], res[12]
+        self.assertEqual(runs, [3, None, None, None, None, None, None])
+        self.assertEqual([f['offset'] for f in frames], [0, 0.3529, 0.706, 1])
+        self.assertEqual([f['transform'] for f in frames], [
+            'translate(68px, 468px) rotate(0deg) scale(0.5)',
+            'translate(48px, 108px) rotate(-180deg) scale(1)',      # the arc's top: 60px over the socket
+            'translate(28px, 168px) rotate(-270deg) scale(0.648)',  # at the socket a quarter turn off
+            'translate(28px, 168px) rotate(-360deg) scale(0.6)',    # turned into place
+        ])
+        self.assertEqual(len(dust), 8)
+        self.assertEqual(dust[0], {'dx': 0, 'dy': -14, 'size': 7})
+        self.assertEqual([round(math.hypot(d['dx'], d['dy'])) for d in dust], [14, 24] * 4)
+        self.assertEqual([d['size'] for d in dust], [7, 5] * 4)
+        self.assertEqual([round(math.hypot(d['dx'], d['dy'])) for d in dust4], [10, 20, 10, 20])
+        self.assertEqual([lamps, lamp_reduced, moves], [[1500, 2130], 1500, [1800, 2350]])
+        code = self.code('machinefx.js')
+        self.assertNotIn('setState', code)
+        self.assertNotIn('localStorage', code)
+        self.assertEqual(re.findall(r'(?m)^let .*$', code), ['let last = { run: null };'])   # its render cache only
+        self.assertNotIn('gsap', code)                      # Web Animations only
+
+    # --- audio.js: the clunk and the power-on, made in code ---
+
+    def test_the_machine_sounds_are_made_in_code(self):
+        res = self.run_node(
+            self.imp('audio.js', 'A')
+            + "const calls = []; const kit = { tone: (t, o) => calls.push(['tone', t, o]), noise: (t, o) => calls.push(['noise', t, o]) };"
+            "A.MACHINE_SFX.clunk(kit, 1); const clunk = calls.splice(0);"
+            "A.MACHINE_SFX.powerOn(kit, 2, 10, 0.07); const power = calls.splice(0);"
+            "A.machineSound([['clunk', 1.1]]); A.stopMachineSound(); A.machineSound(null);"
+            "out([Object.keys(A.MACHINE_SFX), A.MACHINE_GAIN, A.SFX_GAIN, clunk, power]);")
+        names, gain, sfx_gain, clunk, power = res
+        self.assertEqual(names, ['clunk', 'powerOn'])
+        self.assertLess(gain, sfx_gain)
+        # a low metal thump falling, a brass knock, a latch's tick, a puff
+        thump = clunk[0]
+        self.assertEqual([thump[0], thump[1], thump[2]['type'], thump[2]['f0'], thump[2]['f1']], ['tone', 1, 'sine', 150, 65])
+        self.assertEqual([c[0] for c in clunk], ['tone', 'noise', 'noise', 'noise'])
+        self.assertTrue(all(1 <= c[1] <= 1.05 for c in clunk))
+        # the motor humming up, a tick per lamp, the parade organ's chord
+        hum = [c for c in power if c[2].get('dur') == 1.4]
+        ticks = [c for c in power if c[2].get('dur') == 0.035]
+        chord = [c for c in power if c[2].get('dur') == 0.8]
+        self.assertEqual([c[2]['type'] for c in hum], ['sawtooth', 'sine'])
+        self.assertEqual([round(c[1] - 2, 2) for c in ticks], [round(0.07 * i, 2) for i in range(10)])
+        self.assertEqual([c[2]['f0'] for c in chord], [349.2, 440, 523.3, 698.5])
+        self.assertEqual(len(power), 2 + 10 + 4)
+        audio = self.code('audio.js')
+        # effects the mute stops (and a skip, and leaving the boss): kept in `live` as 'machine'
+        self.assertIn("const entry = { src, kind: 'machine' };", audio)
+        fn = self.function('machineSound', 'audio.js')
+        self.assertIn('if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;', fn)
+        self.assertIn('out.gain.value = MACHINE_GAIN;', fn)
+        self.assertIn('kit = sfxKit(ctx, out, keepMachine);', fn)
+        self.assertIn("if (entry.kind === 'machine') stopSource(entry);", self.function('stopMachineSound', 'audio.js'))
+
+    # --- the wiring ---
+
+    def test_main_plays_the_moment_on_the_card_and_a_tap_skips_it(self):
+        main = self.code('main.js')
+        self.assertIn("import { momentMs, isWhole } from './machine.js';", main)
+        self.assertIn("import { renderMachineFx } from './machinefx.js';", main)
+        self.assertLess(main.index('subscribe(renderBossFx);'), main.index('subscribe(renderMachineFx);'))
+        self.assertIn("$('boss-end').addEventListener('click', onBossSkip, true);", main)
+        self.assertIn('bossLater(e.card, bossCard);', self.function('bossBurst'))
+        card = self.function('bossCard')
+        self.assertIn('setState({ boss: { ...b, card: true, fitting: true } });', card)
+        self.assertIn('bossLater(momentMs(isWhole((state.progress || {})[b.theme])), () => {', card)
+        self.assertIn('fitting: false', self.function('startBoss'))
+        # a tap while it plays skips to its end (and does nothing else);
+        # after it, the card's buttons work
+        me = SimpleNamespace(JS=self.JS, BEATS=BossTests.BEATS, run_node=BossTests.run_node.__get__(self),
+                             code=BossTests.code.__get__(self), function=BossTests.function.__get__(self))
+        res = BossTests.run_beats(me, (
+            "const ev = () => { const e = { n: 0 }; e.preventDefault = () => { e.n++; }; e.stopPropagation = () => { e.n++; }; return e; };"
+            "state.boss = fresh('match', { phase: 'won', card: true, fitting: true });"
+            "const e1 = ev(); onBossSkip(e1); const skipped = [b().fitting, e1.n];"
+            "const e2 = ev(); onBossSkip(e2); const after = [b().fitting, e2.n];"
+            "state.boss = fresh('match', { phase: 'won', card: true, fitting: true }); state.screen = 'stages';"
+            "const e3 = ev(); onBossSkip(e3); const away = [b().fitting, e3.n]; state.screen = 'boss';"
+            # a whole machine: the moment waits for its power-on
+            "const ALL = [1, 2, 3, 4, 5, 'long']; state.progress = { animals: { cleared: ALL, bosses: ALL } };"
+            "state.boss = fresh('match', { phase: 'won', beat: { kind: 'won', seq: 9 } }); bossCard();"
+            "advance(momentMs(false)); const mid = b().fitting; advance(momentMs(true) - momentMs(false)); const done = b().fitting;"
+            "out([skipped, after, away, mid, done]);"))
+        skipped, after, away, mid, done = res
+        self.assertEqual(skipped, [False, 2])
+        self.assertEqual(after, [False, 0])
+        self.assertEqual(away, [True, 0])
+        self.assertEqual([mid, done], [True, False])
+
+    def test_the_card_the_map_and_the_thief_show_the_stages_part(self):
+        view = self.code('bossview.js')
+        self.assertIn("import { partIcon, machineEl, setMachine, socketsOf } from './machine.js';", view)
+        end = self.function('renderEnd', 'bossview.js')
+        self.assertNotIn('is-fitting', view)                       # no rule reads it (B-249 fix round 2)
+        self.assertIn('art.appendChild(machineEl());', end)
+        self.assertIn('if (won) setMachine(art.firstElementChild, socketsOf((progress || {})[boss.theme], boss.fitting ? boss.stage : null));', end)
+        self.assertIn('const t = thiefSvg(boss.stage);', end)
+        self.assertIn("import { partIcon } from './machine.js';", self.code('bossfx.js'))
+        self.assertIn('partIcon(boss.stage)', self.function('burst', 'bossfx.js'))
+        stagemap = self.code('stagemap.js')
+        self.assertIn("renderMachine($('stages-machine'), (state.progress || {})[theme.name]);", stagemap)
+        fn = self.function('renderMachine', 'stagemap.js')
+        self.assertIn('if (!el.firstElementChild) el.appendChild(machineEl(true));', fn)
+        self.assertIn('setMachine(el.firstElementChild, socketsOf(progress));', fn)
+        self.assertIn('partIcon(s.stage)', stagemap)
+        self.assertIn('thiefSvg(stage)', self.function('popThief', 'celebrate.js'))
+        # the part in his claw is the stage's own
+        res = self.run_node(
+            "class El { constructor() { this.className = ''; this.attrs = {}; } setAttribute(k, v) { this.attrs[k] = v; } }"
+            "globalThis.document = { createElement: () => new El() };"
+            + self.imp('thief.js', 'T') + self.imp('machine.js', 'M')
+            + "out([1, 2, 3, 4, 5, 'long'].map((s) => [T.thiefSvg(s).innerHTML.includes(M.partMarkup(s)), (T.thiefSvg(s).innerHTML.match(/class=\"mp /g) || []).length]));")
+        self.assertEqual(res, [[True, 1]] * 6)
+        # a new game's crate comes after: it plays only on the stage map and the round end
+        res = self.run_node(self.imp('crate.js', 'C') + "out(['boss', 'stages', 'round-end'].map(C.crateScreen));")
+        self.assertEqual(res, [False, True, True])
+
+    def test_the_template_and_the_css(self):
+        html = self.client.get('/').content.decode()
+        stages = html[html.index('<div id="screen-stages"'):html.index('id="stage-stations"')]
+        self.assertIn('<div id="stages-machine" class="stages-machine" aria-hidden="true"></div>', stages)
+        self.assertIn('id="boss-end-art"', html)
+        # the card clips what flies in it; the art box clips the machine's rise
+        self.assertIn('overflow: hidden;', self.rule('.boss-end'))
+        self.assertIn('overflow: hidden;', self.rule('.boss-end-art.is-machine'))
+        self.assertIn('pointer-events: none;', self.rule('.machine-temp'))
+        small = self.rule('.stages-machine')
+        self.assertIn('pointer-events: none;', small)
+        # its bottom on the picture's, 8px shorter than it up to 84px, so
+        # its top clears the header toggles' tap boxes (y 29-77) and the
+        # row keeps the picture's height (picture clamp(72px, 100vh - 560px,
+        # 120px) from y 70)
+        self.assertIn('align-self: end;', small)
+        self.assertIn('height: clamp(64px, 100vh - 568px, 84px);', small)
+        for height in (600, 640, 667, 740, 900):
+            pic = max(72, min(120, height - 560))
+            machine = max(64, min(84, height - 568))
+            self.assertGreaterEqual(70 + pic - machine, 78, height)
+        # the small machine's overrides chain the base class
+        for sel in ('.machine.machine-small svg', '.machine.machine-small .mc-ghost .o', '.machine.machine-small .mc-hole'):
+            self.rule(sel)
+        # the empty socket: the part's outline, dashed and dim; it restyles
+        # the part's `.mc .o` and `.mc .f-*`, so it chains the base class
+        ghost = self.rule('.mc .mc-ghost .o')
+        self.assertIn('fill: none;', ghost)
+        self.assertIn('stroke: var(--ghost-line);', ghost)
+        self.assertIn('stroke-width: 1.8;', ghost)
+        self.assertIn('stroke-dasharray: 3.2 2.6;', ghost)
+        self.assertNotRegex(self.css(), r'(?:^|\})\s*\.mc-ghost \.o\s*\{')
+        self.assertIn('opacity: 0;', self.rule('.mc .lamp-on'))
+        self.assertIn('opacity: 1;', self.rule('.mc.is-lit .lamp-on'))
+        # B-232's horn is gone from the CSS
+        for gone in ('.p-bell', '.p-tube', '.boss-end-art .boss-part'):
+            self.assertNotIn(gone, self.css(), gone)
+
+    # --- an empty socket's outline: the part's whole silhouette ---
+
+    @staticmethod
+    def selector_parts(sel):
+        """A CSS selector as [(combinator, compound)], left to right, or None
+        when it uses anything but types, classes and :not() of one of them
+        (ids, attributes, pseudo-elements: never a shape in the machine)."""
+        out, comb, buf, depth = [], None, '', 0
+        for ch in sel.strip() + ' ':
+            if ch == '(':
+                depth += 1
+            elif ch == ')':
+                depth -= 1
+            if depth == 0 and ch in ' >':
+                if buf:
+                    out.append((comb, buf))
+                    buf, comb = '', ' '
+                if ch == '>':
+                    comb = '>'
+                continue
+            buf += ch
+        for _, compound in out:
+            if not re.fullmatch(r'(\*|[a-z][\w-]*)?(\.[\w-]+|:not\((\.[\w-]+|[a-z][\w-]*)\))*', compound):
+                return None
+        return out
+
+    @staticmethod
+    def compound_matches(el, compound):
+        tag = re.match(r'[a-z][\w-]*', compound)
+        if tag and el.tag != tag.group(0):
+            return False
+        cls = (el.get('class') or '').split()
+        for c in re.findall(r'\.([\w-]+)', re.sub(r':not\([^()]*\)', '', compound)):
+            if c not in cls:
+                return False
+        for simple in re.findall(r':not\(([^()]*)\)', compound):
+            if (simple.startswith('.') and simple[1:] in cls) or el.tag == simple:
+                return False
+        return True
+
+    def selector_matches(self, el, parts, parent, i=None):
+        i = len(parts) - 1 if i is None else i
+        if not self.compound_matches(el, parts[i][1]):
+            return False
+        if i == 0:
+            return True
+        up = parent.get(el)
+        if parts[i][0] == '>':
+            return up is not None and self.selector_matches(up, parts, parent, i - 1)
+        while up is not None:
+            if self.selector_matches(up, parts, parent, i - 1):
+                return True
+            up = parent.get(up)
+        return False
+
+    def test_an_empty_socket_shows_the_parts_whole_outline(self):
+        # game.css's rules that set `display`, applied to the machine's own
+        # markup (empty sockets: no is-filled): in each socket's outline every
+        # silhouette shape (`o`) shows, none under a hidden group (the motor's
+        # flywheel, the bellows' boards, the drum's sticks), and every other
+        # shape hides; no other rule shows a shape there
+        import xml.etree.ElementTree as ET
+        res = self.run_node(
+            self.imp('machine.js', 'M') + self.imp('stage.js', 'S')
+            + "out([M.machineMarkup(), S.STAGES.map(M.partMarkup)]);")
+        machine, parts = res
+        svg = ET.fromstring(machine)
+        parent = {c: p for p in svg.iter() for c in p}
+        rules = []
+        for m in re.finditer(r'([^{}]+)\{([^}]*)\}', self.css()):
+            shown = re.search(r'(?:^|;)\s*display:\s*([\w-]+)', m.group(2))
+            if not shown:
+                continue
+            for sel in m.group(1).split(','):
+                parts_ = self.selector_parts(sel)
+                if parts_ is None:
+                    self.assertNotRegex(sel, r'\.(mc|mp)\b|\.mc-|\.mv-', sel)   # a machine rule this check can read
+                    continue
+                rules.append((sel.strip(), parts_, shown.group(1)))
+        self.assertIn('.mc-ghost .mp :not(g):not(.o)', [r[0] for r in rules])
+
+        def hidden(el):
+            for e in [el] + self.ancestors(el, parent):
+                if any(d == 'none' and self.selector_matches(e, p, parent) for _, p, d in rules):
+                    return True
+            return False
+
+        ghosts = [g for g in svg.iter('g') if 'mc-ghost' in (g.get('class') or '').split()]
+        self.assertEqual(len(ghosts), 6)
+        for ghost, part, stage in zip(ghosts, parts, [1, 2, 3, 4, 5, 'long']):
+            self.assertFalse(hidden(ghost), stage)
+            shapes = [e for e in ghost.iter() if e is not ghost and e.tag != 'g']
+            outline = [e for e in shapes if 'o' in (e.get('class') or '').split()]
+            self.assertEqual(len(outline), len(re.findall(r'class="o[ "]', part)), stage)
+            for e in shapes:
+                is_o = e in outline
+                self.assertEqual(hidden(e), not is_o, (stage, e.tag, e.attrib))
+                shown_by = [s for s, p, d in rules if d != 'none' and self.selector_matches(e, p, parent)]
+                self.assertEqual(shown_by, [], (stage, e.tag))
+        # the shapes in nested groups that the outline used to lose
+        by_stage = dict(zip([1, 2, 3, 4, 5, 'long'], ghosts))
+        spin = [g for g in by_stage[1].iter('g') if 'mv-spin' in (g.get('class') or '').split()][0]
+        self.assertEqual([e.get('r') for e in spin if not hidden(e)], ['12.5', '3.2'])     # the flywheel's rim and hub
+        for stage in (3, 2):                                                                # the bellows' boards, the drum's sticks
+            mp = by_stage[stage][0]
+            boards = [e for g in mp if g.tag == 'g' and g.get('transform') for e in g if e.tag == 'rect']
+            self.assertEqual(len(boards), 2, stage)
+            self.assertFalse(any(hidden(e) for e in boards), stage)
+
+    @staticmethod
+    def ancestors(el, parent):
+        out = []
+        up = parent.get(el)
+        while up is not None:
+            out.append(up)
+            up = parent.get(up)
+        return out
