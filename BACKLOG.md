@@ -1033,6 +1033,298 @@ Decided by the human on 2026-12-16, after he and his kid played the preview. Thr
   - Docs: DESIGN.md (the parts, the machine, the moment); PROGRESSION.md "Bosses" (the part goes into its machine).
   - Screenshots at 360x740: `machine-1.png` (the first part clicking in), `machine-3.png` (three in, three outlines), `machine-whole.png` (powered on), `stage-map-machine.png`, `machine-reduced.png`. Checklist passes.
 
+## M11 — Coming back tomorrow (ROADMAP.md)
+Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block above headed "M11 — Playtest fixes (2026-12-16)" is the human's batch of fixes, named before this one was written. M9, the music machine, still comes first in the roadmap's order, but it still waits for its carousel mock and sounds (issue #131). M8a, M8b and M10 are built. This milestone is the roadmap's fourth goal: give the kid reasons to come back tomorrow. It has three parts, all approved by the human on 2026-11-02 (ROADMAP.md): a box that opens once a day to a small gift, lab decorations bought with gears, and a gentle streak of days played in a row. Everything is drawn and made in code, as the crate, the key and the thief are. No content, no asset, no new dependency. No rule of play changes, and nothing is ever taken from a player: a missed day only resets the streak's count. Values marked "starting value" go in DECISIONS; the human tunes them after playtests.
+
+**The calls.**
+- **A day** is the device's local calendar day (no server, no login). A day counts as **played** when the player finishes a round (its round end, also a round its bulbs ended early) or a boss (won or lost). The **streak** is the number of days played in a row. A missed day sets it back to 0, and the next day played makes it 1; nothing else is lost. A clock set back changes nothing.
+- **The day's box** sits at the right end of the theme screen's top row: a small wooden box with brass corners and a lamp on its latch.
+  - The day's first finished round makes it ready: its lamp lit, a glow round it, rocking now and then. A tap opens it. It is ready after a round, not on arrival, so the streak counts play and the gift is earned by playing (PROGRESSION.md: gears are earned only by playing).
+  - A ready box waits, also past midnight. There is at most one.
+  - Opening it shows the streak once a day: a brass strip of 7 day lamps, lit up to today's place in the streak's week. Then the lid bursts open and the gift flies to where it goes.
+- **The gifts**: gears (4 on the first day of a streak, one more each day in a row, up to 8), a spare bulb (only while the player holds fewer than 2), or a decoration they don't own (the cheapest price left). Every 7th day in a row the box is trimmed in amber and holds a decoration of the dearest price left. ROADMAP's list also names a sticker; it is left out, because a word's sticker means it was spelled clean (PROGRESSION.md "Sticker on a clean spelling", B-218), and a box can't give that.
+- **Decorations** stand in the play screen's lab in four spots: on the TV cabinet's top on either side of the antenna, and on the bench on either side of the TV's base. They never cover the TV screen, the plate, the rail or a control, and they hide on the boss screen.
+  - There are 12, three per spot, at 12, 20 or 30 gears.
+  - When the TV's win ends on a correct word, each one shown plays a small reaction of its own (the duck hops, the lava lamp bubbles), so the lab cheers with the kid.
+- **The lab screen** is the shop: the sharp lab with the decorations in their spots, and on the bench under it the 12 for sale, in a column under each spot, each on a brass price plate.
+  - A first tap shows a decoration in its spot as a preview. A second tap, half a second or more later, buys it.
+  - A tap on an owned one puts it up or takes it down.
+  - It is reached from a new button beside the sticker book button.
+  - Gears now have two jobs, boosts and decorations. The human's 2026-10-24 rule that "gears stay for boosts only" was about themes: a theme is still never bought with gears.
+- **His part**: on the theme screen he points at a ready box and gasps as it opens. On a gears gift he says a clip of his `gear` pool (2 clips, unused so far).
+  - His other lines are unchanged. No clip fits a decoration or the streak, so these say nothing; new lines are content work for Claude in chat.
+  - He is not on the lab screen: it has no console for him to stand behind, and its bench is the shelf.
+
+### B-250 Days, the streak and the day's box: the rules (pure)
+- why: the box and the streak need one tested source of truth for what a day is, when the box is ready and what it gives, before anything is drawn (ROADMAP M11). The streak starts counting with this item, so it already holds real days when the box ships. Nothing changes on screen for the kid.
+- acceptance:
+  - New module `daily.js`, the only place localStorage `flip.daily.v1` is read or written, kept per player through players.js `keyOf`, every read and write in try/catch. The record is `{ played, streak, opened, openedOn, boxes }`:
+    - `played`: the last day played, `'YYYY-MM-DD'` local, or null.
+    - `streak`: days played in a row up to `played`.
+    - `opened`: the day played whose box was opened last, or null.
+    - `openedOn`: the day that box was opened, or null.
+    - `boxes`: boxes opened so far (B-255's first-box coach reads it).
+  - Pure (no DOM, no storage):
+    - `dayOf(date)`: the local calendar day.
+    - `dayBefore(day)`: right across month ends, year ends and a daylight-saving change.
+    - `clean(parsed)`: anything broken reads as the empty record.
+    - `afterPlay(record, today)`: the same day as `played` changes nothing; the day after it adds one to `streak`; a later day, or none before, sets `streak` to 1; a day before `played` (the clock set back) changes nothing.
+    - `streakOf(record, today)`: `streak` while `played` is today or yesterday, else 0.
+    - `boxState(record, today)`:
+      - `'ready'` while `played` is later than `opened` (a box waits, also past midnight; at most one);
+      - else `'opened'` when `openedOn` is today;
+      - else `'waiting'`.
+      - So yesterday's box opened today shows open, and today's first round still brings today's.
+  - `BOX`, one table of starting values: `gears` 4, `perDay` 1, `maxGears` 8, `week` 7, `weights` `{ gears: 0.6, bulb: 0.2, decor: 0.2 }`.
+  - `giftFor(record, { spares, notOwned }, rand)` returns `{ kind: 'gears', n } | { kind: 'bulb' } | { kind: 'decor', id }`. `notOwned` is `[{ id, price }]` and is passed in, so daily.js imports nothing of the decorations. With `n` the streak as of `played`:
+    - On a day that is a multiple of `week`: a decoration, a random one of the dearest price not owned; with none left, `2 × maxGears` gears.
+    - Otherwise by `weights`:
+      - gears: `gears + perDay × min(n − 1, maxGears − gears)`, so 4 to 8;
+      - a spare bulb, only while `spares` is under bulbs.js `SPARE_MAX`;
+      - a decoration, a random one of the cheapest price not owned, only while one is left.
+    - A kind left out gives its weight to gears.
+    - `rand` is seeded from the player's id and the day (mulberry32, as screw.js `seeded`), so the same box gives the same gift.
+  - Store: `load()`; `played(today)` (`afterPlay` and write); `open(today)` (`opened` becomes `played`, `openedOn` today, `boxes` one more). Each returns the record.
+  - main.js:
+    - keeps `load()` in `state.daily` (at start-up and in `startAs`);
+    - calls `played(dayOf(new Date()))` once in `onNext`'s round-end branch, after bulbs.js `record`, and once when a boss ends, beside its `recordBoss` (won or lost); a round or boss left with the back arrow records nothing;
+    - puts the result in `state.daily`.
+  - Tests through `node`:
+    - `dayOf` near midnight;
+    - `dayBefore` at month and year ends and on a daylight-saving day;
+    - `afterPlay`: a first play, the same day, the next day, a gap of days, the clock set back;
+    - `streakOf`;
+    - `boxState`: ready after a play, still ready past midnight, opened, waiting the next day, yesterday's box opened today then today's round, never two at once;
+    - `giftFor`:
+      - a 7th and a 14th day;
+      - the weights over 10,000 seeded runs, within ±0.03;
+      - no bulb at `SPARE_MAX`;
+      - no decoration when all are owned;
+      - the gears 4 to 8 by the streak;
+      - the cheapest or dearest price left;
+      - the same seed gives the same gift;
+    - `clean`;
+    - `load`, `played` and `open` with a stand-in storage that throws;
+    - two players kept apart;
+    - main.js records a finished round and a boss's end once each, and nothing for one left.
+  - Docs:
+    - PROGRESSION.md: a new section "Coming back" (the day, the streak, the box and when it is ready, its gifts, `BOX`).
+    - CLAUDE.md: a `daily.js` bullet, and daily.js joins players.js's list of save modules that import `keyOf`.
+  - No screen change. Screenshots are not needed beyond the checklist's `play-empty.png` and B-243's `menu-theme.png`, both unchanged.
+
+### B-251 Lab decorations: the catalogue, the drawings and the store
+- why: gears have one job today (boosts, at most one per word), so the counter only grows. Decorations give them a second job and give the kid a lab of their own (ROADMAP M11: "Lab decorations bought with gears", approved 2026-11-02). This item makes the decorations' rules, their store and their drawings, tested before any screen shows them.
+- acceptance:
+  - New module `lab.js`, the only place localStorage `flip.lab.v1` is read or written, kept per player through players.js `keyOf`, every read and write in try/catch. The record is `{ owned: [id], placed: { <spot>: id } }`.
+  - `SPOTS`: four spots, placed like the TV's coordinates, in % of `bg-lab.webp` (DESIGN.md "Layout"). Starting values, which the implementer measures on the play screen at 360x740 and logs:
+    - `benchL`: on the bench left of the TV's base, under the desk lamp: x 5–19%, standing on y 41.5%, up to 52px tall at 360 wide.
+    - `tvL`: on the TV cabinet's top, left of the antenna: x 31–43%, standing on y 15%, up to 40px tall.
+    - `tvR`: the same, right of the antenna: x 57–69%.
+    - `benchR`: on the bench right of the TV's base: x 81–95%, standing on y 41.5%, up to 52px tall.
+  - `DECOR`, the catalogue `{ id, spot, price, react }`: 12 decorations, three per spot, priced 12, 20 or 30 gears (starting values):
+    - `benchL`: a stack of books (12), a potted fern (20), a toy rocket on its stand (30).
+    - `tvL`: a rubber duck (12), a cactus in a clay pot (20), a bobblehead of the robot (30).
+    - `tvR`: a goldfish bowl (12), a snow globe (20), a lava lamp (30).
+    - `benchR`: a gumball machine (12), a valve radio (20), a brass trophy cup (30).
+  - Pure (no DOM, no storage):
+    - `clean`;
+    - `canBuy(record, id, gears)`: not owned and its price is at most `gears`;
+    - `afterBuy(record, id)`: owned and shown in its spot; the one there before stays owned;
+    - `afterPlace(record, id)`: an owned one into its spot;
+    - `afterTakeDown(record, spot)`;
+    - `afterGive(record, id)`: owned for free, and shown only when its spot is empty;
+    - `notOwned(record)`: `[{ id, price }]`, for daily.js `giftFor`;
+    - `shown(record)`.
+    - Store: `load()` and `save(record)`. lab.js never takes gears: the screen that buys spends them through gears.js `spend` (B-253).
+  - New `decor.js`, like gameicons.js (no state, no module globals):
+    - `decorSvg(id)` draws each decoration in code: inline SVG with palette classes (`.decor .dc-*` in game.css), lit from the upper left, with DESIGN's contact shadow down-right, in the lab's homemade 1960s look, with no text and no letter. Each reads at 40px.
+    - `REACT` is each one's reaction to a correct word: Web Animations keyframes on its inner layer, 600 ms at most (starting values). The duck hops and squashes. The fern and the cactus sway. The bobblehead's head wobbles on its spring. The top book flips up and drops back. The rocket hops with a puff. The goldfish flips. The snow globe's flakes swirl. The lava lamp's blobs rise as it glows. The gumball machine shakes. The radio's grille pulses. A shine sweeps the trophy.
+  - Tests through `node`:
+    - `DECOR`: 12 ids, three per spot, prices from {12, 20, 30}, every `spot` in `SPOTS` and every `react` in `REACT`;
+    - each transition, including buying one owned or one too dear, a place that swaps, `afterGive` into an empty spot and a full one, `notOwned`;
+    - `clean`;
+    - `load` and `save` with a stand-in storage that throws;
+    - two players kept apart;
+    - `decorSvg` for every id: one `<svg>` with a viewBox, no `<text>`, colours only through classes; every `.dc-*` rule in game.css uses palette colours (GameCssPaletteTests).
+  - Docs: DESIGN.md gets an Exception line (the decorations, drawn in code until a design pass); CLAUDE.md gets `lab.js` and `decor.js` bullets.
+  - Screenshots: `decor-sheet.png`, a contact sheet of the 12 at their spot sizes and at 2x on the bench's colour, from a throwaway page outside the repo (not committed). No game screen changes: the checklist's `play-empty.png` is unchanged.
+
+### B-252 Decorations in the lab on the play screen
+- why: a decoration is worth having only where the kid spends their time, on the play screen around the TV. It should also cheer with them when they get a word right (ROADMAP M11).
+- needs: B-251.
+- acceptance:
+  - **Where.** New `decorview.js`. `renderDecor(host, record)` draws the decorations shown (lab.js `placed`) in their spots inside a host. A subscriber renders `#play-decor` (new id) from `state.lab`; main.js keeps lab.js `load()` there at start-up and in `startAs`.
+    - `#play-decor` sits inside `#screen-play`: over its background, and under the TV's picture, the plate, the rail, the bench, the console, the robot and the TV's win when its subject leaves the screen (B-227).
+    - It takes no taps. Its only cache is a DOM cache, rebuilt when `placed` changes.
+  - **Which screens.** The play screen shows them in every game (classic, the screw puzzle, the runner). game.css hides them on the boss screen (`body[data-screen="boss"]`).
+  - **Never in the way.** At 360x740, at 360x640 and on the desktop (the column at 480), no decoration overlaps:
+    - the TV's screen, the plate, the rail, a bench block's rest place or a console control;
+    - a header control's 48x48 tap area or the back arrow's;
+    - the frame's safe area's edges.
+  - **The cheer.** When the TV's win ends on a correct word (picture.js `WIN_MS` after the check, as the cogs set off; B-227), each decoration shown plays its `REACT` once.
+    - celebrate.js plays it, on the same transition as its cogs, never on a re-render.
+    - A new word cancels it.
+    - Reduced motion: no reaction.
+  - Pure: `spotBox(spot, sceneWidth)`, a spot's box in px (from `SPOTS`, the scene's width and the background's height, `--bg-h`).
+  - Tests through `node`:
+    - `spotBox` at 360 and 480 wide against the TV's screen, the plate's and the rail's boxes and the header's tap areas: no overlap;
+    - the subscriber with a stand-in DOM: one decoration per placed spot, none for an empty spot, rebuilt on a change, nothing rebuilt on a re-render;
+    - the cheer plays once per correct word and not on a re-render.
+  - Docs:
+    - DESIGN.md: "Layout" (the four spots); "Feedback", Correct (the decorations react as the win ends).
+    - CLAUDE.md: a `decorview.js` bullet; the celebrate.js bullet (the decorations' cheer); `play-decor` in the ids list.
+  - Screenshots at 360x740 (lab.js's store seeded through localStorage by a throwaway driver):
+    - `decor-play.png`: all four spots filled, a classic word;
+    - `decor-cheer.png`: about 200 ms after the win ends on a correct word, every decoration mid-reaction;
+    - `decor-runner.png` and `decor-screw.png`;
+    - `decor-boss.png`: none shown;
+    - `decor-640.png` at 360x640;
+    - `decor-desktop.png` (`--viewport 1024x740`);
+    - the page's scrollWidth/scrollHeight during the cheer, read on every frame, stated.
+    - Checklist passes; `play-empty.png` (no decoration) unchanged.
+
+### B-253 The lab: buy decorations with gears
+- why: the kid needs a place to choose and buy decorations without reading, and to see one in the lab before paying for it (ROADMAP M11).
+- needs: B-252.
+- acceptance:
+  - **The way in.** A new button `#lab-btn` on the theme screen, right of the sticker book button. It is a cream icon button with an ink paintbrush icon (DESIGN "Other screens (interim)").
+    - The sticker book button and the robot beside it keep their places.
+    - A tap goes to `state.screen` `'lab'`.
+  - **The screen** `#screen-lab`. screens.js maps it, and it fades through the veil as any screen change (B-242).
+    - The sharp lab, drawn as the play screen draws it (bg-lab.webp), with the TV off (the background's own dark screen) and the decorations shown in their spots (`#lab-decor`, decorview.js `renderDecor`).
+    - The header as on the theme screen: the logo, the gear counter (`#theme-gears`, now also shown on the lab screen), the music toggle and the mute.
+    - A back button `#lab-back-btn`, top left under the header: the sticker book's arrow on a cream panel. It goes back to the theme screen.
+    - The music plays at its menu level: audio.js `MUSIC_SCREENS` gets `lab: 'menu'`.
+  - **The bench is the shop** (`#lab-bench`). It sits in the rail's, bench's and console's place on the play screen.
+    - The 12 decorations stand in 4 columns, one per spot, in the spots' order left to right, so each column stands under its spot; the cheapest is at the top.
+    - A decoration not owned stands on a small brass plate showing its price: a cog (cogs.js `cog()`) and split-flaps (flaps.js). The plate is lit amber when the kid can afford it; when they can't, the plate is dark and the decoration dimmed to 0.6.
+    - An owned one stands on a plain plate. The one shown in its spot stands faded (0.35) on the bench, since it is up in the lab.
+    - Each is a tap target of 48px or more. The 4 columns of about 76px and 3 rows fit at 360x640 with no page scroll.
+  - **Taps.** The rule is pure: `benchTap(record, gears, preview, id, now)` returns `{ kind: 'preview' | 'buy' | 'broke' | 'place' | 'down' | 'none' }`. `state.labPreview` is null or `{ id, at }`; main.js has `onLab`, `onLabBack` and `onLabTap`.
+    - **A first tap on one not owned:** it lifts (1.08, with the pick-up's shadow), its plate pulses, and it shows in its spot as a preview at 0.6, bobbing 3px every 1.2 s. The decoration there before hides meanwhile.
+    - **A second tap on it, 500 ms or more after the first** (`RETAP_MS`, so a fast double tap never buys), when the kid can afford it:
+      - gears.js `spend` takes its price, lab.js saves `afterBuy`;
+      - cogs fly from the header's counter to its plate, one per 4 gears of its price and at most 8, and the count flips down;
+      - the plate drops away, and the decoration flies up into its spot (300 ms, `back.out(1.4)`), lands with B-246's clack and plays its reaction once;
+      - the one there before flies back down to its bench place.
+    - **The same second tap when the kid can't afford it:** the dud latch and the counter's flicker (B-219, B-246); the preview ends.
+    - **Other taps:**
+      - a tap on another decoration previews that one; a tap anywhere else ends the preview;
+      - an owned decoration not shown flies up to its spot, and the one there before comes down;
+      - the one shown (faded on the bench, or up in its spot) comes back down, and its spot is left empty.
+  - **Sounds**, made in code (audio.js, through `LAB_GAIN`, kept in `live` so the mute stops them):
+    - on a buy, a 1960s cash register's bell: two bright sine pings, about 2.1 and 3.2 kHz, over a short noise click, about 250 ms;
+    - B-246's clack as a decoration lands in its spot;
+    - a soft whoosh as one comes down.
+  - **The module.** New `labview.js` renders the bench and plays its one-shot motion: the lift, the preview's bob, the cogs, the flights. It keeps a render cache only and never mutates state. CLAUDE.md's feedback.js bullet lists it as one more place where one-shot motion starts.
+  - The robot is not on the lab screen (DECISIONS).
+  - Tests through `node`:
+    - `benchTap` for each kind: the retap gate (under and over 500 ms); a decoration the kid can and can't afford; one owned and shown, and one owned and not shown;
+    - a buy takes exactly its price and never goes below 0;
+    - the subscriber with a stand-in DOM: one stand per `DECOR` entry, the plates' looks by gears and by the record, nothing rebuilt on a re-render;
+    - screens.js maps `'lab'` and `fades` into and out of it;
+    - `MUSIC_SCREENS.lab`.
+  - Docs:
+    - DESIGN.md: "Other screens (interim)" (the lab screen and its taps), the Exception line (the bench's plates), "Header" (the gear counter also on the lab screen).
+    - PROGRESSION.md: "Principles" and "Guardrails, Two rewards, two jobs" (gears are spent on boosts and lab decorations); "Build decisions", Theme keys ("Gears stay for boosts only" becomes "a theme is not bought with gears").
+    - CLAUDE.md:
+      - a `labview.js` bullet;
+      - the ids `screen-lab`, `lab-btn`, `lab-back-btn`, `lab-bench`, `lab-decor`;
+      - "Product rules", Rewards (gears spent only on boosts and lab decorations);
+      - the keys.js bullet's "Gears stay for boosts only" (as in PROGRESSION.md).
+  - Screenshots at 360x740:
+    - `lab-theme-btn.png`: the theme screen with the lab button.
+    - `lab-shop.png`: the lab with 25 gears: some plates lit, some dark, one decoration owned and shown.
+    - `lab-preview.png`: a preview in its spot.
+    - `lab-buy.png`: mid-flight to its spot, the counter flipping down.
+    - `lab-bought.png`.
+    - `lab-broke.png`: the counter's flicker.
+    - `lab-shop-640.png` at 360x640.
+    - The page's scroll size during a buy, read on every frame, stated.
+    - Checklist passes; B-243's `menu-theme.png` unchanged apart from the new button.
+
+### B-254 The day's box on the theme screen
+- why: a gift that waits for the kid each day they play is a reason to come back tomorrow, and seeing the streak's lamps light up once a day makes days in a row feel like something (ROADMAP M11: "The daily surprise box", "A gentle streak").
+- needs: B-250, B-253.
+- acceptance:
+  - **The box** `#day-box` (new id) sits at the right end of the theme screen's top row (`.theme-top`), after the key holder; the player's name is cut with an ellipsis to make room. It is 56px, drawn in code: crate.js's wood, brass corners and rivets, and a brass latch with a round lamp. It is a button with an `aria-label` only. Its look follows daily.js `boxState`:
+    - `waiting`: the lamp dark, the box still. A tap rattles it (±4° twice, 300 ms) with two dull wooden knocks, and nothing else.
+    - `ready`: the lamp lit amber, an amber glow round the box, and every 3 s a rock like a padlock's (keys). On a day that is a multiple of `BOX.week` it is trimmed in amber bands with a small star on its lid.
+    - `opened`: the lid open, the box empty and dimmed to 0.6. It takes no tap.
+  - **The opening** plays in `#day-gift` (new id): a fixed host in the scene's column, `overflow: hidden`, under the frame, as `#newgame` is. It takes about 2.6 s (`DAY_BOX`, starting values in DECISIONS):
+    - A light scrim. The box flies from its spot to the middle and grows to 120px (400 ms).
+    - Under it, a brass strip of 7 day lamps lights them one by one up to today's place in the streak's week, `(n − 1) mod 7 + 1`, 70 ms apart, each with a ping. The 7th lamp is bigger and carries a star. Today's lamp flares (1.6x and a ring).
+    - The box shakes, and its lid bursts off with a glow and sparks.
+    - The gift rises out of the box, hangs a moment and flies to where it goes:
+      - gears: cogs, one per gear, to the header's gear counter, its count flipping up with B-246's clinks;
+      - a spare bulb: the TV bulb's look, lit, into the player's picture button, with a short power-up;
+      - a decoration: its drawing (decor.js) to the lab button, which pops.
+    - The scrim fades, and the box is back in its spot, open.
+    - A tap skips to the end. Reduced motion: fades only.
+  - **The gift is saved at the tap that opens the box**, so a reload mid-moment loses nothing. main.js `onDayBox`, on a ready box only:
+    - picks the gift with daily.js `giftFor`, with the player's spares (bulbs.js `load`) and lab.js `notOwned`;
+    - applies it through one of gears.js `add`, bulbs.js `addSpare` (new: one more spare, at most `SPARE_MAX`; bulbs.js stays the only writer of its key) or lab.js `afterGive` and `save`;
+    - then calls daily.js `open`.
+    - `state.dayGift` (`{ gift, run }`) plays the moment. It is cleared when the moment ends, on a tap, or when the screen is left.
+  - **The robot.** character.js decides his moments and menurobot.js plays them:
+    - `boxReady`, as the theme screen shows a ready box (after `greet` when both come): happy eyes, eyebrows up, a pop, and his tutorial point up at the box.
+    - `boxOpen`, as it opens: themeOpen's gasp and pop, then happy eyes.
+    - On a gears gift he says a clip of pool `gear` (2 clips, unused until now; tier always). No other line, and no new line. The `gear` line in BACKLOG "Later / not now" goes, as `stage`'s did with B-244.
+  - **Sounds**, made in code (audio.js `DAY_SFX`, through `SFX_GAIN`, kept in `live` as `'day'` so the mute stops them; a skip stops them):
+    - the waiting box's knocks;
+    - a sine ping per lamp, a step higher each time, and a bright two-note chord for the 7th;
+    - crate.js's burst for the lid;
+    - for a bulb gift, B-244's power-up, shortened;
+    - for a decoration gift, a sparkle: a quick rising triangle arpeggio.
+  - **Pure parts, tested through `node`:**
+    - `DAY_BOX`: the moment's order and times;
+    - the lamps lit by the streak;
+    - where each gift flies;
+    - the sounds' schedule;
+    - `addSpare`, which never goes over `SPARE_MAX`;
+    - `onDayBox` applies exactly one gift, and only to a ready box;
+    - the subscriber with a stand-in DOM plays once per run and never on a re-render;
+    - `boxReady` and `boxOpen` are chosen as above, and `gear` is now in `linePools`.
+  - Docs:
+    - DESIGN.md: "Other screens (interim)" (the box, its looks, the opening), an Exception line (the box and the lamps' strip, drawn in code), "Sound" (the box's sounds).
+    - CHARACTER.md: the moment map gets Box ready and Box opened; `gear` leaves "Pools not wired yet".
+    - PROGRESSION.md: "Coming back" (where the box is and what opening it shows).
+    - CLAUDE.md: a `daybox.js` bullet; the ids `day-box`, `day-gift`; bulbs.js `addSpare`; audio.js `DAY_SFX`.
+  - Screenshots at 360x740:
+    - `box-waiting.png`;
+    - `box-ready.png`: the robot pointing at it;
+    - `box-lamps.png`: mid-moment, a third day in a row, its lamp flaring;
+    - `box-gears.png`: cogs flying to the counter;
+    - `box-bulb.png`;
+    - `box-decor.png`;
+    - `box-week.png`: a 7th day, the trimmed box and the 7th lamp;
+    - `box-opened.png`;
+    - `box-reduced.png`;
+    - `box-ready-640.png` at 360x640;
+    - the page's scroll size during the moment, read on every frame, stated.
+    - Checklist passes.
+
+### B-255 The first time: the box, the lab button and the bench show themselves
+- why: the kids can't read, so the first box, the first decoration they can afford and the lab's two taps to buy must show themselves without words, as a new game's demo does (B-237, B-241; ROADMAP M11).
+- needs: B-253, B-254.
+- acceptance:
+  - **Something new to buy.** The lab button glows (a can-open card's amber pulse, 1.2 s) while a decoration the player doesn't own costs no more than their gears, and more than the gears they had at their last lab visit.
+    - lab.js `seenGears` is saved as the lab screen shows. The rule is pure: `newToBuy(record, gears)`.
+    - So the glow means "something new", not "always".
+  - **His point at the lab button.** The first time it glows for a player, on the theme screen he points at it: `labNudge`, happy eyes, a pop, his point toward the button held 2.4 s, no line. Once per player (lab.js `nudged`).
+  - **The first box.** The first time a player's box is ready (daily.js `boxes` is 0), coach.js's ghost mitten taps it on a loop (`COACH.box`, starting values) until the kid taps it. Its taps only show. Reduced motion: the mitten stays still on the box, fading in and out.
+  - **The first lab visit with something to buy.** The mitten taps the cheapest affordable decoration twice, the preview and then the buy, on a loop, until the kid taps any decoration. Its taps only show: the gears and the choice are the kid's. Once per player (lab.js `coached`).
+  - Pure parts tested through `node`:
+    - `newToBuy`: nothing owned; gears at `seenGears`; gears above it; all owned;
+    - the once-per-player flags, kept apart per player;
+    - the coach steps `boxCoach(state)` and `labCoach(state)`.
+  - Docs: DESIGN.md "Tutorial" (the box's and the bench's mitten); CHARACTER.md (a Lab nudge row); CLAUDE.md, the coach.js and lab.js bullets.
+  - Screenshots at 360x740:
+    - `lab-glow.png`: the lab button glowing, the robot pointing at it;
+    - `box-coach.png`;
+    - `lab-coach.png`: the mitten on its second tap.
+    - Checklist passes.
+
 ## Later / not now
 - Boss: show the kid once that a second tap calls a fake (the robot's ghost mitten taps a word card twice the first time a boss deals fakes); B-234 ships without it.
 - Robot says the chunks of a broken word ("heli… copter!") while the brass joint glows; needs the new voice clips (B-213 ships without it).

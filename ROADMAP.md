@@ -67,7 +67,7 @@ often played silently in public). Then screw moves to stage 3.
 - The robot on the theme, round-end and stage screens (he is only on the
   play screen today).
 
-### M11 — Coming back tomorrow
+### M11 — Coming back tomorrow (in the backlog: B-250 to B-255)
 - The daily surprise box (approved 2026-11-02): once a day, a box on the
   theme screen opens to a small gift (gears, a spare bulb, a sticker, a
   decoration for the lab).
