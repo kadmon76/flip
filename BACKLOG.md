@@ -1016,6 +1016,7 @@ Decided by the human on 2026-12-16, after he and his kid played the preview. Thr
     - The tap rules: next letter, the tray, chain snaps, a snap when a new word starts, the tray size from the bulbs (3 and 4), fail when full, a clean word, missed words on a fail.
   - Docs: PROGRESSION.md "Games" (the new rules, in place of M8a's); CLAUDE.md (screw.js's, screwview.js's, screwfx.js's and coach.js's bullets, and "Product rules": the screw puzzle's tray is its bulbs, no hint or reveal); DESIGN.md (the board and the tray).
   - Screenshots at 360x740: `screw-start.png` (the board, see-through plates), `screw-tray.png` (2 letters in the tray, 2 bulbs off), `screw-snap.png` (a letter snapping from the tray), `screw-plate-falling.png`, `screw-last-slot.png` (one tray slot left, pulsing), `screw-fail.png`, `screw-demo.png`. Checklist passes; `play-empty.png` (classic) unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/148
 
 ### B-249 The part goes into its machine
 - why: on the boss's win card, the part is a small brass shape nobody recognises, and nothing ties it to a machine (human, 2026-12-16: "show the machine and the part fill the machine"). The machine stays still until all its parts are in.
