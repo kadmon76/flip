@@ -1151,6 +1151,7 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
     - `decorSvg` for every id: one `<svg>` with a viewBox, no `<text>`, colours only through classes; every `.dc-*` rule in game.css uses palette colours (GameCssPaletteTests).
   - Docs: DESIGN.md gets an Exception line (the decorations, drawn in code until a design pass); CLAUDE.md gets `lab.js` and `decor.js` bullets.
   - Screenshots: `decor-sheet.png`, a contact sheet of the 12 at their spot sizes and at 2x on the bench's colour, from a throwaway page outside the repo (not committed). No game screen changes: the checklist's `play-empty.png` is unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/151
 
 ### B-252 Decorations in the lab on the play screen
 - why: a decoration is worth having only where the kid spends their time, on the play screen around the TV. It should also cheer with them when they get a word right (ROADMAP M11).
