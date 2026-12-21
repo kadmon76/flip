@@ -31,7 +31,11 @@
 //     its pitch a little different each time), the dud latch of a boost
 //     the kid can't afford (the same), the fizzle of a bulb going off
 //     (bulbOut, in time with feedback.js's flicker) and the clink of each
-//     cog landing in the gear counter (celebrate.js calls cogSound);
+//     cog landing in the gear counter (celebrate.js calls cogSound); and
+//     the lab screen's shop (BACKLOG B-253, labview.js calls shopSound):
+//     a cash register's bell on a buy, the clack as a decoration lands in
+//     its spot, a soft whoosh as one comes down, the dud latch when the
+//     kid can't afford one (stopShopSound when the lab is left);
 //   - the TV's tune-in hiss and channel click (BACKLOG B-214): made in
 //     code, no sound file (hiss), played when tv.js starts a tune-in;
 //   - the win's chime (BACKLOG B-227): two bright notes made in code, no
@@ -107,8 +111,9 @@
 //     a walking plucked bass, brushes, a theremin's tune on bars 5-8),
 //     queued a little ahead on the context's clock (musicEvents, the
 //     scheduler) so it never drifts or gaps, every source through its one
-//     gain. Its level by screen (MUSIC, musicLevel: the menu screens',
-//     a third of it under play, off on the boss screen), fading between
+//     gain. Its level by screen (MUSIC, musicLevel: the menu screens' and
+//     the lab screen's (B-253), a third of it under play, off on the boss
+//     screen), fading between
 //     them; it ducks under his voice and the word (duckLevel); it starts
 //     with the first gesture, fading in, and holds while the page is
 //     hidden. Its own toggle is state.music (localStorage `flip.music`,
@@ -171,12 +176,13 @@ export const MANIFEST_URL = `${VOICE_BASE}manifest.json`;
 // (B-237), the runner's (B-240), a stage cleared's power-up and the
 // thief's cackle (B-244), and the lab's (B-246, `lab`: the clack of a
 // block into a slot, the dud latch, a bulb's fizzle; `cogs`: the clinks of
-// the cogs landing in the gear counter). `clack`, `latch` and `fanfare`
+// the cogs landing in the gear counter; `shop`: the lab screen's bell,
+// clack, whoosh and latch, B-253). `clack`, `latch` and `fanfare`
 // are also the moments' sounds (MOMENTS[moment].sound), all of them
 // effects since B-246 (the prototype clips are gone). The music (B-245;
 // made in code) is no voice either: it plays under everything, ducking
 // under his voice and the word.
-export const CHANNEL = { hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', stage: 'fx', music: 'fx', lab: 'fx', cogs: 'fx', clack: 'fx', latch: 'fx', word: 'voice', line: 'voice' };
+export const CHANNEL = { hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', stage: 'fx', music: 'fx', lab: 'fx', cogs: 'fx', shop: 'fx', clack: 'fx', latch: 'fx', word: 'voice', line: 'voice' };
 
 // The TV's tune-in hiss (BACKLOG B-214, design/reference/tv-motion.html
 // hiss()): white noise `tail` s longer than the hiss, its first samples
@@ -739,6 +745,14 @@ export const MACHINE_SFX = {
 //           second lower
 //   clink   a cog landing in the gear counter (celebrate.js cogSounds, as
 //           its digit flips): two sine pings, about 1.9 and 2.9 kHz, 80 ms
+//   bell    a decoration bought on the lab screen (BACKLOG B-253,
+//           labview.js planOf, as the tap buys it): a 1960s cash
+//           register's bell, a short bright noise click (its drawer's
+//           catch, 15 ms) under two sine pings, 2.1 and 3.2 kHz, ringing
+//           out over about 250 ms (the higher one shorter and quieter)
+//   whoosh  a decoration coming down from its spot to the bench (the same):
+//           soft band-passed noise sweeping down from 1.6 kHz to 450 Hz,
+//           220 ms
 // LAB_GAIN is under SFX_GAIN (0.55), as the screw puzzle's and the
 // runner's, so they stay quiet next to his voice.
 export const LAB_GAIN = 0.35;
@@ -795,6 +809,14 @@ export const LAB_SFX = {
     clink(k, t) {
         k.tone(t, { type: 'sine', f0: 1900, dur: 0.08, peak: 0.22, a: 0.002 });
         k.tone(t, { type: 'sine', f0: 2900, dur: 0.08, peak: 0.12, a: 0.002 });
+    },
+    bell(k, t) {
+        k.noise(t, { dur: 0.015, peak: 0.3, type: 'highpass', f: 3500 });
+        k.tone(t + 0.004, { type: 'sine', f0: 2100, dur: 0.25, peak: 0.3, a: 0.002 });
+        k.tone(t + 0.004, { type: 'sine', f0: 3200, dur: 0.18, peak: 0.15, a: 0.002 });
+    },
+    whoosh(k, t) {
+        k.noise(t, { dur: 0.22, peak: 0.24, type: 'bandpass', f: 1600, f1: 450, q: 0.9 });
     },
 };
 
@@ -1189,13 +1211,15 @@ export const MUSIC = {
     late: 0.2,
 };
 
-// Which of MUSIC's levels each screen plays at (state.screen).
+// Which of MUSIC's levels each screen plays at (state.screen); the lab
+// screen (BACKLOG B-253, the shop) is a menu screen's.
 export const MUSIC_SCREENS = {
     start: 'menu',
     theme: 'menu',
     stages: 'menu',
     'round-end': 'menu',
     gallery: 'menu',
+    lab: 'menu',
     play: 'play',
     boss: 'boss',
 };
@@ -2365,8 +2389,9 @@ export function stopMachineSound() {
 // Play `schedule` ([[name, at s from now, ...args]]) of LAB_SFX, each at
 // its time through one gain of LAB_GAIN, every source joining the playing
 // ones as `kind` until it ends, so the mute stops it: 'lab' (the clack, the
-// latch, the fizzle) or 'cogs' (the clinks, which stop when the word is
-// left, stopCogSound). Effects: they may overlap anything, his voice too,
+// latch, the fizzle), 'cogs' (the clinks, which stop when the word is
+// left, stopCogSound) or 'shop' (the lab screen's, BACKLOG B-253, which
+// stop when the lab is left, stopShopSound). Effects: they may overlap anything, his voice too,
 // and cut nothing. Muted or before the first gesture: nothing. They play
 // under reduced motion too.
 function labPlay(schedule, kind) {
@@ -2419,6 +2444,24 @@ export function cogSound(schedule) {
 export function stopCogSound() {
     for (const entry of [...live]) {
         if (entry.kind === 'cogs') stopSource(entry);
+    }
+}
+
+// The lab screen's shop (BACKLOG B-253; labview.js calls it with its
+// plan's `sounds`, planOf, as a tap buys, puts up or takes down a
+// decoration, or finds too few gears): the bell, the clack as a
+// decoration lands in its spot, the whoosh as one comes down, the dud
+// latch; each at its time, kept in `live` as 'shop' so the mute stops it.
+// They play under reduced motion too.
+export function shopSound(schedule) {
+    labPlay(schedule, 'shop');
+}
+
+// The shop's sounds still due stop (the lab left, or a new tap settling
+// the motion before: labview.js settle).
+export function stopShopSound() {
+    for (const entry of [...live]) {
+        if (entry.kind === 'shop') stopSource(entry);
     }
 }
 

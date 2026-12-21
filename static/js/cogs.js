@@ -6,8 +6,8 @@
 // module and game.css's "Gear counter" rules.
 // Three places, each a host element in the template that this render
 // fills (the cog once, then the count):
-//   - #theme-gears, in the header, shown on the theme screen only: the
-//     kid's gears (state.gears);
+//   - #theme-gears, in the header, shown on the theme screen and the lab
+//     screen (BACKLOG B-253, the shop): the kid's gears (state.gears);
 //   - #console-gears, on the play screen's console between the speaker
 //     and the dome, the face of the boost button (BACKLOG B-219; on or
 //     off and its taps are boosttray.js's and main.js's): the kid's gears;
@@ -19,7 +19,9 @@
 // It renders from state on every render and never mutates state.
 // celebrate.js flies small cogs (cog()) from the TV to the console's
 // counter on a correct word and, as they land, flips its count up
-// (showCount), holding the count from before the word until then.
+// (showCount), holding the count from before the word until then; on the
+// lab screen labview.js flies cogs out of the header's counter on a buy,
+// its count flipping down as they leave (BACKLOG B-253).
 
 import { renderFlaps } from './flaps.js';
 import { roundGears } from './gears.js';
@@ -101,7 +103,7 @@ export function renderGears(state) {
         rendered.set(host, text);
         showCount(host, text);
     };
-    if (state.screen === 'theme') show('theme-gears', countText(state.gears));
+    if (state.screen === 'theme' || state.screen === 'lab') show('theme-gears', countText(state.gears));
     else if (state.screen === 'play') show('console-gears', countText(state.gears));
     else if (state.screen === 'round-end') show('round-gears', `+${roundGears(state.round.results)}`);
     else if (state.screen === 'boss' && state.boss) {

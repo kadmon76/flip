@@ -1247,6 +1247,7 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
     - `lab-shop-640.png` at 360x640.
     - The page's scroll size during a buy, read on every frame, stated.
     - Checklist passes; B-243's `menu-theme.png` unchanged apart from the new button.
+- status: done: https://github.com/kadmon76/flip/pull/153
 
 ### B-254 The day's box on the theme screen
 - why: a gift that waits for the kid each day they play is a reason to come back tomorrow, and seeing the streak's lamps light up once a day makes days in a row feel like something (ROADMAP M11: "The daily surprise box", "A gentle streak").

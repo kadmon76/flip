@@ -1,5 +1,6 @@
 // gears.js — the kid's gears (BACKLOG B-218, PROGRESSION.md "Gears"):
-// earned only by playing, never lost, spent only on boosts (B-219). A
+// earned only by playing, never lost, spent only on boosts (B-219) and
+// the lab's decorations (BACKLOG B-253, the lab screen's shop). A
 // correct word earns GEARS.correct (1), a clean one GEARS.clean (1) more,
 // and a round that reaches the round-end screen GEARS.round (2).
 // Persisted in localStorage `flip.gears.v1`, read and written only here,
@@ -15,7 +16,9 @@
 // round left with the back button keeps them (B-201 takes back only that
 // round's stickers), and the round's GEARS.round in onNext's round-end
 // branch. A boost (BACKLOG B-219, boost.js COSTS) takes its gears when it
-// happens (spend), the only way gears leave: mistakes never cost any.
+// happens (spend), and so does a decoration bought on the lab screen
+// (BACKLOG B-253, lab.js DECOR's price), the only ways gears leave:
+// mistakes never cost any.
 // main.js keeps a copy of the count in state.gears (load() at start-up,
 // add()'s or spend()'s return after each add or spend), from which the
 // gear counters render (cogs.js).

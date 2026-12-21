@@ -2508,11 +2508,13 @@ class AudioTests(TestCase):
         # (B-240) and a stage cleared's (B-244); the music (B-245) is no
         # voice either; the lab's (B-246: `lab`, the clack, the latch and
         # the fizzle; `cogs`, the clinks; `clack` and `latch` the moments'
-        # sounds) are effects, and his voice has no prototype pool any more
+        # sounds) are effects, and his voice has no prototype pool any more;
+        # the lab screen's shop (B-253: `shop`, the bell, the clack, the
+        # whoosh and the latch) is an effect too
         self.assertEqual(self.run_node("out(a.CHANNEL);"),
                          {'hiss': 'fx', 'chime': 'fx', 'sfx': 'fx', 'fanfare': 'fx', 'boss': 'fx', 'screw': 'fx',
                           'crate': 'fx', 'runner': 'fx', 'stage': 'fx', 'music': 'fx', 'lab': 'fx', 'cogs': 'fx',
-                          'clack': 'fx', 'latch': 'fx', 'word': 'voice', 'line': 'voice'})
+                          'shop': 'fx', 'clack': 'fx', 'latch': 'fx', 'word': 'voice', 'line': 'voice'})
 
     def test_mute_flag_is_remembered_in_flip_muted(self):
         self.assertEqual(self.run_node(
@@ -3415,8 +3417,9 @@ class StageTests(TestCase):
         theme = html[html.index('<div id="screen-theme"'):html.index('<div id="screen-stages"')]
         self.assertLess(theme.index('id="theme-buttons"'), theme.index('<div class="actions">'))
         actions = theme[theme.index('<div class="actions">'):]
-        # the switch-player button first, top left (2026-10-24)
-        self.assertEqual(re.findall(r'<button id="([^"]+)"', theme), ['player-btn', 'stickers-btn'])
+        # the switch-player button first, top left (2026-10-24); the lab
+        # button right of the sticker book's (BACKLOG B-253)
+        self.assertEqual(re.findall(r'<button id="([^"]+)"', theme), ['player-btn', 'stickers-btn', 'lab-btn'])
         self.assertIn('id="stickers-btn"', actions)
         self.assertNotIn('aria-pressed', theme)
 
@@ -8930,10 +8933,13 @@ class GearsTests(TestCase):
         self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", template).group(1)), 31)
 
     def test_the_header_counter_shows_on_the_theme_screen_only(self):
+        # and on the lab screen, whose header is the theme screen's (BACKLOG
+        # B-253)
         self.assertIn('display: none;', self.rule('.header-gears'))
         self.assertIn('display: flex;', self.rule('body[data-screen="theme"] .header-gears'))
+        self.assertIn('display: flex;', self.rule('body[data-screen="lab"] .header-gears'))
         shown = re.findall(r'\n([^{}\n]*\.header-gears[^{}\n]*?)\s*{[^}]*display: (?!none)', self.css())
-        self.assertEqual(shown, ['body[data-screen="theme"] .header-gears'])
+        self.assertEqual(shown, ['body[data-screen="theme"] .header-gears', 'body[data-screen="lab"] .header-gears'])
         self.assertIn('pointer-events: none;', self.rule('.gear-counter'))
 
     def test_the_console_counter_sits_between_the_tap_areas_inside_the_console(self):
@@ -19459,12 +19465,13 @@ class ScreenFadeTests(TestCase):
     Web Animations; none between the play screen and the boss, none on a
     re-render of the same screen, the same under reduced motion. Its pure
     part (FADE, fades) and renderScreens with a stand-in DOM run through
-    node."""
+    node. The lab screen (BACKLOG B-253, 'lab', #screen-lab) fades as any
+    other."""
 
     ROOT = Path(__file__).resolve().parent.parent
     JS = ROOT / 'static' / 'js'
-    SCREENS = ['start', 'theme', 'stages', 'play', 'round-end', 'gallery', 'boss']
-    IDS = ['screen-start', 'screen-theme', 'screen-stages', 'screen-play', 'screen-round-end', 'screen-gallery']
+    SCREENS = ['start', 'theme', 'stages', 'play', 'round-end', 'gallery', 'boss', 'lab']
+    IDS = ['screen-start', 'screen-theme', 'screen-stages', 'screen-play', 'screen-round-end', 'screen-gallery', 'screen-lab']
 
     def run_node(self, body):
         if shutil.which('node') is None:
@@ -19509,7 +19516,7 @@ class ScreenFadeTests(TestCase):
             f"const S = {json.dumps(self.SCREENS)};"
             "out({ pairs: S.flatMap((a) => S.map((b) => [a, b, M.fades(a, b)])),"
             " first: S.map((b) => [M.fades(null, b), M.fades(undefined, b)]) });")
-        self.assertEqual(len(res['pairs']), 49)
+        self.assertEqual(len(res['pairs']), 64)
         scene = {'play', 'boss'}
         for prev, now, fades in res['pairs']:
             want = prev != now and not (prev in scene and now in scene)
@@ -19527,7 +19534,7 @@ class ScreenFadeTests(TestCase):
 
     def test_it_fades_once_per_change_and_never_on_a_re_render(self):
         seq = ['start', 'start', 'theme', 'theme', 'stages', 'play', 'play', 'boss', 'boss', 'play', 'round-end',
-               'round-end', 'stages', 'boss', 'stages', 'gallery', 'gallery', 'theme', 'start']
+               'round-end', 'stages', 'boss', 'stages', 'gallery', 'gallery', 'theme', 'lab', 'lab', 'theme', 'start']
         res = self.run_node(
             f"const seq = {json.dumps(seq)};"
             "const steps = seq.map((screen) => { M.renderScreens({ screen, round: { game: 'classic' } });"
@@ -19535,23 +19542,23 @@ class ScreenFadeTests(TestCase):
             "   hidden: ids.filter((id) => els[id].style.display === 'none').length, screen: document.body.dataset.screen }; });"
             "out({ steps, frames: fadesLog.map((a) => a.frames), opts: fadesLog.map((a) => a.opts),"
             " cancelled: fadesLog.map((a) => a.cancelled) });")
-        want = [1, 1, 2, 2, 3, 4, 4, 4, 4, 4, 5, 5, 6, 7, 8, 9, 9, 10, 11]
+        want = [1, 1, 2, 2, 3, 4, 4, 4, 4, 4, 5, 5, 6, 7, 8, 9, 9, 10, 11, 11, 12, 13]
         self.assertEqual([s['fades'] for s in res['steps']], want)
         # the new screen is shown at once, every other one hidden, at every
         # render (fade or not); 'boss' shows #screen-play
         shown = {'start': 'screen-start', 'theme': 'screen-theme', 'stages': 'screen-stages', 'play': 'screen-play',
-                 'round-end': 'screen-round-end', 'gallery': 'screen-gallery', 'boss': 'screen-play'}
+                 'round-end': 'screen-round-end', 'gallery': 'screen-gallery', 'boss': 'screen-play', 'lab': 'screen-lab'}
         for screen, step in zip(seq, res['steps']):
             self.assertEqual(step['shown'], [shown[screen]], screen)
             self.assertEqual(step['hidden'], len(self.IDS) - 1, screen)
             self.assertEqual(step['screen'], screen)
         # each fade: the veil from opaque to clear in FADE.ms, ease-out,
         # with no fill (at its end the CSS's clear veil is back)
-        self.assertEqual(res['frames'], [[{'opacity': 1}, {'opacity': 0}]] * 11)
-        self.assertEqual(res['opts'], [{'duration': 200, 'easing': 'ease-out'}] * 11)
+        self.assertEqual(res['frames'], [[{'opacity': 1}, {'opacity': 0}]] * 13)
+        self.assertEqual(res['opts'], [{'duration': 200, 'easing': 'ease-out'}] * 13)
         # a fade still running is dropped as the next starts (so a quick
         # second change jumps back to opaque); the last one runs
-        self.assertEqual(res['cancelled'], [True] * 10 + [False])
+        self.assertEqual(res['cancelled'], [True] * 12 + [False])
 
     def test_the_first_render_fades_and_the_body_hooks_stay(self):
         # the page's first render (main.js, the start screen) fades; the
@@ -20630,8 +20637,9 @@ class MusicTests(TestCase):
         self.assertEqual((music['duck'], music['duckDown'], music['duckUp']), (0.35, 0.12, 0.6))
         self.assertEqual((music['ahead'], music['tickMs'], music['late']), (0.1, 25, 0.2))
         self.assertLess(music['tickMs'] / 1000, music['ahead'])         # it looks more often than it queues ahead
+        # the lab screen (BACKLOG B-253, the shop) plays at the menu level
         self.assertEqual(screens, {'start': 'menu', 'theme': 'menu', 'stages': 'menu', 'round-end': 'menu',
-                                   'gallery': 'menu', 'play': 'play', 'boss': 'boss'})
+                                   'gallery': 'menu', 'lab': 'menu', 'play': 'play', 'boss': 'boss'})
 
     def test_the_score_is_the_lab_radio(self):
         score, loop_len, bar_len, hz = self.run_node(
@@ -21153,7 +21161,8 @@ class LabSoundTests(TestCase):
         self.assertEqual(gain, 0.35)
         self.assertLess(gain, sfx_gain)                     # quietly next to his voice
         self.assertEqual(pitch, 0.04)
-        self.assertEqual(names, ['clack', 'fizzle', 'latch', 'clink'])
+        # the lab screen's bell and whoosh (BACKLOG B-253) after B-246's
+        self.assertEqual(names, ['clack', 'fizzle', 'latch', 'clink', 'bell', 'whoosh'])
         self.assertEqual([lab, cogs], ['fx', 'fx'])          # effects, never his voice
 
     def test_the_clack(self):
@@ -22824,9 +22833,10 @@ class LabDecorTests(TestCase):
         self.assertIn('store.getItem(keyOf(KEY))', code)
         self.assertIn('store.setItem(keyOf(KEY), JSON.stringify(r));', code)
         # read by the play screen's decorations (B-252: main.js keeps load()
-        # in state.lab, decorview.js draws them); B-253 and B-254 add theirs
+        # in state.lab, decorview.js draws them) and the lab screen's shop
+        # (B-253, labview.js); B-254 adds its own
         users = sorted(p.name for p in self.JS.glob('*.js') if "from './lab.js'" in p.read_text())
-        self.assertEqual(users, ['decorview.js', 'main.js'])
+        self.assertEqual(users, ['decorview.js', 'labview.js', 'main.js'])
 
     # --- the drawings ---
 
@@ -23394,3 +23404,615 @@ class DecorViewTests(TestCase):
         correct = feedback[feedback.index('- Correct:'):]
         self.assertIn("each decoration in the lab plays its reaction once", correct)
         self.assertIn('B-252', correct)
+
+
+class LabShopTests(TestCase):
+    """The lab screen, the shop (BACKLOG B-253; ROADMAP M11): #lab-btn on
+    the theme screen opens #screen-lab, the play scene with its TV off, its
+    decorations up in their spots (#lab-decor) and the bench as the shop
+    (#lab-bench, labview.js): the twelve of lab.js DECOR in four columns,
+    one per spot, the cheapest at the top, each on a price plate (lit when
+    the kid can afford it, dark and dimmed when not) or a plain one once
+    owned, the one shown faded. Taps (labview.js benchTap, pure; main.js
+    onLabTap): a preview, a buy after RETAP_MS (gears.js spend, lab.js
+    afterBuy), too few gears, a placing, a taking down. labview.js's pure
+    part, main.js's taps with stand-ins and the subscriber with a stand-in
+    DOM run through node; the sounds (audio.js bell, whoosh, shopSound) with
+    LabSoundTests' kit and stand-in context; the template, the CSS and the
+    docs in the source."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+    IDS = ['books', 'fern', 'rocket', 'duck', 'cactus', 'bobble', 'goldfish', 'snowglobe', 'lavalamp', 'gumball', 'radio', 'trophy']
+
+    # LabSoundTests' recording kit and stand-in context
+    LAB = LabSoundTests.LAB
+    pure = LabSoundTests.pure
+    play = LabSoundTests.play
+
+    def run_node(self, body, pre=''):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            + pre
+            + f"const L = await import('{(self.JS / 'lab.js').as_uri()}');"
+            + f"const V = await import('{(self.JS / 'labview.js').as_uri()}');"
+            + "const rec = (owned, placed = {}) => ({ owned, placed });"
+            + body
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def function(self, name, file='main.js'):
+        js = self.code(file)
+        start = re.search(rf'\n(export )?(async )?function {name}\(', js).start()
+        return js[start:js.index('\n}\n', start) + 2]
+
+    def css(self):
+        return re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+
+    def rule(self, selector):
+        m = re.search(r'(?:^|\})\s*' + re.escape(selector) + r'\s*\{([^}]*)\}', self.css())
+        self.assertIsNotNone(m, selector)
+        return m.group(1)
+
+    # --- the taps (pure) ---
+
+    def test_bench_tap_for_each_kind(self):
+        res = self.run_node(
+            "const r = rec(['books', 'goldfish'], { benchL: 'books' });"
+            "const p = { id: 'fern', at: 1000 };"
+            "out([V.RETAP_MS,"
+            # not owned: the first tap previews it; another one previewed: it previews this one
+            " V.benchTap(r, 25, null, 'fern', 1000), V.benchTap(r, 25, { id: 'duck', at: 0 }, 'fern', 5000),"
+            # the second tap on it: under 500 ms nothing, from 500 ms a buy
+            " V.benchTap(r, 25, p, 'fern', 1001), V.benchTap(r, 25, p, 'fern', 1499), V.benchTap(r, 25, p, 'fern', 1500), V.benchTap(r, 25, p, 'fern', 9000),"
+            # can and can't afford: its price exactly, one gear short, none
+            " V.benchTap(r, 20, p, 'fern', 1600), V.benchTap(r, 19, p, 'fern', 1600), V.benchTap(r, 0, p, 'fern', 1600),"
+            # a fast double tap that is too dear still does nothing
+            " V.benchTap(r, 0, p, 'fern', 1200),"
+            # owned and shown: down; owned and not shown: up to its spot (also while another is previewed)
+            " V.benchTap(r, 25, null, 'books', 0), V.benchTap(r, 25, null, 'goldfish', 0), V.benchTap(r, 0, p, 'goldfish', 1100),"
+            # not in the catalogue, or a broken preview time
+            " V.benchTap(r, 25, null, 'dragon', 0), V.benchTap(r, 25, { id: 'fern', at: NaN }, 'fern', 9000), V.benchTap(null, 25, null, 'fern', 0)]);")
+        retap, *kinds = res
+        self.assertEqual(retap, 500)
+        self.assertEqual([k['kind'] for k in kinds],
+                         ['preview', 'preview', 'none', 'none', 'buy', 'buy', 'buy', 'broke', 'broke', 'none',
+                          'down', 'place', 'place', 'none', 'none', 'preview'])
+
+    def test_a_tap_on_a_spot(self):
+        res = self.run_node(
+            "const r = rec(['books', 'goldfish'], { benchL: 'books' });"
+            "out([['benchL', 'tvL', 'tvR', 'benchR', 'shelf'].map((s) => V.spotTarget(r, null, s)),"
+            " ['benchL', 'tvL', 'tvR'].map((s) => V.spotTarget(r, { id: 'fern', at: 0 }, s)),"
+            " ['tvL', 'tvR'].map((s) => V.spotTarget(r, { id: 'duck', at: 0 }, s)), V.spotTarget(r, { id: 'dragon', at: 0 }, 'benchL')]);")
+        shown, fern, duck, bad = res
+        self.assertEqual(shown, ['books', None, None, None, None])     # only a spot with something up takes a tap
+        self.assertEqual(fern, ['fern', None, None])                  # the preview there counts as a tap on it
+        self.assertEqual(duck, ['duck', None])
+        self.assertEqual(bad, 'books')
+
+    # --- the bench (pure) ---
+
+    def test_the_stands_and_their_plates(self):
+        res = self.run_node(
+            "const r = rec(['books', 'goldfish'], { benchL: 'books' });"
+            "out([V.standsOf(r, 25, { id: 'fern', at: 0 }), V.standsOf(r, 12, null).map((s) => s.plate), V.standsOf(r, 11, null).map((s) => s.plate),"
+            " V.standsOf(r, 30, { id: 'books', at: 0 }).map((s) => s.preview), V.standsOf(null, 0, null).map((s) => s.plate), L.DECOR.map((d) => d.price)]);")
+        stands, at12, at11, owned_preview, empty, prices = res
+        self.assertEqual([s['id'] for s in stands], self.IDS)
+        # four columns, one per spot left to right, the cheapest at the top
+        self.assertEqual([(s['col'], s['row']) for s in stands], [(i // 3, i % 3) for i in range(12)])
+        self.assertEqual([s['spot'] for s in stands], ['benchL'] * 3 + ['tvL'] * 3 + ['tvR'] * 3 + ['benchR'] * 3)
+        self.assertEqual([s['price'] for s in stands], prices)
+        # 25 gears: the 12s and 20s lit, the 30s dark; owned plain; the
+        # one shown and the one previewed
+        self.assertEqual([s['plate'] for s in stands], ['plain', 'lit', 'dark', 'lit', 'lit', 'dark', 'plain', 'lit', 'dark', 'lit', 'lit', 'dark'])
+        self.assertEqual([s['id'] for s in stands if s['owned']], ['books', 'goldfish'])
+        self.assertEqual([s['id'] for s in stands if s['shown']], ['books'])
+        self.assertEqual([s['id'] for s in stands if s['preview']], ['fern'])
+        # its price exactly is enough; one short is not
+        self.assertEqual(at12, ['plain', 'dark', 'dark', 'lit', 'dark', 'dark', 'plain', 'dark', 'dark', 'lit', 'dark', 'dark'])
+        self.assertEqual(at11, ['plain'] + ['dark'] * 5 + ['plain'] + ['dark'] * 5)
+        self.assertEqual(owned_preview, [False] * 12)                 # an owned one is never previewed
+        self.assertEqual(empty, ['dark'] * 12)
+
+    # --- the motion (pure) ---
+
+    def test_the_change_and_its_plan(self):
+        res = self.run_node(
+            "const before = rec(['books', 'goldfish'], { benchL: 'books' });"
+            "const v = (lab, gears = 25, screen = 'lab') => ({ screen, lab, gears });"
+            "const buy = V.changeOf(v(before), v(L.afterBuy(before, 'fern'), 5));"
+            "const buyEmpty = V.changeOf(v(before), v(L.afterBuy(before, 'duck'), 13));"
+            "const place = V.changeOf(v(before), v(L.afterPlace(before, 'goldfish')));"
+            "const down = V.changeOf(v(before), v(L.afterTakeDown(before, 'benchL')));"
+            "const none = [V.changeOf(v(before), v(before)), V.changeOf(v(before, 25, 'theme'), v(L.afterBuy(before, 'fern'))),"
+            " V.changeOf(v(before), v(L.afterBuy(before, 'fern'), 5, 'theme')), V.changeOf(null, v(before)), V.changeOf(v(before), v(rec(['books'], { benchL: 'books' })))];"
+            "out([buy, buyEmpty, place, down, none, V.planOf(buy), V.planOf(buyEmpty), V.planOf(place), V.planOf(down),"
+            " V.planOf(buy, true), V.planOf(down, true), V.planOf(null), V.planOf({ kind: 'swap' }),"
+            " [12, 20, 30, 4, 1, 0, -3, NaN, 100].map(V.cogsFor), V.LAB_FX]);")
+        buy, buy_empty, place, down, none, plan_buy, plan_empty, plan_place, plan_down, reduced_buy, reduced_down, no_plan, bad, cogs, fx = res
+        self.assertEqual(buy, {'kind': 'buy', 'id': 'fern', 'spot': 'benchL', 'before': 'books', 'from': 25, 'to': 5})
+        self.assertEqual(buy_empty, {'kind': 'buy', 'id': 'duck', 'spot': 'tvL', 'before': None, 'from': 25, 'to': 13})
+        self.assertEqual(place, {'kind': 'place', 'id': 'goldfish', 'spot': 'tvR', 'before': None})
+        self.assertEqual(down, {'kind': 'down', 'id': 'books', 'spot': 'benchL', 'before': None})
+        self.assertEqual(none, [None] * 5)
+        # one cog per 4 gears of the price, at most 8
+        self.assertEqual(cogs, [3, 5, 8, 1, 1, 0, 0, 0, 8])
+        F = fx
+        self.assertEqual((F['lift'], F['bob'], F['preview'], F['dear'], F['shown']),
+                         ({'scale': 1.08, 'ms': 120}, {'px': 3, 'ms': 1200}, 0.6, 0.6, 0.35))
+        self.assertEqual((F['up'], F['fade'], F['react']), ({'ms': 300, 'ease': 'back.out(1.4)'}, 200, 600))
+        c = F['cogs']
+        # a buy: the cogs leave the counter one after the other and land on
+        # the plate; then the plate drops away as it flies up (300 ms) to
+        # its spot, lands, and reacts; the one there before comes down
+        self.assertEqual(plan_buy['cogs'], 5)
+        self.assertEqual(plan_buy['cogAt'], [0, 50, 100, 150, 200])
+        self.assertEqual(plan_buy['paid'], 200 + c['fly'])
+        self.assertEqual((plan_buy['plateAt'], plan_buy['upAt'], plan_buy['downAt']), (plan_buy['paid'],) * 3)
+        self.assertEqual(plan_buy['landAt'], plan_buy['upAt'] + 300)
+        self.assertEqual(plan_buy['downEnd'], plan_buy['downAt'] + F['down']['ms'])
+        self.assertTrue(plan_buy['react'])
+        self.assertEqual(plan_buy['length'], plan_buy['landAt'] + 600)
+        self.assertEqual(plan_buy['sounds'], [['bell', 0], ['whoosh', 0.5], ['clack', 0.8]])
+        self.assertEqual((plan_empty['cogs'], plan_empty['downAt'], plan_empty['sounds']), (3, None, [['bell', 0], ['clack', 0.7]]))
+        # a placing: it flies up at once; a taking down: it comes down at once
+        self.assertEqual((plan_place['cogs'], plan_place['plateAt'], plan_place['upAt'], plan_place['landAt'], plan_place['downAt']), (0, None, 0, 300, None))
+        self.assertEqual(plan_place['sounds'], [['clack', 0.3]])
+        self.assertEqual((plan_down['upAt'], plan_down['landAt'], plan_down['downAt'], plan_down['downEnd'], plan_down['react']), (None, None, 0, 300, False))
+        self.assertEqual(plan_down['sounds'], [['whoosh', 0]])
+        # reduced motion: no cogs, no flights, no reaction; it fades in
+        # over 200 ms with the same sounds
+        self.assertEqual((reduced_buy['cogs'], reduced_buy['react'], reduced_buy['length'], reduced_buy['landAt']), (0, False, 200, 200))
+        self.assertEqual(reduced_buy['sounds'], [['bell', 0], ['whoosh', 0], ['clack', 0.2]])
+        self.assertEqual(reduced_down['sounds'], [['whoosh', 0]])
+        self.assertEqual((no_plan, bad), (None, None))
+
+    def test_drawn_box(self):
+        res = self.run_node(
+            "out([V.drawnBox({ left: 10, top: 20, width: 77, height: 64 }), V.drawnBox({ left: 18, top: 272, width: 50, height: 52 }),"
+            " V.drawnBox({ left: 0, top: 0, width: 40, height: 40 })]);")
+        self.assertEqual(res, [{'left': 16.5, 'top': 20, 'size': 64}, {'left': 18, 'top': 274, 'size': 50}, {'left': 0, 'top': 0, 'size': 40}])
+
+    # --- main.js's taps, with stand-ins ---
+
+    MAIN = """
+        const G = await import('GEARS');
+        const store = new Map();
+        globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+        let clock = 0;
+        Object.defineProperty(globalThis, 'performance', { value: { now: () => clock }, configurable: true, writable: true });
+        const { benchTap, spotTarget } = V;
+        const { save: saveLab, afterBuy, afterPlace, afterTakeDown, decorOf } = L;
+        const spendGears = G.spend;
+        const state = { screen: 'lab', gears: 0, lab: L.clean(null), labPreview: null, labBroke: 0 };
+        const log = [];
+        const setState = (p) => { log.push(Object.keys(p).sort().join(',')); Object.assign(state, p); };
+        const reset = (gears, lab, stored = gears) => { store.set('flip.gears.v1', String(stored)); store.set('flip.lab.v1', JSON.stringify(lab));
+            Object.assign(state, { screen: 'lab', gears, lab: L.clean(lab), labPreview: null, labBroke: 0 }); log.length = 0; clock = 1000; };
+        const look = () => [state.gears, G.load(), state.lab, L.load(), state.labPreview && state.labPreview.id, state.labBroke];
+    """
+
+    def run_main(self, body):
+        fns = ''.join(self.function(n) for n in ('onLab', 'onLabBack', 'onLabTap', 'onLabElse'))
+        return self.run_node(self.MAIN.replace('GEARS', (self.JS / 'gears.js').as_uri()) + fns + body)
+
+    def test_a_buy_takes_exactly_its_price_and_never_goes_below_0(self):
+        res = self.run_main(
+            # 25 gears: the fern (20) previewed, then bought 600 ms later
+            "reset(25, rec(['books'], { benchL: 'books' })); onLabTap('fern'); const preview = look();"
+            "clock += 200; onLabTap('fern'); const fast = look();"
+            "clock += 400; onLabTap('fern'); const bought = [look(), log.slice()];"
+            # its price exactly: 0 left
+            "reset(12, rec([])); onLabTap('duck'); clock += 500; onLabTap('duck'); const exact = look();"
+            # one short: the dud latch, nothing spent, the preview ends
+            "reset(11, rec([])); onLabTap('duck'); clock += 500; onLabTap('duck'); const short = [look(), log.slice()];"
+            # state says enough but the store has fewer: nothing spent, too few
+            "reset(30, rec([]), 3); onLabTap('trophy'); clock += 500; onLabTap('trophy'); const store3 = look();"
+            "out([preview, fast, bought, exact, short, store3]);")
+        preview, fast, bought, exact, short, store3 = res
+        books = {'owned': ['books'], 'placed': {'benchL': 'books'}}
+        self.assertEqual(preview, [25, 25, books, books, 'fern', 0])
+        self.assertEqual(fast, preview)                                   # a fast double tap never buys
+        fern = {'owned': ['books', 'fern'], 'placed': {'benchL': 'fern'}}
+        self.assertEqual(bought[0], [5, 5, fern, fern, None, 0])          # exactly its price, saved, the preview over
+        self.assertEqual(bought[1], ['labPreview', 'gears,lab,labPreview'])   # one setState for the buy
+        duck = {'owned': ['duck'], 'placed': {'tvL': 'duck'}}
+        self.assertEqual(exact, [0, 0, duck, duck, None, 0])
+        empty = {'owned': [], 'placed': {}}
+        self.assertEqual(short[0], [11, 11, empty, empty, None, 1])
+        self.assertEqual(short[1], ['labPreview', 'labBroke,labPreview'])
+        self.assertEqual(store3, [30, 3, empty, empty, None, 1])
+
+    def test_placing_taking_down_ending_the_preview_and_the_screen(self):
+        res = self.run_main(
+            "reset(9, rec(['books', 'fern', 'goldfish'], { benchL: 'books' }));"
+            "onLabTap('fern'); const up = [state.lab, L.load()];"
+            "onLabTap('goldfish'); onLabTap('goldfish'); const twice = state.lab;"
+            "onLabTap('fern'); const down = [state.lab, L.load()];"
+            # a preview ends with a tap elsewhere, a tap on an owned one, or leaving
+            "onLabTap('duck'); const p1 = state.labPreview; onLabElse(); const p2 = state.labPreview;"
+            "onLabTap('duck'); onLabTap('goldfish'); const p3 = state.labPreview;"
+            "onLabTap('duck'); onLabBack(); const back = [state.screen, state.labPreview];"
+            # off the lab screen nothing happens; the lab opens from the theme screen only
+            "log.length = 0; onLabTap('duck'); onLabElse(); onLabBack(); const off = log.slice();"
+            "onLab(); const opened = [state.screen, state.labPreview]; state.screen = 'stages'; onLab(); const fromStages = state.screen;"
+            "out([up, twice, down, [p1 && p1.id, p2, p3], back, off, opened, fromStages, state.gears]);")
+        up, twice, down, previews, back, off, opened, from_stages, gears = res
+        self.assertEqual(up, [{'owned': ['books', 'fern', 'goldfish'], 'placed': {'benchL': 'fern'}}] * 2)
+        self.assertEqual(twice, {'owned': ['books', 'fern', 'goldfish'], 'placed': {'benchL': 'fern'}})   # up and down again
+        self.assertEqual(down, [{'owned': ['books', 'fern', 'goldfish'], 'placed': {}}] * 2)
+        self.assertEqual(previews, ['duck', None, None])
+        self.assertEqual(back, ['theme', None])
+        self.assertEqual(off, [])
+        self.assertEqual(opened, ['lab', None])
+        self.assertEqual(from_stages, 'stages')
+        self.assertEqual(gears, 9)                                        # nothing of this costs a gear
+
+    # --- the subscriber, with a stand-in DOM ---
+
+    DOM = r"""
+        let made = 0;
+        const parse = (sel) => sel.trim().split(/\s+/).map((part) => {
+            const m = /^(?:#([\w-]+))?((?:\.[\w-]+)*)(?:\[([\w-]+)="([^"]*)"\])?$/.exec(part);
+            return { id: m[1], classes: (m[2] || '').split('.').filter(Boolean), attr: m[3], val: m[4] };
+        });
+        const simple = (e, s) => (!s.id || e.id === s.id) && s.classes.every((c) => e.className.split(/\s+/).includes(c))
+            && (!s.attr || e.getAttribute(s.attr) === s.val);
+        const matches = (e, sel) => sel.split(',').some((one) => {
+            const parts = parse(one);
+            if (!simple(e, parts[parts.length - 1])) return false;
+            let i = parts.length - 2; let p = e.parentNode;
+            while (i >= 0 && p) { if (simple(p, parts[i])) i--; p = p.parentNode; }
+            return i < 0;
+        });
+        class El {
+            constructor(tag) { made++; this.tag = tag; this.id = ''; this.className = ''; this.attrs = {}; this.kids = [];
+                this.style = { setProperty(k, v) { this[k] = v; } };
+                this.listeners = {}; this.html = ''; this.parentNode = null; this.svg = null; }
+            get classList() { const el = this; const list = () => el.className.split(/\s+/).filter(Boolean);
+                return { toggle(n, on) { const s = new Set(list()); if (on) s.add(n); else s.delete(n); el.className = [...s].join(' '); },
+                    add(n) { this.toggle(n, true); }, remove(n) { this.toggle(n, false); }, contains: (n) => list().includes(n) }; }
+            get children() { return this.kids; }
+            get firstElementChild() { return this.kids[0] || null; }
+            get lastElementChild() { return this.kids[this.kids.length - 1] || null; }
+            setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); }
+            getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+            appendChild(c) { if (c.parentNode) c.remove(); c.parentNode = this; this.kids.push(c); return c; }
+            replaceChildren(...k) { this.kids.forEach((c) => { c.parentNode = null; }); this.kids = []; k.forEach((c) => this.appendChild(c)); }
+            remove() { if (this.parentNode) this.parentNode.kids = this.parentNode.kids.filter((c) => c !== this); this.parentNode = null; }
+            addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }
+            click() { const ev = { target: this }; for (let e = this; e; e = e.parentNode) (e.listeners.click || []).forEach((f) => f(ev)); }
+            set innerHTML(v) { this.html = v; this.kids = []; this.svg = null; }
+            get innerHTML() { return this.html; }
+            set textContent(v) { this.html = String(v); }
+            all() { const out = []; const walk = (e) => { for (const c of e.kids) { out.push(c); walk(c); }
+                if (e.html.includes('class="decor ')) { if (!e.svg) { e.svg = new El('svg'); e.svg.className = 'decor'; e.svg.parentNode = e; } out.push(e.svg); } };
+                walk(this); return out; }
+            querySelector(sel) { return this.all().find((e) => matches(e, sel)) || null; }
+            querySelectorAll(sel) { return this.all().filter((e) => matches(e, sel)); }
+            closest(sel) { for (let e = this; e; e = e.parentNode) if (e.tag !== 'root' && matches(e, sel)) return e; return null; }
+            getBoundingClientRect() { return { left: 20, top: 300, width: 64, height: 64, right: 84, bottom: 364 }; }
+            cloneNode() { const c = new El(this.tag); c.className = this.className; c.html = this.html; return c; }
+            getAnimations() { return []; }
+        }
+        const root = new El('root');
+        const body = root.appendChild(new El('body'));
+        const mk = (tag, id, cls = '') => { const e = new El(tag); e.setAttribute('id', id); e.className = cls; return e; };
+        const screen = body.appendChild(mk('div', 'screen-lab', 'screen'));
+        const decor = screen.appendChild(mk('div', 'lab-decor', 'lab-decor'));
+        const spotLayer = screen.appendChild(new El('div')); spotLayer.className = 'lab-spots';
+        const back = screen.appendChild(mk('button', 'lab-back-btn', 'panel-btn lab-back'));
+        const bench = screen.appendChild(mk('div', 'lab-bench', 'lab-bench'));
+        const header = body.appendChild(mk('span', 'theme-gears', 'gear-counter header-gears'));
+        globalThis.document = { body, createElement: (tag) => new El(tag),
+            getElementById: (id) => root.all().find((e) => e.id === id) || null,
+            querySelector: (sel) => root.querySelector(sel), querySelectorAll: (sel) => root.querySelectorAll(sel) };
+        (await import('COGS')).showCount(header, '25');   // the header's counter as cogs.js renders it
+        let reduced = false;
+        globalThis.window = { matchMedia: () => ({ matches: reduced }) };
+        const tls = [];
+        globalThis.gsap = {
+            timeline(o = {}) { const t = { o, calls: [], tweens: 0, dead: false, to() { this.tweens++; return this; }, fromTo() { this.tweens++; return this; },
+                set() { return this; }, call(fn, p, at) { this.calls.push([fn, at]); return this; }, kill() { this.dead = true; } };
+                tls.push(t); return t; },
+            getById: (id) => tls.filter((t) => t.o.id === id && !t.dead).pop() || null,
+            set() {}, to() { return {}; }, fromTo() { return {}; }, killTweensOf() {}, getProperty() { return 0; },
+        };
+        const taps = [];
+        const TAPS = { onStand: (id) => taps.push(['stand', id]), onSpot: (s) => taps.push(['spot', s]), onElse: () => taps.push(['else']) };
+        const st = (o = {}) => ({ screen: 'lab', gears: 25, lab: rec(['books', 'goldfish'], { benchL: 'books' }), labPreview: null, labBroke: 0, ...o });
+        const stands = () => bench.kids.map((b) => [b.getAttribute('data-decor'), b.className, b.kids[1].className]);
+        const lab = () => document.querySelectorAll('.lab-fly');
+    """
+
+    def run_dom(self, body):
+        return self.run_node(self.DOM.replace('COGS', (self.JS / 'cogs.js').as_uri()) + body)
+
+    def test_one_stand_per_decoration_its_looks_and_nothing_rebuilt(self):
+        res = self.run_dom(
+            # off the lab screen: nothing is built
+            "const m0 = made; V.renderLab(st({ screen: 'theme' }), TAPS); const off = [made - m0, bench.kids.length];"
+            "V.renderLab(st(), TAPS); const built = made; const first = stands();"
+            "const items = bench.kids.map((b) => b.kids[0].html); const prices = bench.kids.map((b) => b.kids[1].kids.map((k) => k.className));"
+            "const flaps = bench.kids.map((b) => b.kids[1].kids[1].kids.map((f) => f.html).join(''));"
+            "const spots = spotLayer.kids.map((b) => [b.getAttribute('data-spot'), b.style, b.className]);"
+            "const shownUp = decor.kids.map((b) => [b.getAttribute('data-spot'), b.className]);"
+            # a re-render in the same state, and with a copy of the record: nothing made, the same elements
+            "const same = bench.kids.slice(); V.renderLab(st(), TAPS); V.renderLab(st({ lab: JSON.parse(JSON.stringify(st().lab)) }), TAPS);"
+            "const again = [made - built, bench.kids.every((b, i) => b === same[i]), stands()];"
+            # the looks by gears and by the record
+            "V.renderLab(st({ gears: 12 }), TAPS); const g12 = stands();"
+            "V.renderLab(st({ gears: 0, lab: rec(['books', 'goldfish', 'radio'], { benchL: 'books', benchR: 'radio' }) }), TAPS); const g0 = stands();"
+            f"const D = await import('{(self.JS / 'decor.js').as_uri()}');"
+            "out([off, first, items, prices, flaps, spots, shownUp, again, g12, g0, L.DECOR.map((d) => d.id), D.decorSvg('fern')]);")
+        off, first, items, prices, flaps, spots, shown_up, again, g12, g0, ids, fern_svg = res
+        self.assertEqual(off, [0, 0])
+        self.assertEqual([s[0] for s in first], self.IDS)                 # one stand per DECOR entry, in its order
+        self.assertEqual(ids, self.IDS)
+        self.assertEqual(items[1], fern_svg)                              # its drawing, decor.js's
+        self.assertEqual(prices, [['cog', 'flaps']] * 12)                 # a cog and split-flaps on every plate
+        self.assertEqual(flaps, ['12', '20', '30'] * 4)
+        looks = {s[0]: (s[1], s[2]) for s in first}
+        self.assertEqual(looks['books'], ('lab-stand is-owned is-shown', 'lab-plate is-plain'))
+        self.assertEqual(looks['goldfish'], ('lab-stand is-owned', 'lab-plate is-plain'))
+        self.assertEqual(looks['fern'], ('lab-stand', 'lab-plate is-lit'))
+        self.assertEqual(looks['rocket'], ('lab-stand is-dear', 'lab-plate is-dark'))
+        self.assertEqual([s[0] for s in spots], ['benchL', 'tvL', 'tvR', 'benchR'])
+        self.assertEqual({k: v for k, v in spots[0][1].items() if k != 'setProperty'},
+                         {'left': '5%', 'width': '14%', 'top': 'calc(var(--bg-h) * 0.415 - 52 * var(--u))', 'height': 'calc(52 * var(--u))'})
+        self.assertEqual([s[2] for s in spots], ['lab-spot is-live', 'lab-spot', 'lab-spot', 'lab-spot'])
+        self.assertEqual(shown_up, [['benchL', 'decor-spot']])           # decorview.js renderDecor
+        self.assertEqual(again[0], 0)
+        self.assertTrue(again[1])
+        self.assertEqual(again[2], first)
+        self.assertEqual({s[0]: s[2] for s in g12}['duck'], 'lab-plate is-lit')
+        self.assertEqual({s[0]: s[2] for s in g12}['fern'], 'lab-plate is-dark')
+        self.assertEqual([s[2] for s in g0].count('lab-plate is-dark'), 9)
+        self.assertEqual({s[0]: s[1] for s in g0}['radio'], 'lab-stand is-owned is-shown')
+
+    def test_the_preview_and_the_taps(self):
+        res = self.run_dom(
+            "V.renderLab(st(), TAPS); const m0 = made;"
+            "V.renderLab(st({ labPreview: { id: 'fern', at: 0 } }), TAPS);"
+            "const fern = bench.kids[1].className; const ghost = spotLayer.kids[0].kids.map((g) => [g.className, g.html.includes('decor-fern')]);"
+            "const hidden = decor.kids.map((b) => b.className); const live = spotLayer.kids.map((b) => b.className);"
+            "const g = spotLayer.kids[0].kids[0]; const m1 = made; V.renderLab(st({ labPreview: { id: 'fern', at: 0 } }), TAPS);"
+            "const kept = [spotLayer.kids[0].kids[0] === g, made === m1];"
+            # another spot's preview: the ghost moves there, the books show again
+            "V.renderLab(st({ labPreview: { id: 'duck', at: 0 } }), TAPS);"
+            "const moved = [spotLayer.kids.map((b) => b.kids.length), decor.kids.map((b) => b.className), spotLayer.kids.map((b) => b.className)];"
+            "V.renderLab(st(), TAPS); const ended = [spotLayer.kids.map((b) => b.kids.length), bench.kids.map((b) => b.className).filter((c) => c.includes('is-preview'))];"
+            # taps: a stand, a spot, the back button (its own), anything else
+            "bench.kids[4].kids[0].click(); spotLayer.kids[0].click(); back.click(); decor.click(); screen.click();"
+            "out([fern, ghost, hidden, live, kept, moved, ended, taps]);")
+        fern, ghost, hidden, live, kept, moved, ended, taps = res
+        self.assertEqual(fern, 'lab-stand is-preview')
+        self.assertEqual(ghost, [['lab-ghost', True]])                    # the preview in its spot
+        self.assertEqual(hidden, ['decor-spot is-previewed'])             # the one there hides meanwhile
+        self.assertEqual(live, ['lab-spot is-live', 'lab-spot', 'lab-spot', 'lab-spot'])
+        self.assertEqual(kept, [True, True])
+        self.assertEqual(moved, [[0, 1, 0, 0], ['decor-spot'], ['lab-spot is-live', 'lab-spot is-live', 'lab-spot', 'lab-spot']])
+        self.assertEqual(ended, [[0, 0, 0, 0], []])
+        self.assertEqual(taps, [['stand', 'cactus'], ['spot', 'benchL'], ['else'], ['else']])
+
+    def test_a_buy_plays_once_and_leaving_settles_it(self):
+        res = self.run_dom(
+            "const before = st({ labPreview: { id: 'fern', at: 0 } }); V.renderLab(before, TAPS);"
+            "const after = st({ gears: 5, lab: L.afterBuy(before.lab, 'fern') });"
+            "V.renderLab(after, TAPS); const one = [tls.filter((t) => t.o.id === 'lab-shop').length, lab().length, document.querySelectorAll('.lab-busy').length];"
+            # the plate copy and the drawings fly in the layer; the header holds the count from before
+            "const layer = lab()[0]; const kinds = layer.kids.map((k) => k.className); const held = header.getAttribute('aria-label');"
+            "V.renderLab(after, TAPS); V.renderLab(after, TAPS); const replay = tls.filter((t) => t.o.id === 'lab-shop').length;"
+            # its calls in order: the count steps down to the gears after, what it hid shows again
+            "const tl = gsap.getById('lab-shop'); tl.calls.slice().sort((a, b) => a[1] - b[1]).forEach(([fn]) => fn());"
+            "const stepped = header.getAttribute('aria-label'); tl.o.onComplete(); const done = [lab().length, document.querySelectorAll('.lab-busy').length];"
+            # a placing mid-motion settles the motion before at once; leaving the lab too
+            "V.renderLab({ ...after, lab: L.afterPlace(after.lab, 'books') }, TAPS); const placing = gsap.getById('lab-shop');"
+            "V.renderLab({ ...after, lab: L.afterPlace(after.lab, 'books'), screen: 'theme' }, TAPS);"
+            "const left = [placing.dead, lab().length, document.querySelectorAll('.lab-busy').length, header.getAttribute('aria-label')];"
+            "out([one, kinds, held, replay, stepped, done, left]);")
+        one, kinds, held, replay, stepped, done, left = res
+        self.assertEqual(one[:2], [1, 1])
+        self.assertGreater(one[2], 0)                                     # the real ones hidden while their copies fly
+        self.assertEqual(kinds.count('lab-fly-cog'), 5)                   # 20 gears: five cogs
+        self.assertIn('lab-plate is-lit', kinds)
+        self.assertEqual(kinds.count('lab-fly-item'), 3)                  # the fern up, its preview, the books down
+        self.assertEqual(held, 'gears: 25')
+        self.assertEqual(replay, 1)                                       # a re-render replays nothing
+        self.assertEqual(stepped, 'gears: 5')
+        self.assertEqual(done, [0, 0])
+        self.assertEqual(left, [True, 0, 0, 'gears: 5'])
+
+    def test_too_few_gears_and_reduced_motion(self):
+        res = self.run_dom(
+            "V.renderLab(st(), TAPS); V.renderLab(st({ labBroke: 1 }), TAPS); const broke = tls.map((t) => t.o.id || 'flicker');"
+            "V.renderLab(st({ labBroke: 1 }), TAPS); const again = tls.length;"
+            "reduced = true; const before = st({ labBroke: 1 }); V.renderLab(st({ labBroke: 1, gears: 5, lab: L.afterBuy(before.lab, 'fern') }), TAPS);"
+            "out([broke, again, tls.length, lab().length, tls[tls.length - 1].o.id, tls[tls.length - 1].tweens]);")
+        broke, again, count, layers, last_id, tweens = res
+        self.assertEqual(broke, ['flicker'])                              # the header counter's flicker
+        self.assertEqual(again, 1)
+        # reduced motion: no layer, no cog, no flight; what changed fades in
+        self.assertEqual((count, layers, last_id), (2, 0, 'lab-shop'))
+        self.assertEqual(tweens, 3)                                       # the fern in its spot, its plain plate, the books on the bench
+
+    # --- the sounds ---
+
+    def test_the_bell_and_the_whoosh(self):
+        res = self.pure("a.LAB_SFX.bell(rec, 3); const bell = take(); a.LAB_SFX.whoosh(rec, 3); const whoosh = take(); out([bell, whoosh, a.CHANNEL.shop]);")
+        bell, whoosh, channel = res
+        # a 1960s cash register's bell: a short bright noise click under
+        # two sine pings, about 2.1 and 3.2 kHz, about 250 ms
+        self.assertEqual(bell[0][0], 'noise')
+        self.assertLessEqual(bell[0][2]['dur'], 0.02)
+        pings = [(c[2]['type'], c[2]['f0'], c[2]['dur']) for c in bell if c[0] == 'tone']
+        self.assertEqual(pings, [('sine', 2100, 0.25), ('sine', 3200, 0.18)])
+        self.assertTrue(all(c[1] < 3.01 for c in bell))
+        # a soft whoosh: band-passed noise sweeping down
+        self.assertEqual(len(whoosh), 1)
+        w = whoosh[0][2]
+        self.assertEqual((whoosh[0][0], w['type']), ('noise', 'bandpass'))
+        self.assertGreater(w['f'], w['f1'])
+        self.assertLess(w['peak'], 0.3)
+        self.assertEqual(channel, 'fx')
+
+    def test_the_shop_plays_through_the_lab_gain_and_stops(self):
+        res = self.play(
+            "Math.random = () => 0.5; await start();"
+            "let n0 = nodes.length; a.shopSound([['bell', 0], ['whoosh', 0.5], ['clack', 0.8, 1]]); const played = lab(n0).map(view);"
+            "a.stopShopSound(); const stopped = lab(n0).map((n) => n.stops.includes('now'));"
+            "n0 = nodes.length; a.shopSound([['latch', 0]]); const going = lab(n0); S.setState({ muted: true }); await settle();"
+            "const muted = going.map((n) => n.stops.includes('now'));"
+            "n0 = nodes.length; a.shopSound([['bell', 0]]); const whileMuted = lab(n0).length;"
+            "out([played, stopped, muted, whileMuted, a.MUSIC_SCREENS.lab, a.musicLevel('lab'), a.musicLevel('theme')]);")
+        played, stopped, muted, while_muted, screen, level, theme = res
+        # the bell at once (a click and two pings), the whoosh at 0.5 s, the
+        # clack at 0.8 s, each through the lab's gain
+        self.assertEqual(sorted({p['at'] for p in played}), [1, 1.004, 1.5, 1.8])
+        self.assertEqual(stopped, [True] * len(played))                   # the lab left: what is due stops
+        self.assertTrue(muted and all(muted))                             # the mute stops them
+        self.assertEqual(while_muted, 0)
+        self.assertEqual((screen, level), ('menu', theme))                # the music at its menu level
+
+    # --- wiring, template, CSS ---
+
+    def test_the_wiring(self):
+        main = self.code('main.js')
+        self.assertIn("import { save as saveLab, afterBuy, afterPlace, afterTakeDown, decorOf } from './lab.js';", main)
+        self.assertIn("import { renderLab, benchTap, spotTarget } from './labview.js';", main)
+        self.assertIn("$('lab-btn').addEventListener('click', onLab);", main)
+        self.assertIn("$('lab-back-btn').addEventListener('click', onLabBack);", main)
+        self.assertIn('subscribe((s) => renderLab(s, LAB_TAPS));', main)
+        # after the header's counter (cogs.js), whose count a buy holds
+        self.assertLess(main.index('subscribe(renderGears);'), main.index('subscribe((s) => renderLab(s, LAB_TAPS));'))
+        taps = main[main.index('const LAB_TAPS = {'):]
+        taps = taps[:taps.index('};') + 2]
+        for line in ('onStand: onLabTap,', 'const id = spotTarget(state.lab, state.labPreview, spot);', 'onElse: onLabElse,'):
+            self.assertIn(line, taps)
+        self.assertIn('labPreview: null,', main[main.index('function startAs('):main.index('function onPlayer(')])
+        tap = self.function('onLabTap')
+        self.assertIn('const gears = spendGears(decorOf(id).price);', tap)
+        self.assertIn('lab: saveLab(afterBuy(state.lab, id))', tap)
+        state = self.code('state.js')
+        self.assertIn("| 'lab' (BACKLOG B-253: the lab screen, the shop)", (self.JS / 'state.js').read_text())
+        self.assertIn('labPreview: null,', state)
+        self.assertIn('labBroke: 0,', state)
+        self.assertIn("'lab': 'screen-lab',", self.code('screens.js'))
+        self.assertIn("lab: 'menu',", self.code('audio.js'))
+        self.assertIn("if (state.screen === 'theme' || state.screen === 'lab') show('theme-gears', countText(state.gears));", self.code('cogs.js'))
+        # the robot is not on the lab screen
+        self.assertIn("export const MENU_SCREENS = ['theme', 'stages', 'round-end'];", self.code('character.js'))
+        # labview.js: never mutates state, a render cache and a DOM cache
+        view = self.code('labview.js')
+        for word in ('setState', 'state.js', 'localStorage', 'load(', 'save(', 'spend', 'Math.random'):
+            self.assertNotIn(word, view, word)
+        self.assertEqual(re.findall(r'(?m)^(?:let|var) (\w+)', view), ['last', 'built'])
+        text = (self.JS / 'labview.js').read_text()
+        self.assertIn('// DOM cache', text)
+        self.assertIn('// Render cache', text)
+        self.assertEqual(sorted(re.findall(r'^export (?:const|function) (\w+)', view, flags=re.M)),
+                         ['LAB_FX', 'RETAP_MS', 'benchTap', 'changeOf', 'cogsFor', 'drawnBox', 'planOf', 'renderLab', 'spotTarget', 'standsOf'])
+        self.assertIn("const tl = gsap.timeline({ id: LAB_FX.id, onComplete: () => finish(layer) });", view)
+        self.assertIn("const a = el.animate(t.frames, { ...t.timing, id: 'lab-react' });", view)
+
+    def test_the_template(self):
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        theme = html[html.index('<div id="screen-theme"'):html.index('<div id="screen-stages"')]
+        actions = theme[theme.index('<div class="actions">'):]
+        self.assertLess(actions.index('id="stickers-btn"'), actions.index('id="lab-btn"'))
+        self.assertIn('<button id="lab-btn" class="panel-btn lab-btn" type="button" aria-label="Lab">', actions)
+        icon = actions[actions.index('id="lab-btn"'):]
+        icon = icon[:icon.index('</button>')]
+        self.assertNotIn('<text', icon)
+        self.assertNotRegex(icon, r'#[0-9a-fA-F]{3,6}\b')
+        lab = html[html.index('<div id="screen-lab"'):]
+        lab = re.sub(r'<!--.*?-->', '', lab[:lab.index('<!-- The robot on the menu screens')], flags=re.S)
+        self.assertEqual(re.findall(r'<(?:div|button) (?:id="([\w-]+)"|class="([\w-]+)")', lab),
+                         [('screen-lab', ''), ('lab-decor', ''), ('', 'lab-spots'), ('lab-back-btn', ''), ('lab-bench', '')])
+        self.assertIn('<div id="screen-lab" class="screen" style="display: none;">', lab)
+        for i in ('screen-lab', 'lab-btn', 'lab-back-btn', 'lab-bench', 'lab-decor'):
+            self.assertEqual(html.count(f'id="{i}"'), 1, i)
+        # the gallery's back arrow
+        arrow = '<path class="stroke" d="M19.5 12H5.5M11 5.5L4.5 12l6.5 6.5"/>'
+        self.assertIn(arrow, lab)
+        self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", html).group(1)), 56)
+
+    def test_the_css(self):
+        css = self.css()
+        screen = self.rule('#screen-lab')
+        for line in ('position: relative;', 'padding: calc(var(--bg-h) * 0.445) 14px 22px;',
+                     'background: var(--bench-deep) url(../images/ui/bg-lab.webp) center top / 100% auto no-repeat;'):
+            self.assertIn(line, screen)
+        self.assertIn('display: none;', self.rule('body[data-screen="lab"]::before'))
+        self.assertIn('margin-left: -4px;', self.rule('body[data-screen="lab"] .music-btn'))
+        # the theme screen's row: the sticker book centred, the lab right of it, 48px apart
+        row = self.rule('#screen-theme .actions')
+        self.assertIn('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);', row)
+        self.assertIn('column-gap: 48px;', row)
+        self.assertIn('grid-column: 2;', self.rule('#screen-theme .actions > #stickers-btn'))
+        self.assertIn('grid-column: 3;', self.rule('#screen-theme .actions > #lab-btn'))
+        bench = self.rule('.lab-bench')
+        for line in ('grid-template-columns: repeat(4, minmax(0, 1fr));', 'grid-template-rows: repeat(3, minmax(0, 1fr));',
+                     'grid-auto-flow: column;', 'min-height: 0;'):
+            self.assertIn(line, bench)
+        self.assertIn('opacity: 0.6;', self.rule('.lab-stand.is-dear .lab-item'))
+        self.assertIn('opacity: 0.35;', self.rule('.lab-stand.is-shown'))
+        lift = self.rule('.lab-stand.is-preview .lab-item')
+        self.assertIn('scale(1.08)', lift)
+        self.assertIn('var(--shadow-lift)', lift)
+        self.assertIn('transition: transform 120ms ease-out, filter 120ms ease-out;', self.rule('.lab-item'))
+        ghost = self.rule('.lab-ghost')
+        self.assertIn('opacity: 0.6;', ghost)
+        self.assertIn('animation: lab-bob 1200ms ease-in-out infinite;', ghost)
+        self.assertIn('transform: translateY(-3px);', css[css.index('@keyframes lab-bob'):css.index('@keyframes lab-bob') + 200])
+        self.assertIn('animation: lab-plate 1200ms ease-in-out infinite;', self.rule('.lab-stand.is-preview .lab-plate'))
+        self.assertIn('visibility: hidden;', self.rule('.lab-decor .decor-spot.is-previewed'))
+        self.assertIn('visibility: hidden;', self.rule('#screen-lab .lab-busy'))
+        for sel in ('.lab-decor', '.lab-spots', '.lab-fly'):
+            r = self.rule(sel)
+            self.assertIn('overflow: hidden;', r, sel)
+            self.assertIn('pointer-events: none;', r, sel)
+        self.assertIn('position: fixed;', self.rule('.lab-fly'))
+        self.assertIn('opacity: 0;', self.rule('.lab-fly > *'))          # a copy shows only when the motion shows it
+        self.assertIn('pointer-events: auto;', self.rule('.lab-spot.is-live'))
+        hit = self.rule('.lab-spot::before')
+        self.assertIn('width: max(100%, 48px);', hit)
+        self.assertIn('height: max(100%, 48px);', hit)
+        for look in ('.lab-plate.is-lit', '.lab-plate.is-dark', '.lab-plate.is-plain'):
+            self.rule(look)
+        reduced = css[css.rindex('@media (prefers-reduced-motion: reduce)'):]
+        for sel in ('.lab-item', '.lab-ghost', '.lab-stand.is-preview .lab-plate'):
+            self.assertIn(sel, reduced)
+
+    def test_the_docs(self):
+        claude = (self.ROOT / 'CLAUDE.md').read_text()
+        bullet = claude[claude.index('  - `labview.js` is'):]
+        bullet = bullet[:bullet.index('\n  - ')]
+        for phrase in ('`benchTap(record, gears, preview, id, now)`', '`RETAP_MS`', '`state.labPreview`', '`onLabTap`', '`#lab-bench`',
+                       '`#lab-decor`', 'render cache', 'DOM cache', 'never mutates state', '`node`'):
+            self.assertIn(phrase, bullet, phrase)
+        ids = claude[claude.index('- Do not rename the existing DOM ids'):]
+        ids = ids[:ids.index('without a DECISIONS entry')]
+        for i in ('screen-lab', 'lab-btn', 'lab-back-btn', 'lab-bench', 'lab-decor'):
+            self.assertIn(f'`{i}`', ids, i)
+        self.assertNotIn('Gears stay for boosts only', claude)
+        self.assertIn('spent only on boosts and lab decorations', claude)
+        feedback = claude[claude.index('  - `feedback.js` is the only place'):]
+        feedback = feedback[:feedback.index('\n  - ')]
+        self.assertIn('`labview.js`', feedback)
+        progression = (self.ROOT / 'PROGRESSION.md').read_text()
+        self.assertNotIn('Gears stay for boosts only', progression)
+        self.assertIn('a theme is not bought with gears', progression)
+        design = (self.ROOT / 'DESIGN.md').read_text()
+        other = design[design.index('## Other screens (interim'):design.index('## Boss screen')]
+        self.assertIn('Lab screen (B-253)', other)
+        self.assertIn('B-253', design[design.index('- **Header:**'):design.index('- **Header:**') + 1500])

@@ -7,7 +7,8 @@ starting values; the human may change any of them. Backlog: M4.
 
 ## Principles
 - **A learning game, not a business.** Gears are earned only by playing
-  and spent on boosts; new themes open with theme keys (below). No real money in the
+  and spent on boosts and lab decorations (B-253, the lab screen's shop);
+  new themes open with theme keys (below). No real money in the
   game now.
 - **The word is always hearable, on every stage.** The robot forgot the
   spelling, not the word. The speaker always plays the word.
@@ -318,7 +319,8 @@ glows, never depends on whether a placed letter is right.
 - **A boost costs the sticker on that try only.** The word comes back
   later; a clean spelling then still earns the sticker.
 - **Two rewards, two jobs.** Stickers are the collection and never
-  spent; gears are only for spending.
+  spent; gears are only for spending, on boosts and lab decorations
+  (B-253).
 - **No gears, no boost.** A boost the kid can't afford isn't spent: the
   robot shakes his head (his held-back-speaker reaction) and the gear
   counter flickers.
@@ -401,9 +403,9 @@ change.
   Animals and Food are open from the start. Clearing a theme's first
   stage earns a key, and the kid picks which locked theme it opens. A
   kid who finishes 6 rounds in a row without a key, holding none, gets
-  one anyway, so nobody stays stuck with the same themes. Gears stay for
-  boosts only (a theme is not bought with gears). Keys are per player
-  (keys.js).
+  one anyway, so nobody stays stuck with the same themes, and
+  a theme is not bought with gears (they buy boosts and, since B-253,
+  lab decorations). Keys are per player (keys.js).
 - Slow say waits for the robot's new voice clips.
 - Struggle help takes the nearest earlier stage's solved words first (each
   stage's at random), keeps a next word that already is one, and swaps
