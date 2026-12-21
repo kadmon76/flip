@@ -333,7 +333,8 @@ body[data-screen="play"] .play-back-btn {
    line (y 49); the glyph lies 12px in from its right (204-226), centred
    in it, 12px left of the speaker glyph (238), so the two read as a
    pair. Its auto left margin packs it against the mute toggle; on the
-   theme screen a -4px one instead lets the gear counter, centred between
+   theme screen (and the lab screen, BACKLOG B-253) a -4px one instead
+   lets the gear counter, centred between
    the logo and this tap area, sit 2px right of that centre
    (.header-gears). Off (class is-off, main.js): the notes dim to 0.45
    and a small cream cross shows at their lower right. */
@@ -360,6 +361,10 @@ body[data-screen="boss"] .music-btn {
 }
 
 body[data-screen="theme"] .music-btn {
+    margin-left: -4px;
+}
+
+body[data-screen="lab"] .music-btn {
     margin-left: -4px;
 }
 
@@ -870,6 +875,33 @@ body:not([data-screen]) .screen-veil {
 }
 
 /* --- Theme screen --- */
+
+/* The icon buttons' row (BACKLOG B-253): the sticker book button stays
+   centred (x 144-216 at 360 wide, where it was) and the lab button sits
+   right of it, 48px apart as the row's buttons are (x 264-336): three
+   tracks, the middle one the sticker book's, the outer ones sharing the
+   rest. */
+#screen-theme .actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    column-gap: 48px;
+}
+
+#screen-theme .actions > #stickers-btn {
+    grid-column: 2;
+}
+
+#screen-theme .actions > #lab-btn {
+    grid-column: 3;
+    justify-self: start;
+}
+
+/* the lab button's icon: an ink paintbrush drawn in code, its handle up
+   right and its bristles down left, as big as the sticker on its left */
+.lab-btn svg {
+    width: 36px;
+    height: 36px;
+}
 
 /* The theme cards centred between the logo and the stickers button,
    which sits at the bottom of the safe area. */
@@ -2230,8 +2262,8 @@ body.dragging-active {
    auto side margins centred between the logo's right edge and the music
    toggle's tap area, 2px right of that centre: BACKLOG B-245,
    .music-btn), its middle on the logo's centre line (y 49); on the theme
-   screen only (screens.js mirrors state.screen onto <body
-   data-screen>). A 22px cog, 4px from the flaps. Up to three flaps at
+   screen and the lab screen (BACKLOG B-253) only (screens.js mirrors
+   state.screen onto <body data-screen>). A 22px cog, 4px from the flaps. Up to three flaps at
    17px; a longer count shares their 51px. Where the column is narrower
    than that leaves room for (the music toggle, B-245), the flaps share
    what is left so the counter keeps 6px from the logo and 2px from the
@@ -2254,6 +2286,13 @@ body.dragging-active {
 }
 
 body[data-screen="theme"] .header-gears {
+    display: flex;
+}
+
+/* the lab screen's header is the theme screen's (BACKLOG B-253): the gear
+   counter shows there too, in the same place (the music toggle keeps the
+   same margin there, below) */
+body[data-screen="lab"] .header-gears {
     display: flex;
 }
 
@@ -6277,4 +6316,325 @@ svg.crate-part {
 
 body[data-screen="boss"] #play-decor {
     display: none;
+}
+
+/* --- The lab screen, the shop (BACKLOG B-253, labview.js) --- */
+
+/* The play scene with its TV off (the background's own dark screen): the
+   sharp lab picture as the play screen draws it, the scene's column, the
+   same padding, so the bench (#lab-bench) lies in the rail's, bench's and
+   console's place (from y 347 at 360 wide to the safe area's bottom). No
+   blurred backdrop. */
+#screen-lab {
+    position: relative;
+    isolation: isolate;
+    max-width: var(--scene-w);
+    align-items: stretch;
+    gap: 0;
+    padding: calc(var(--bg-h) * 0.445) 14px 22px;
+    background: var(--bench-deep) url(../images/ui/bg-lab.webp) center top / 100% auto no-repeat;
+}
+
+body[data-screen="lab"]::before {
+    display: none;
+}
+
+/* The decorations shown (decorview.js renderDecor: its `.decor-spot`
+   boxes, as on the play screen), over the picture, click-through. While
+   one is previewed the one in its spot hides. */
+.lab-decor {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.lab-decor .decor-spot.is-previewed {
+    visibility: hidden;
+}
+
+/* A tap box per spot, the spot's box (labview.js places it as
+   decorview.js does), taking taps only while something shows there (the
+   decoration up in the lab, or the preview): `is-live`. Its tap area is
+   at least 48px square, centred across, from the box's top down (so the
+   TV cabinet's spots stay clear of the header's toggles above). */
+.lab-spots {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.lab-spot {
+    position: absolute;
+    padding: 0;
+    border: 0;
+    background: none;
+    pointer-events: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+.lab-spot.is-live {
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.lab-spot::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: max(100%, 48px);
+    height: max(100%, 48px);
+    transform: translateX(-50%);
+}
+
+/* The preview in its spot: the decoration at 0.6, bobbing 3px every
+   1.2s (labview.js LAB_FX `bob`, `preview`). */
+.lab-ghost {
+    position: absolute;
+    inset: 0;
+    opacity: 0.6;
+    animation: lab-bob 1200ms ease-in-out infinite;
+}
+
+.lab-ghost > .decor {
+    width: 100%;
+    height: 100%;
+}
+
+@keyframes lab-bob {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(-3px);
+    }
+}
+
+/* Back to the theme screen: the sticker book's arrow on a cream panel,
+   top left under the header (x 18-90, y 70-126 at 360 wide). */
+.lab-back {
+    position: absolute;
+    top: var(--below-logo);
+    left: var(--safe-side);
+    z-index: 2;
+}
+
+/* The bench is the shop: 4 columns, one per spot in lab.js SPOTS order
+   (each under its spot), 3 rows, the cheapest at the top (labview.js adds
+   the stands in lab.js DECOR order, column by column). At 360 wide the
+   columns are 77px; the rows share the height left (119px at 360x740,
+   about 86px at 360x640), so it never scrolls. */
+.lab-bench {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    grid-auto-flow: column;
+    column-gap: 8px;
+    row-gap: 4px;
+    padding-top: 6px;
+}
+
+/* A stand: the decoration (decor.js, standing on its box's bottom) over
+   its plate; the whole stand is the tap target (77px wide, its row's
+   height). */
+.lab-stand {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 2px 0;
+    color: var(--ink);
+    background: none;
+    border: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+.lab-item {
+    flex: 0 1 calc(64 * var(--u));
+    min-height: 0;
+    width: 100%;
+    display: block;
+    transform-origin: 50% 100%;
+    transition: transform 120ms ease-out, filter 120ms ease-out;
+}
+
+.lab-item > .decor {
+    width: 100%;
+    height: 100%;
+}
+
+/* Not owned, too dear: dimmed. The one up in its spot: faded on the
+   bench. */
+.lab-stand.is-dear .lab-item {
+    opacity: 0.6;
+}
+
+.lab-stand.is-shown {
+    opacity: 0.35;
+}
+
+/* The preview: it lifts as a picked-up block does (DESIGN "Motion": scale
+   1.08, the shadow lifting, 120ms) and its plate pulses. */
+.lab-stand.is-preview .lab-item {
+    transform: translateY(-4px) scale(1.08);
+    filter: drop-shadow(5px 9px 7px var(--shadow-lift));
+}
+
+.lab-stand.is-preview .lab-plate {
+    animation: lab-plate 1200ms ease-in-out infinite;
+}
+
+@keyframes lab-plate {
+    0%,
+    100% {
+        transform: scale(1);
+        filter: brightness(1);
+    }
+
+    50% {
+        transform: scale(1.08);
+        filter: brightness(1.15);
+    }
+}
+
+/* The plate: a small brass plate, 25px tall, lit from the upper left; on
+   one not owned its price, a cog (cogs.js) and split-flaps (flaps.js).
+   Lit amber when the kid can afford it (`is-lit`), dark when not
+   (`is-dark`); plain brass with two rivets once owned (`is-plain`). */
+.lab-plate {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 25px;
+    min-width: 40px;
+    padding: 0 6px 0 5px;
+    border-radius: 5px;
+    background: linear-gradient(160deg, var(--brass-hi) 0%, var(--brass) 55%, var(--brass-dark) 100%);
+    box-shadow:
+        inset 0 0 0 1px var(--brass-dark),
+        1px 2px 3px var(--shadow-contact);
+    --cog-size: 15px;
+    --flap-w: 14px;
+    --flap-h: 19px;
+    --flap-font: 14px;
+}
+
+.lab-plate .flaps {
+    gap: 2px;
+}
+
+.lab-plate.is-lit {
+    background: linear-gradient(160deg, var(--amber-hi) 0%, var(--amber) 50%, var(--amber-deep) 100%);
+    box-shadow:
+        inset 0 0 0 1px var(--amber-deep-lo),
+        0 0 8px 1px var(--glow-amber),
+        1px 2px 3px var(--shadow-contact);
+}
+
+.lab-plate.is-dark {
+    background: linear-gradient(160deg, var(--bulb-off-hi) 0%, var(--bulb-off) 45%, var(--bulb-off-lo) 100%);
+    box-shadow:
+        inset 0 0 0 1px var(--brass-dark-lo),
+        1px 2px 3px var(--shadow-contact);
+}
+
+.lab-plate.is-plain {
+    height: 11px;
+    margin: 7px 0;
+    width: 40px;
+    padding: 0;
+}
+
+.lab-plate.is-plain > * {
+    display: none;
+}
+
+.lab-plate.is-plain::before,
+.lab-plate.is-plain::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--brass-dark);
+    box-shadow: inset 1px 1px 0 var(--brass-hi);
+}
+
+.lab-plate.is-plain::before {
+    left: 4px;
+}
+
+.lab-plate.is-plain::after {
+    right: 4px;
+}
+
+/* What the motion hides until its copy has landed (labview.js). */
+#screen-lab .lab-busy {
+    visibility: hidden;
+}
+
+/* The motion's copies (labview.js): a fixed, click-through layer over the
+   page, removed when the motion ends; nothing in it can make the page
+   scroll. Each copy is hidden until the motion shows it. */
+.lab-fly {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.lab-fly > * {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
+    opacity: 0;
+}
+
+.lab-fly-item > .decor {
+    width: 100%;
+    height: 100%;
+}
+
+.lab-fly-cog {
+    width: 22px;
+    height: 22px;
+    --cog-size: 22px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lab-item {
+        transition: none;
+    }
+
+    .lab-stand.is-preview .lab-item {
+        transform: none;
+    }
+
+    .lab-stand.is-preview .lab-plate,
+    .lab-ghost {
+        animation: none;
+    }
 }

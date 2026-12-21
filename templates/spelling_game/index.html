@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=55">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=56">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -36,8 +36,9 @@
          (CSS keyed on body[data-screen]): the sticker book's line arrow
          as a cream glyph with no face, left of the mute toggle; main.js
          drops the round and goes to the theme's stage screen (B-217).
-         The gear counter (BACKLOG B-218) shows on the theme screen only,
-         between the logo and the toggles: cogs.js fills it with a
+         The gear counter (BACKLOG B-218) shows on the theme screen and
+         the lab screen (BACKLOG B-253) only, between the logo and the
+         toggles: cogs.js fills it with a
          brass cog drawn in code and the kid's gears in split-flap digits;
          it takes no taps.
          The music toggle (BACKLOG B-245) is left of the mute toggle on
@@ -144,7 +145,9 @@
          locks.js; human, 2026-10-24): a locked theme's card is dimmed
          under a padlock; while the kid holds a key the locked cards glow,
          a tap opens one, and #theme-keys (top right) shows a key and the
-         keys held. -->
+         keys held. Right of the sticker book button, the lab button
+         (BACKLOG B-253: an ink paintbrush) opens the lab screen, the shop
+         for the lab's decorations. -->
     <div id="screen-theme" class="screen">
         <!-- the player playing now (their animal picture); a tap goes back
              to the start screen to switch player (human, 2026-10-24) -->
@@ -159,6 +162,9 @@
         <div class="actions">
             <button id="stickers-btn" class="panel-btn" type="button" aria-label="Stickers">
                 <span class="sticker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.2 6.8.8-5 4.6 1.3 6.7L12 17.5l-6 3.3 1.3-6.7-5-4.6 6.8-.8z"/></svg></span>
+            </button>
+            <button id="lab-btn" class="panel-btn lab-btn" type="button" aria-label="Lab">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(45 12 12)"><rect x="10.3" y="0.6" width="3.4" height="9.6" rx="1.7"/><rect x="9.1" y="10.9" width="5.8" height="3.6" rx="0.8"/><path d="M8.9 15.2h6.2v1.6c0 2.9-1.5 5.2-3.1 6.6c-1.6-1.4-3.1-3.7-3.1-6.6z"/></g></svg>
             </button>
         </div>
     </div>
@@ -548,6 +554,28 @@
             <span class="sticker off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.2 6.8.8-5 4.6 1.3 6.7L12 17.5l-6 3.3 1.3-6.7-5-4.6 6.8-.8z"/></svg></span>
         </div>
         <div id="gallery-themes" class="gallery-themes"></div>
+    </div>
+
+    <!-- The lab screen (BACKLOG B-253, labview.js; ROADMAP M11): the lab
+         sharp, drawn as the play screen draws it, its TV off (the
+         background's own dark screen), the decorations the player shows in
+         their spots (#lab-decor, decorview.js renderDecor), and the bench,
+         in the rail's, bench's and console's place, is the shop
+         (#lab-bench, filled by labview.js: the twelve decorations in four
+         columns, one per spot, the cheapest at the top, each on a brass
+         plate with its price in gears, lit when the kid can afford it, or
+         a plain plate once owned). .lab-spots holds a tap box per spot
+         (labview.js; the preview shows there). The header as on the theme
+         screen: the logo, the gear counter, the music toggle and the mute.
+         Back (top left, the sticker book's arrow) to the theme screen. No
+         robot here. -->
+    <div id="screen-lab" class="screen" style="display: none;">
+        <div id="lab-decor" class="lab-decor" aria-hidden="true"></div>
+        <div class="lab-spots"></div>
+        <button id="lab-back-btn" class="panel-btn lab-back" type="button" aria-label="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M19.5 12H5.5M11 5.5L4.5 12l6.5 6.5"/></svg>
+        </button>
+        <div id="lab-bench" class="lab-bench"></div>
     </div>
 
     <!-- The robot on the menu screens (BACKLOG B-243, menurobot.js): on

@@ -10,7 +10,9 @@
 // in place of the bench and the lever (BACKLOG B-236, B-248), and on
 // body[data-game="runner"] the runner's track in the bench's place, the
 // lever hidden and the robot's two layers lifted onto the track together
-// (BACKLOG B-239). Off the play screen there is none.
+// (BACKLOG B-239). Off the play screen there is none. The lab screen
+// (BACKLOG B-253, the shop: 'lab') is a screen of its own, #screen-lab,
+// and fades as any other.
 //
 // The screen fade (BACKLOG B-242, DESIGN "Motion"): on every change of
 // state.screen, and as the page first shows the start screen, the veil
@@ -36,6 +38,7 @@ const SCREENS = {
     'round-end': 'screen-round-end',
     'gallery': 'screen-gallery',
     'boss': 'screen-play',
+    'lab': 'screen-lab',
 };
 
 // The fade's numbers (starting values, DECISIONS 2026-12-15, B-242): the

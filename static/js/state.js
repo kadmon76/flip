@@ -2,7 +2,7 @@
 // Only this module mutates state; everything else calls setState().
 
 export const state = {
-    screen: 'start',            // 'start' | 'theme' | 'stages' | 'play' | 'round-end' | 'gallery' | 'boss' (BACKLOG B-232: the play scene, screens.js)
+    screen: 'start',            // 'start' | 'theme' | 'stages' | 'play' | 'round-end' | 'gallery' | 'boss' (BACKLOG B-232: the play scene, screens.js) | 'lab' (BACKLOG B-253: the lab screen, the shop)
     // The players on this device (players.js load(): [{ id, pic }]), for
     // the start screen's cards (start.js), and the one playing in this
     // session, set when the kid taps their card or picks a new picture
@@ -54,8 +54,9 @@ export const state = {
     // and to gears.js add()'s return when a word is checked correct and
     // when a round reaches its end, so the gear counters (cogs.js) are a
     // render of state. gears.js stays the only reader and writer of the
-    // stored count. A boost (BACKLOG B-219) sets it to gears.js spend()'s
-    // return when it happens.
+    // stored count. A boost (BACKLOG B-219) and a decoration bought on the
+    // lab screen (BACKLOG B-253) set it to gears.js spend()'s return when
+    // they happen.
     gears: 0,
     // The player's theme keys as keys.js load() reads them ({ opened,
     // bonus, dry }; human, 2026-10-24): main.js sets it at start-up, when
@@ -75,9 +76,25 @@ export const state = {
     // The player's lab decorations as lab.js load() reads them ({ owned,
     // placed }; BACKLOG B-251, B-252): main.js sets it at start-up and when
     // a player starts (startAs); decorview.js draws the ones `placed` shows
-    // round the TV on the play screen (#play-decor). lab.js stays the only
-    // reader and writer of the stored record.
+    // round the TV on the play screen (#play-decor) and on the lab screen
+    // (#lab-decor, BACKLOG B-253), and to lab.js save()'s return after a
+    // buy, a placing or a taking down on the lab screen (main.js
+    // onLabTap). lab.js stays the only reader and writer of the stored
+    // record.
     lab: { owned: [], placed: {} },
+    // The lab screen's preview (BACKLOG B-253, labview.js benchTap): null,
+    // or { id, at } after a first tap on a decoration not owned: it lifts
+    // on the bench and shows in its spot at 0.6; `at` is the tap's
+    // performance.now(), so a second tap within labview.js RETAP_MS of it
+    // never buys. main.js onLabTap sets and ends it; leaving the lab
+    // screen and a player starting end it.
+    labPreview: null,
+    // Times the kid tried to buy a decoration with too few gears (BACKLOG
+    // B-253): each one more plays the dud latch and the header counter's
+    // flicker once (labview.js), so only the change matters; counted over
+    // the session. Apart from lockedTaps: the robot is not on the lab
+    // screen and shakes no head.
+    labBroke: 0,
     // The data file of the round's theme ({ "cat": { image, audio, stage,
     // break }, ... }), set by startRound with the round and kept to its
     // round-end screen (the round's stage's words, progress.js afterRound;

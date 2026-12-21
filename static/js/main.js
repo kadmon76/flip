@@ -14,7 +14,8 @@
 // BACKLOG B-218): a word's at its correct check, the round's at its end,
 // kept in state.gears for the gear counters (cogs.js); and spent on boosts
 // (BACKLOG B-219, boost.js, boosttray.js): the boost button, its tray and
-// the boost itself. The round's bulbs (bulbs.js, BACKLOG B-231): 3 and the
+// the boost itself, and on the lab's decorations (BACKLOG B-253: the lab
+// screen, its bench the shop, onLab, onLabTap; labview.js). The round's bulbs (bulbs.js, BACKLOG B-231): 3 and the
 // player's spare bulbs for the whole round, one off per wrong check; the
 // round ends when the last goes off; a perfect round earns a spare. The
 // boss at the end of every stage (BACKLOG B-232, boss.js; the thief bot,
@@ -98,6 +99,8 @@ import { renderCrate, crateScreen, CRATE } from './crate.js';
 import { renderMenuRobot, renderMenuTalk } from './menurobot.js';
 import { load as loadDaily, played as recordDay, dayOf } from './daily.js';
 import { load as loadLab } from './lab.js';
+import { save as saveLab, afterBuy, afterPlace, afterTakeDown, decorOf } from './lab.js';
+import { renderLab, benchTap, spotTarget } from './labview.js';
 import { renderPlayDecor } from './decorview.js';
 // The save modules' keys, for the first player to take over the saves
 // made before players existed (players.js add); each key stays named only
@@ -195,7 +198,7 @@ function startAs(players) {
     setState({
         screen: 'theme', players: players.list, player: players.current, picking: false, naming: null, theme: null,
         progress: loadProgress(), gears: loadGears(), keys: loadKeys(), newgame: loadNewgame(), daily: loadDaily(),
-        lab: loadLab(),
+        lab: loadLab(), labPreview: null,
     });
 }
 
@@ -1772,6 +1775,53 @@ function onGalleryBack() {
     setState({ screen: 'theme' });
 }
 
+// --- The lab screen, the shop (BACKLOG B-253, labview.js) ---
+
+// Opened from the theme screen only (#lab-btn); Back returns there. The
+// preview ends with the screen.
+function onLab() {
+    if (state.screen !== 'theme') return;
+    setState({ screen: 'lab', labPreview: null });
+}
+
+function onLabBack() {
+    if (state.screen !== 'lab') return;
+    setState({ screen: 'theme', labPreview: null });
+}
+
+// A tap on a decoration on the bench, or up in its spot (labview.js
+// benchTap): a preview (its tap's time, for RETAP_MS); a buy (gears.js
+// spend takes its price, lab.js afterBuy saves it, in one setState with
+// the gears after it; the store having fewer after all counts as too few);
+// too few gears (labBroke one more: the dud latch and the counter's
+// flicker); an owned one put up or taken down (lab.js afterPlace,
+// afterTakeDown). Each but a preview ends the preview; a fast second tap
+// ('none') changes nothing.
+function onLabTap(id) {
+    if (state.screen !== 'lab') return;
+    const now = performance.now();
+    const { kind } = benchTap(state.lab, state.gears, state.labPreview, id, now);
+    if (kind === 'preview') {
+        setState({ labPreview: { id, at: now } });
+    } else if (kind === 'buy') {
+        const gears = spendGears(decorOf(id).price);
+        if (gears === null) setState({ labPreview: null, labBroke: state.labBroke + 1 });
+        else setState({ labPreview: null, gears, lab: saveLab(afterBuy(state.lab, id)) });
+    } else if (kind === 'broke') {
+        setState({ labPreview: null, labBroke: state.labBroke + 1 });
+    } else if (kind === 'place') {
+        setState({ labPreview: null, lab: saveLab(afterPlace(state.lab, id)) });
+    } else if (kind === 'down') {
+        setState({ labPreview: null, lab: saveLab(afterTakeDown(state.lab, decorOf(id).spot)) });
+    }
+}
+
+// A tap on the lab screen off the decorations: the preview ends.
+function onLabElse() {
+    if (state.screen !== 'lab' || !state.labPreview) return;
+    setState({ labPreview: null });
+}
+
 // --- Wiring ---
 
 // The taps the boost tray hands back (boosttray.js), for the round's
@@ -1783,6 +1833,17 @@ const BOSS_TAPS = { onCard: onBossCard };
 const SCREW_TAPS = { onBolt: (id) => tap('bolt', id) };
 // The runner's lane taps and swipes (runnerview.js), for the round's game.
 const RUNNER_TAPS = { onLane: (lane) => tap('lane', lane), onSwipe: (dir) => tap('swipe', dir) };
+// The lab screen's taps (labview.js, BACKLOG B-253): a stand on the bench,
+// a decoration up in its spot (the one there, or the preview), anywhere
+// else.
+const LAB_TAPS = {
+    onStand: onLabTap,
+    onSpot: (spot) => {
+        const id = spotTarget(state.lab, state.labPreview, spot);
+        if (id) onLabTap(id);
+    },
+    onElse: onLabElse,
+};
 
 subscribe(renderScreens);
 subscribe((s) => renderStart(s, START));   // after renderScreens: focuses the name field once it shows
@@ -1807,6 +1868,7 @@ subscribe(renderRoundEnd);
 subscribe(renderLocks);       // after the theme cards and the round-end render, before celebrate.js (it pops the round's key)
 subscribe(renderGears);       // before celebrate.js, which flies cogs to the console's counter
 subscribe(renderGallery);
+subscribe((s) => renderLab(s, LAB_TAPS));   // the lab screen, the shop (BACKLOG B-253): after the header's gear counter, whose count a buy holds as its cogs fly
 subscribe((s) => renderStageMap(s, onStation));
 subscribe((s) => renderBoss(s, BOSS_TAPS));   // the boss screen (BACKLOG B-232)
 subscribe(renderBossFx);      // after the boss render: its beats' motion
@@ -1845,6 +1907,8 @@ $('play-again-btn').addEventListener('click', onPlayAgain);
 $('themes-btn').addEventListener('click', onThemes);
 $('stickers-btn').addEventListener('click', onStickers);
 $('gallery-back-btn').addEventListener('click', onGalleryBack);
+$('lab-btn').addEventListener('click', onLab);
+$('lab-back-btn').addEventListener('click', onLabBack);
 $('stages-back-btn').addEventListener('click', onThemes);
 $('mute-btn').addEventListener('click', onMute);
 $('music-btn').addEventListener('click', onMusic);
@@ -1903,7 +1967,8 @@ setState({ newgame: loadNewgame() });
 // The player's days played, streak and day's box (daily.js, BACKLOG B-250).
 setState({ daily: loadDaily() });
 // The player's lab decorations (lab.js), shown round the TV on the play
-// screen (decorview.js, BACKLOG B-252).
+// screen (decorview.js, BACKLOG B-252) and sold on the lab screen
+// (labview.js, BACKLOG B-253).
 setState({ lab: loadLab() });
 loadThemes();
 

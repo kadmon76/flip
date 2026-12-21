@@ -4,8 +4,8 @@
 // locked theme it opens (a tap on a locked card on the theme screen).
 // A kid who finishes SAFETY_ROUNDS rounds in a row without a key, while
 // holding none and with a theme still locked, gets one anyway, so a kid
-// who struggles is never stuck with the same themes. Gears stay for
-// boosts only.
+// who struggles is never stuck with the same themes. A theme is not
+// bought with gears.
 //
 // Persisted in localStorage `flip.keys.v1`, kept per player (players.js
 // keyOf: `flip.keys.v1@p1`), read and written only here. Shape

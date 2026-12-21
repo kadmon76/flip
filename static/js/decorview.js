@@ -12,7 +12,8 @@
 // subscriber that renders #play-decor from state.lab (main.js keeps lab.js
 // load() there). game.css lays #play-decor over the lab picture and under
 // everything else on the play screen, click-through, and hides it on the
-// boss screen. B-253's lab screen will draw its own host with renderDecor.
+// boss screen. The lab screen (BACKLOG B-253) draws its own host,
+// #lab-decor, with renderDecor (labview.js).
 //
 // It never mutates state and plays nothing: the decorations' cheer on a
 // correct word runs in celebrate.js, which reads cheerOf (its tracks) here.
