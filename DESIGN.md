@@ -145,6 +145,7 @@ contact shadow (dark, blurred, offset down-right, ~40% opacity).
 - **Robot:** behind the console's left third, head and shoulders visible
   (~75px); the console, the rail and the bench blocks are drawn above him (on 9–10 letter words his pop-up passes under the second block row; BACKLOG B-115, B-213).
 - **Header:** split-flap logo "flip" top-left, mute toggle top-right, the music toggle just left of it on every screen but the play screen and the boss screen (B-245), and between them on the play screen and the boss screen only the back arrow (24px left of the mute toggle's tap area; B-201; on the boss screen to the stage map, B-232) and on the theme screen only the gear counter (a brass cog and the kid's gears in split-flaps, centred between the logo and the music toggle's tap area and never under it; B-218, B-245; at 360 wide the counter is at most 60px: two digits at 16px, three at 10px, four at 7px), inside the safe area over the shelf.
+- **The lab's decorations** (BACKLOG B-251, B-252; lab.js `SPOTS`, decorview.js): the ones the player shows stand in four spots round the TV, placed like the TV in % of the background and scaled with the scene: on the bench left of the TV's base, under the desk lamp (x 5–19%, standing on y 41.5%, 52px tall at 360 wide), on the TV cabinet's top left of the antenna (x 30.5–41.5%, on y 15%, 40px) and right of it (x 57–68%, on y 15%, 40px), and on the bench right of the TV's base (x 82–95%, on y 41.5%, 52px); each drawing stands on its box's bottom, centred. They lie over the lab picture and under everything else on the play screen (the TV's picture and a win's subject out of its screen, the plate, the rail, the bench, the console, the robot), take no taps, and never overlap the TV's screen, the plate, the rail, a bench block's rest place, a console control, a header control's or the back arrow's tap area, or the safe area's edges (at 360x740, 360x640 and in a 480 wide column). In every game (classic, the screw puzzle, the runner); not on the boss screen.
 
 ## Palette (sampled from v5; use as CSS variables)
 ```
@@ -216,7 +217,7 @@ is an icon, a light, a sound, motion or the robot. No result-line text.
   warm white (200ms) and up to 40 sparks (amber, teal, cream) burst from
   the TV, 600ms, removed after. Reduced motion: the flash, and the
   picture's opacity dips to 0.7 and back over the 1 s; no move, no sparks.
-  When the win ends (B-227), small cogs, one per gear the word earns, fly from the TV into the console's gear counter, its count flipping up as each lands (600ms at most; reduced motion: the count just changes; B-218); robot: Correct moment (CHARACTER.md: he watches the win, then pumps and says the word).
+  When the win ends (B-227), small cogs, one per gear the word earns, fly from the TV into the console's gear counter, its count flipping up as each lands (600ms at most; reduced motion: the count just changes; B-218), and as they set off each decoration in the lab plays its reaction once (B-252; decor.js `REACT`, 600 ms at most: the duck hops, the top book flips up, the goldfish flips, the gumball machine shakes, and so on); a new word stops it; reduced motion: no reaction; robot: Correct moment (CHARACTER.md: he watches the win, then pumps and says the word).
 - Never block input for more than 300ms. `prefers-reduced-motion`:
   replace motion with opacity fades; the dome glows steadily instead of
   pulsing or blinking (`next` keeps its lit look, shine and halo).
@@ -315,8 +316,7 @@ The track fills the bench's box: three lanes of the bench's wood, darker, split 
 - `tools/shot.mjs`, viewport 360x740, device scale 2, saved under
   `.agent/screenshots/<backlog-id>/<state>.png`.
 - One screenshot per affected screen and per state in the acceptance
-  criteria. Desktop shots, when an item names them: `--viewport 1024x740`,
-  content centred at max width 480px.
+  criteria. Desktop shots, when an item names them: `--viewport 1024x740` (the column is 360 wide there: above 481px `--scene-w` is min(480px, 100vh x 360/740)); an item that names the column at 480 is also shot at `--viewport 1024x987`.
 - A screenshot taken during motion is timed so that everything its name or the item lists shows in that one frame (e.g. a bulb off after its 300 ms flicker, a sign before it flips), and DECISIONS gives the time after the transition it was taken.
 - Every screen change fades through the veil (B-242): a screenshot of a screen at rest is taken at least 200 ms (screens.js `FADE.ms`) after its screen change, and a shot timed 'N ms after a tap' that changes the screen counts from the screen change, with both times in DECISIONS.
 - A screen whose layout follows the player's progress (the stage map's next station, the round end's stage bulbs and key) is also shot at 360x640 in its lowest case (a fresh player: station 1), and anything placed by measuring the layout stays inside the frame's safe area (`--safe-side`, `--safe-bottom`).

@@ -72,6 +72,12 @@ export const state = {
     // box is BACKLOG B-254). daily.js stays the only reader and writer of
     // the stored record.
     daily: { played: null, streak: 0, opened: null, openedOn: null, boxes: 0 },
+    // The player's lab decorations as lab.js load() reads them ({ owned,
+    // placed }; BACKLOG B-251, B-252): main.js sets it at start-up and when
+    // a player starts (startAs); decorview.js draws the ones `placed` shows
+    // round the TV on the play screen (#play-decor). lab.js stays the only
+    // reader and writer of the stored record.
+    lab: { owned: [], placed: {} },
     // The data file of the round's theme ({ "cat": { image, audio, stage,
     // break }, ... }), set by startRound with the round and kept to its
     // round-end screen (the round's stage's words, progress.js afterRound;

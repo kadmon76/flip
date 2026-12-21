@@ -22823,9 +22823,10 @@ class LabDecorTests(TestCase):
         self.assertEqual(code.count('try {'), 4)   # storage, load (twice), save
         self.assertIn('store.getItem(keyOf(KEY))', code)
         self.assertIn('store.setItem(keyOf(KEY), JSON.stringify(r));', code)
-        # nothing reads it yet: the screens are B-252 to B-254
+        # read by the play screen's decorations (B-252: main.js keeps load()
+        # in state.lab, decorview.js draws them); B-253 and B-254 add theirs
         users = sorted(p.name for p in self.JS.glob('*.js') if "from './lab.js'" in p.read_text())
-        self.assertEqual(users, [])
+        self.assertEqual(users, ['decorview.js', 'main.js'])
 
     # --- the drawings ---
 
@@ -23013,3 +23014,383 @@ class LabDecorTests(TestCase):
         for phrase in ('drawn in code', 'decor.js', 'lit from the upper left', 'contact shadow', 'in the palette', 'no text and no letter',
                        'readable at 40px', 'until a design pass', 'rubber duck', 'lava lamp', 'trophy'):
             self.assertIn(phrase, line, phrase)
+
+
+class DecorViewTests(TestCase):
+    """The lab's decorations on the play screen (BACKLOG B-252; ROADMAP M11):
+    decorview.js draws the ones lab.js `placed` shows in their spots
+    (renderDecor; the subscriber renders #play-decor from state.lab), its
+    pure part (spotBox: every spot clear of the TV's screen, the plate, the
+    rail and the header's tap areas and inside the safe area at 360 and 480
+    wide; spotStyle; cheerOf); celebrate.js plays their cheer as the TV's
+    win ends on a correct word, once, and a new word cancels it; the
+    wiring, the CSS and the docs. Through node, with stand-in DOMs."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+    SPOTS = ['benchL', 'tvL', 'tvR', 'benchR']
+
+    def run_node(self, body):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            f"const L = await import('{(self.JS / 'lab.js').as_uri()}');"
+            f"const D = await import('{(self.JS / 'decor.js').as_uri()}');"
+            "const rec = (placed) => ({ owned: Object.values(placed), placed });"
+            + body
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def view(self, body):
+        return self.run_node(f"const V = await import('{(self.JS / 'decorview.js').as_uri()}');" + body)
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def css(self):
+        return re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+
+    def rule(self, selector):
+        m = re.search(r'(?:^|\})\s*' + re.escape(selector) + r'\s*\{([^}]*)\}', self.css())
+        self.assertIsNotNone(m, selector)
+        return m.group(1)
+
+    # --- where: the spots' boxes (pure) ---
+
+    def placed_box(self, selector, w):
+        # a box game.css places on the background as the TV's picture: left
+        # and width in % of the scene, top and height in --bg-h
+        body = self.rule(selector)
+        bg_h = w * 2739 / 1264
+        left = float(re.search(r'\bleft: ([\d.]+)%;', body).group(1)) / 100 * w
+        width = float(re.search(r'\bwidth: ([\d.]+)%;', body).group(1)) / 100 * w
+        top = float(re.search(r'\btop: calc\(var\(--bg-h\) \* ([\d.]+)\);', body).group(1)) * bg_h
+        height = float(re.search(r'\bheight: calc\(var\(--bg-h\) \* ([\d.]+)\);', body).group(1)) * bg_h
+        return {'left': left, 'top': top, 'right': left + width, 'bottom': top + height}
+
+    @staticmethod
+    def overlap(a, b):
+        return min(a['right'], b['right']) - max(a['left'], b['left']) > 1e-9 and min(a['bottom'], b['bottom']) - max(a['top'], b['top']) > 1e-9
+
+    def test_spot_box_at_360_and_480_stays_out_of_the_way(self):
+        self.assertIn('--bg-h: calc(var(--scene-w) * 2739 / 1264);', self.css())
+        rail_top = float(re.search(r'padding: calc\(var\(--bg-h\) \* ([\d.]+)\) 14px 22px;', self.rule('#screen-play')).group(1))
+        res = self.view(
+            "out([V.BG_RATIO, [360, 480].map((w) => Object.fromEntries(Object.keys(L.SPOTS).map((s) => [s, V.spotBox(s, w)]))),"
+            " [V.spotBox('shelf', 360), V.spotBox('tvL', 0), V.spotBox('tvL', NaN), V.spotBox('tvL', '360'), V.spotBox(undefined, 360)]]);")
+        ratio, (at360, at480), none = res
+        self.assertAlmostEqual(ratio, 2739 / 1264)
+        self.assertEqual(none, [None] * 5)
+        self.assertEqual(list(at360), self.SPOTS)
+        # B-251's spots as measured at 360 wide
+        for spot, (left, top, right, bottom) in {'benchL': (18, 271.74, 68.4, 323.74), 'tvL': (109.8, 77.01, 149.4, 117.01),
+                                                 'tvR': (205.2, 77.01, 244.8, 117.01), 'benchR': (295.2, 271.74, 342, 323.74)}.items():
+            b = at360[spot]
+            for k, v in (('left', left), ('top', top), ('right', right), ('bottom', bottom)):
+                self.assertAlmostEqual(b[k], v, delta=0.01, msg=(spot, k))
+            self.assertAlmostEqual(b['width'], right - left, delta=0.01)
+            self.assertAlmostEqual(b['height'], bottom - top, delta=0.01)
+        for w, boxes in ((360, at360), (480, at480)):
+            bg_h = w * 2739 / 1264
+            tv = self.placed_box('#screen-play .card', w)
+            plate = self.placed_box('#screen-play .plate', w)
+            # the rail, full safe width, starts under the machine; the bench,
+            # its blocks and the console all lie below it
+            rail = {'left': 14, 'top': rail_top * bg_h, 'right': w - 14, 'bottom': rail_top * bg_h + 66}
+            # the header's tap areas on the play screen (measured in Chromium:
+            # x 156-204 and 228-334 at 360 wide, 276-324 and 348-454 at 480;
+            # y 29-77) and the logo's flaps (36-122 x 36-62)
+            back = {'left': w - 204, 'top': 29, 'right': w - 156, 'bottom': 77}
+            mute = {'left': w - 132, 'top': 29, 'right': w - 26, 'bottom': 77}
+            logo = {'left': 36, 'top': 36, 'right': 122, 'bottom': 62}
+            for spot, b in boxes.items():
+                for name, other in (('tv', tv), ('plate', plate), ('rail', rail), ('back', back), ('mute', mute), ('logo', logo)):
+                    self.assertFalse(self.overlap(b, other), (w, spot, name, b, other))
+                self.assertLess(b['bottom'], rail['top'], (w, spot))
+                # inside the frame's safe area (16px 14px 22px 14px)
+                self.assertGreaterEqual(b['left'], 14, (w, spot))
+                self.assertLessEqual(b['right'], w - 14, (w, spot))
+                self.assertGreaterEqual(b['top'], 16, (w, spot))
+                # it scales with the scene
+                self.assertAlmostEqual(b['height'], {'benchL': 52, 'tvL': 40, 'tvR': 40, 'benchR': 52}[spot] * w / 360)
+                self.assertAlmostEqual(b['left'], at360[spot]['left'] * w / 360)
+                self.assertAlmostEqual(b['top'], at360[spot]['top'] * w / 360)
+
+    def test_spot_style_is_spot_box_as_css(self):
+        styles, boxes = self.view(
+            "out([Object.fromEntries(Object.keys(L.SPOTS).map((s) => [s, V.spotStyle(s)])),"
+            " [360, 480].map((w) => Object.fromEntries(Object.keys(L.SPOTS).map((s) => [s, V.spotBox(s, w)])))]);")
+        self.assertEqual(styles['benchL'], {'left': '5%', 'width': '14%', 'top': 'calc(var(--bg-h) * 0.415 - 52 * var(--u))',
+                                            'height': 'calc(52 * var(--u))'})
+        self.assertEqual(styles['tvL'], {'left': '30.5%', 'width': '11%', 'top': 'calc(var(--bg-h) * 0.15 - 40 * var(--u))',
+                                         'height': 'calc(40 * var(--u))'})
+        # the CSS, evaluated at the scene's width, is spotBox's box
+        for w, at in zip((360, 480), boxes):
+            bg_h, u = w * 2739 / 1264, w / 360
+            for spot, st in styles.items():
+                left = float(st['left'][:-1]) / 100 * w
+                width = float(st['width'][:-1]) / 100 * w
+                k, h = re.fullmatch(r'calc\(var\(--bg-h\) \* ([\d.]+) - ([\d.]+) \* var\(--u\)\)', st['top']).groups()
+                top = float(k) * bg_h - float(h) * u
+                height = float(re.fullmatch(r'calc\(([\d.]+) \* var\(--u\)\)', st['height']).group(1)) * u
+                for name, v in (('left', left), ('width', width), ('top', top), ('height', height)):
+                    self.assertAlmostEqual(v, at[spot][name], places=6, msg=(w, spot, name))
+        self.assertIsNone(self.view("out(V.spotStyle('shelf'));"))
+
+    # --- the subscriber, with a stand-in DOM ---
+
+    DOM = """
+        let made = 0;
+        let replaced = 0;
+        const make = (tag) => { made++; return { tag, className: '', attrs: {}, style: {}, html: '',
+            setAttribute(k, v) { this.attrs[k] = String(v); }, set innerHTML(v) { this.html = v; }, get innerHTML() { return this.html; } }; };
+        const host = { children: [], replaceChildren(...kids) { replaced++; this.children = kids; } };
+        globalThis.document = { createElement: make, querySelector: (sel) => (sel === '#play-decor' ? host : null) };
+        const V = await import('VIEW');
+        const shot = () => ({ replaced, made, kids: host.children.map((c) => [c.tag, c.className, c.attrs['data-spot'], c.style, c.html]) });
+        const st = (lab) => ({ screen: 'play', lab });
+    """
+
+    def run_dom(self, body):
+        return self.run_node(self.DOM.replace('VIEW', (self.JS / 'decorview.js').as_uri()) + body)
+
+    def test_one_decoration_per_placed_spot_rebuilt_only_when_placed_changes(self):
+        res = self.run_dom(
+            "const three = rec({ benchL: 'books', tvR: 'lavalamp', benchR: 'trophy' });"
+            "V.renderPlayDecor(st(three)); const first = shot();"
+            # a re-render, also with a new record of the same content, or more owned: nothing rebuilt
+            "V.renderPlayDecor(st(three)); V.renderPlayDecor(st(JSON.parse(JSON.stringify(three))));"
+            "V.renderPlayDecor(st({ owned: ['books', 'lavalamp', 'trophy', 'duck'], placed: three.placed })); const again = shot();"
+            # a swap in a spot, one taken down, none: rebuilt each time
+            "V.renderPlayDecor(st(rec({ benchL: 'books', tvR: 'goldfish', benchR: 'trophy' }))); const swapped = shot();"
+            "V.renderPlayDecor(st(rec({ tvR: 'goldfish' }))); const down = shot();"
+            "V.renderPlayDecor(st({ owned: [], placed: {} })); const empty = shot();"
+            # a broken record reads as the empty one; no lab in state; no host
+            "V.renderPlayDecor(st(null)); V.renderPlayDecor({}); V.renderDecor(null, three); const broken = shot();"
+            "out([first, again, swapped, down, empty, broken, ['books', 'lavalamp', 'trophy', 'goldfish'].map(D.decorSvg),"
+            " Object.fromEntries(Object.keys(L.SPOTS).map((s) => [s, V.spotStyle(s)]))]);")
+        first, again, swapped, down, empty, broken, (books, lava, trophy, fish), styles = res
+        self.assertEqual(first['replaced'], 1)
+        self.assertEqual(first['kids'], [['div', 'decor-spot', 'benchL', styles['benchL'], books],
+                                         ['div', 'decor-spot', 'tvR', styles['tvR'], lava],
+                                         ['div', 'decor-spot', 'benchR', styles['benchR'], trophy]])   # none for tvL
+        self.assertEqual(again, first)                                      # nothing rebuilt
+        self.assertEqual(swapped['replaced'], 2)
+        self.assertEqual([k[2] for k in swapped['kids']], ['benchL', 'tvR', 'benchR'])
+        self.assertEqual(swapped['kids'][1][4], fish)
+        self.assertEqual(down['replaced'], 3)
+        self.assertEqual(down['kids'], [['div', 'decor-spot', 'tvR', styles['tvR'], fish]])
+        self.assertEqual((empty['replaced'], empty['kids']), (4, []))
+        self.assertEqual((broken['replaced'], broken['kids']), (4, []))   # still empty: nothing rebuilt
+
+    def test_each_host_keeps_its_own_cache(self):
+        res = self.view(
+            "let n = 0; const mk = () => ({ children: [], replaceChildren(...k) { n++; this.children = k; } });"
+            "globalThis.document = { createElement: () => ({ style: {}, setAttribute() {}, set innerHTML(v) {} }) };"
+            "const a = mk(); const b = mk(); const r = rec({ tvL: 'duck' });"
+            "V.renderDecor(a, r); V.renderDecor(b, r); V.renderDecor(a, r); V.renderDecor(b, r);"
+            "out([n, a.children.length, b.children.length, V.decorKey(r), V.decorKey(rec({ benchR: 'radio', benchL: 'fern' })), V.decorKey(null)]);")
+        self.assertEqual(res, [2, 1, 1, 'tvL:duck', 'benchL:fern benchR:radio', ''])
+
+    # --- the cheer (pure) ---
+
+    def test_cheer_of(self):
+        res = self.view(
+            "const r = rec({ benchR: 'gumball', tvL: 'duck', benchL: 'rocket' });"
+            "out([V.cheerOf(r, 1000), V.cheerOf(r).map((c) => c.tracks.map((t) => t.timing.delay)), V.cheerOf(r, -5)[0].tracks[0].timing.delay,"
+            " V.cheerOf(r, NaN)[0].tracks[0].timing.delay, V.cheerOf(null, 1000), D.REACT]);")
+        cheer, plain, negative, nan, none, react = res
+        self.assertEqual([(c['spot'], c['id']) for c in cheer], [('benchL', 'rocket'), ('tvL', 'duck'), ('benchR', 'gumball')])
+        for c, name in zip(cheer, ('launch', 'hop', 'shake')):
+            self.assertEqual(len(c['tracks']), len(react[name]))
+            for t, r in zip(c['tracks'], react[name]):
+                self.assertEqual(t['part'], r['part'])
+                self.assertEqual(t['frames'], r['frames'])
+                self.assertEqual(t['timing'], {'duration': r['ms'], 'delay': 1000 + r['delay'], 'easing': r['easing'], 'fill': 'forwards'})
+        self.assertEqual(plain, [[0, 40], [0, 0], [0, 0]])                 # the rocket's puff 40 ms after it
+        self.assertEqual((negative, nan, none), (0, 0, []))
+
+    # --- the cheer: celebrate.js with stand-ins ---
+
+    CHEER = """
+        globalThis.gsap = { set() {}, to() { return {}; }, fromTo() { return {}; },
+            timeline() { const t = { to() { return t; }, set() { return t; } }; return t; }, killTweensOf() {}, getProperty() { return 0; } };
+        let reduced = false;
+        globalThis.window = { matchMedia: () => ({ matches: reduced }) };
+        const anims = [];
+        const subtree = [];
+        let boxes = {};
+        const show = (record) => {
+            boxes = {};
+            for (const { spot } of L.shown(record)) {
+                boxes[spot] = { querySelector(sel) {
+                    const m = /^\\.dc-([a-z]+)$/.exec(sel);
+                    return m ? { animate(frames, timing) {
+                        const a = { spot, part: m[1], frames, timing, id: timing.id, playState: 'idle', cancel() { this.playState = 'cancelled'; } };
+                        anims.push(a);
+                        return a;
+                    } } : null;
+                } };
+            }
+        };
+        const host = {
+            querySelector(sel) { const m = /^\\.decor-spot\\[data-spot="(\\w+)"\\]$/.exec(sel); return m ? boxes[m[1]] || null : null; },
+            getAnimations(opts) { subtree.push(!!(opts && opts.subtree)); return anims.filter((a) => a.playState !== 'cancelled'); },
+        };
+        globalThis.document = { body: { appendChild(c) { return c; } }, createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }),
+            getElementById: () => null,
+            querySelector: (sel) => (sel === '#play-decor' ? host : null), querySelectorAll: () => [] };
+        const C = await import('CELEBRATE');
+        const W = (await import('PICTURE')).WIN_MS;
+        const four = rec({ benchL: 'books', tvL: 'duck', tvR: 'goldfish', benchR: 'gumball' });
+        const st = (status, word = 'cat', lab = four) => ({ screen: 'play', gears: 5, lab, current: { word, status },
+            round: { index: 0, stage: 1, results: [] } });
+        const live = () => anims.filter((a) => a.playState !== 'cancelled').length;
+    """
+
+    def run_cheer(self, body):
+        return self.run_node(self.CHEER.replace('CELEBRATE', (self.JS / 'celebrate.js').as_uri())
+                             .replace('PICTURE', (self.JS / 'picture.js').as_uri()) + body)
+
+    def test_the_cheer_plays_once_per_correct_word_and_a_new_word_cancels_it(self):
+        res = self.run_cheer(
+            "show(four); C.renderCelebrate(st('playing')); const before = anims.length;"
+            "C.renderCelebrate(st('correct')); const played = anims.map((a) => [a.spot, a.part, a.timing, a.frames === D.REACT[L.decorOf(L.shown(four).find((s) => s.spot === a.spot).id).react].find((t) => t.part === a.part).frames]);"
+            # a re-render in the same state replays nothing
+            "C.renderCelebrate(st('correct')); C.renderCelebrate(st('correct')); const again = anims.length;"
+            # one finishes: it is cancelled, so game.css's rest shows again
+            "anims[0].onfinish(); const finished = [anims[0].playState, live()];"
+            # a new word cancels the rest
+            "C.renderCelebrate(st('playing', 'dog')); const next = [anims.length, live()];"
+            # the next correct word cheers again
+            "C.renderCelebrate(st('correct', 'dog')); const second = [anims.length, live()];"
+            # leaving the play screen (the round end) cancels it too
+            "C.renderCelebrate({ ...st('correct', 'dog'), screen: 'round-end' }); const left = live();"
+            "out([before, played, again, finished, next, second, left, W, subtree.every(Boolean)]);")
+        before, played, again, finished, nxt, second, left, w, subtree = res
+        self.assertEqual(before, 0)
+        # every decoration shown, each of its reaction's tracks, as the TV's win ends
+        self.assertEqual([p[:2] for p in played], [['benchL', 'top'], ['tvL', 'in'], ['tvL', 'shadow'], ['tvR', 'fish'],
+                                                    ['benchR', 'in'], ['benchR', 'balls']])
+        self.assertEqual(w, 1000)
+        for spot, part, timing, same_frames in played:
+            self.assertTrue(same_frames, (spot, part))
+            self.assertEqual(timing['delay'], w)                          # none of these tracks has a delay of its own
+            self.assertEqual(timing['fill'], 'forwards')
+            self.assertEqual(timing['id'], 'decor-cheer')
+            self.assertLessEqual(timing['duration'], 600)
+        self.assertEqual(again, 6)
+        self.assertEqual(finished, ['cancelled', 5])
+        self.assertEqual(nxt, [6, 0])
+        self.assertEqual(second, [12, 6])
+        self.assertEqual(left, 0)
+        self.assertTrue(subtree)
+
+    def test_no_cheer_under_reduced_motion_with_no_decoration_or_off_the_play_screen(self):
+        res = self.run_cheer(
+            "show(four); reduced = true; C.renderCelebrate(st('playing')); C.renderCelebrate(st('correct')); const still = anims.length;"
+            "reduced = false; C.renderCelebrate(st('playing', 'dog')); show(L.clean(null));"
+            "C.renderCelebrate(st('correct', 'dog', L.clean(null))); const none = anims.length;"
+            "C.renderCelebrate(st('playing', 'fox', undefined)); C.renderCelebrate(st('correct', 'fox', undefined)); const nolab = anims.length;"
+            "show(four); C.renderCelebrate({ ...st('correct', 'hen'), screen: 'boss' }); const boss = anims.length;"
+            # a rocket's puff waits its own 40 ms after the win
+            "C.renderCelebrate(st('playing', 'ant')); show(rec({ benchL: 'rocket' })); C.renderCelebrate(st('correct', 'ant', rec({ benchL: 'rocket' })));"
+            "out([still, none, nolab, boss, anims.map((a) => [a.part, a.timing.delay])]);")
+        still, none, nolab, boss, rocket = res
+        self.assertEqual((still, none, nolab, boss), (0, 0, 0, 0))
+        self.assertEqual(rocket, [['rocket', 1000], ['puff', 1040]])
+
+    # --- wiring, CSS, template ---
+
+    def test_wiring(self):
+        main = self.code('main.js')
+        self.assertIn("import { load as loadLab } from './lab.js';", main)
+        self.assertIn("import { renderPlayDecor } from './decorview.js';", main)
+        self.assertIn('lab: loadLab(),', main[main.index('function startAs('):main.index('function onPlayer(')])
+        self.assertIn('setState({ lab: loadLab() });', main)
+        self.assertLess(main.index('subscribe(renderCard);'), main.index('subscribe(renderPlayDecor);'))
+        self.assertLess(main.index('subscribe(renderPlayDecor);'), main.index('subscribe(renderCelebrate);'))
+        self.assertIn('lab: { owned: [], placed: {} },', self.code('state.js'))
+        celebrate = self.code('celebrate.js')
+        self.assertIn("import { cheerOf } from './decorview.js';", celebrate)
+        branch = celebrate[celebrate.index("if (status === 'correct' && prev.status !== 'correct') {"):]
+        correct, leaving = branch[:branch.index('} else if')], branch[branch.index('} else if'):]
+        leaving = leaving[:leaving.index('\n    }\n')]
+        self.assertIn('flyGears(prev.gears, state.gears, gears);', correct)  # the same transition as the cogs
+        self.assertIn('cheerDecor(state.lab);', correct)
+        self.assertIn('calmDecor();', leaving)
+        cheer = celebrate[celebrate.index('function cheerDecor('):celebrate.index('function calmDecor(')]
+        self.assertIn('if (reducedMotion()) return;', cheer)
+        self.assertIn('cheerOf(record, WIN_MS)', cheer)
+        self.assertIn("el.animate(t.frames, { ...t.timing, id: 'decor-cheer' });", cheer)
+        self.assertIn('a.onfinish = () => a.cancel();', cheer)
+        # decorview.js: no state, plays nothing, one DOM cache
+        view = self.code('decorview.js')
+        self.assertEqual(re.findall(r'^import .*$', view, flags=re.M),
+                         ["import { SPOTS, shown, decorOf } from './lab.js';", "import { decorSvg, REACT } from './decor.js';"])
+        self.assertEqual(re.findall(r'^(?:let|var|const) (\w+)', view, flags=re.M), ['isSpot', 'r4', 'built'])
+        self.assertIn('const built = new WeakMap();', view)
+        self.assertIn('// DOM cache', (self.JS / 'decorview.js').read_text())
+        for word in ('setState', 'state.js', 'localStorage', 'gsap', '.animate(', 'Math.random', 'load(', 'save('):
+            self.assertNotIn(word, view, word)
+        self.assertEqual(sorted(re.findall(r'^export (?:const|function) (\w+)', view, flags=re.M)),
+                         ['BG_RATIO', 'cheerOf', 'decorKey', 'renderDecor', 'renderPlayDecor', 'spotBox', 'spotStyle'])
+
+    def test_the_host_and_its_css(self):
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        play = html[html.index('<div id="screen-play" class="screen" style="display: none;">'):]
+        play = re.sub(r'<!--.*?-->', '', play, flags=re.S)
+        # the first thing on the play screen: under everything after it
+        first = re.search(r'<div id="screen-play"[^>]*>\s*(<[^>]+>)', play).group(1)
+        self.assertEqual(first, '<div id="play-decor" class="play-decor" aria-hidden="true">')
+        self.assertEqual(html.count('id="play-decor"'), 1)
+        host = self.rule('.play-decor')
+        for line in ('position: absolute;', 'inset: 0;', 'z-index: -3;', 'overflow: hidden;', 'pointer-events: none;'):
+            self.assertIn(line, host)
+        self.assertIn('position: absolute;', self.rule('.decor-spot'))
+        box = self.rule('.decor-spot > .decor')
+        self.assertIn('width: 100%;', box)
+        self.assertIn('height: 100%;', box)
+        self.assertIn('display: none;', self.rule('body[data-screen="boss"] #play-decor'))
+        # under the robot (-2) and the console image (-1), which lie under
+        # everything with no z-index; the TV's picture and the plate have none
+        self.assertIn('z-index: -2;', self.rule('#screen-play .robot'))
+        self.assertIn('z-index: -1;', self.rule('.console-body'))
+        for sel in ('#screen-play .card', '#screen-play .plate'):
+            self.assertNotIn('z-index', self.rule(sel), sel)
+        # nothing else on the play screen hides it in a game
+        self.assertNotRegex(self.css(), r'body\[data-game="[a-z]+"\][^{]*#play-decor')
+
+    # --- docs ---
+
+    def test_docs(self):
+        claude = (self.ROOT / 'CLAUDE.md').read_text()
+        bullet = claude[claude.index('  - `decorview.js` draws'):]
+        bullet = bullet[:bullet.index('\n  - ')]
+        for phrase in ('`renderDecor(host, record)`', '`shown(record)`', '`#play-decor`', '`state.lab`', '`startAs`', '`spotBox(spot, sceneWidth)`',
+                       '`--bg-h`', '`cheerOf(record, at)`', 'z-index -3', 'no taps', '`body[data-screen="boss"]`', 'DOM cache',
+                       'when `placed` changes', 'never mutates state', '`node`'):
+            self.assertIn(phrase, bullet, phrase)
+        celebrate = claude[claude.index('  - `celebrate.js` is'):]
+        celebrate = celebrate[:celebrate.index('\n  - ')]
+        for phrase in ("the lab's decorations' cheer", 'B-252', '`REACT`', 'a new word cancels it', 'reduced motion'):
+            self.assertIn(phrase, celebrate, phrase)
+        ids = claude[claude.index('- Do not rename the existing DOM ids'):]
+        ids = ids[:ids.index('without a DECISIONS entry')]
+        self.assertIn('`play-decor`', ids)
+        lab = claude[claude.index('  - `lab.js` is'):]
+        lab = lab[:lab.index('\n  - ')]
+        self.assertNotIn('Nothing reads it yet', lab)
+        self.assertIn('`state.lab`', lab)
+        design = (self.ROOT / 'DESIGN.md').read_text()
+        layout = design[design.index('## Layout'):design.index('## Palette')]
+        line = layout[layout.index("- **The lab's decorations**"):]
+        for phrase in ('B-252', 'x 5–19%', 'x 30.5–41.5%', 'x 57–68%', 'x 82–95%', 'no taps', 'boss screen', 'tap area', 'safe area'):
+            self.assertIn(phrase, line, phrase)
+        feedback = design[design.index('## Feedback'):design.index('## Motion')]
+        correct = feedback[feedback.index('- Correct:'):]
+        self.assertIn("each decoration in the lab plays its reaction once", correct)
+        self.assertIn('B-252', correct)

@@ -1186,6 +1186,7 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
     - `decor-desktop.png` (`--viewport 1024x740`);
     - the page's scrollWidth/scrollHeight during the cheer, read on every frame, stated.
     - Checklist passes; `play-empty.png` (no decoration) unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/152
 
 ### B-253 The lab: buy decorations with gears
 - why: the kid needs a place to choose and buy decorations without reading, and to see one in the lab before paying for it (ROADMAP M11).

@@ -1843,7 +1843,8 @@ body.dragging-active {
    - .robot, his body and head: a window inside .console, from 130px
      above the console down to its opaque bottom edge (95%), that clips
      him when he sinks. z-index -2 puts it in #screen-play's stacking
-     context (isolation) right above the lab picture and below everything
+     context (isolation) right above the lab picture (and the lab's
+     decorations, #play-decor, -3, BACKLOG B-252) and below everything
      else: the console image (-1), the rail, the bench blocks (on 7-10
      letter words the top of his pop-up passes under the second row,
      BACKLOG B-115) and the controls.
@@ -6180,8 +6181,8 @@ svg.crate-part {
    class a stroke in one (decor.js lists them). Each element of a drawing
    turns about its reaction's origin in the drawing's units (transform-box
    view-box, decor.js REACT); the parts a reaction shows are hidden at rest
-   (the rocket's puff, the lava lamp's glow, the trophy's sparkle). Nothing
-   here places them: decorview.js does (B-252). */
+   (the rocket's puff, the lava lamp's glow, the trophy's sparkle). Placed
+   by decorview.js in their spots (B-252, below). */
 .decor {
     display: block;
     overflow: visible;
@@ -6244,4 +6245,36 @@ svg.crate-part {
 .decor .dc-glow,
 .decor .dc-spark {
     opacity: 0;
+}
+
+/* The lab's decorations on the play screen (BACKLOG B-252, decorview.js):
+   #play-decor is the first child of #screen-play, the scene's box, its
+   decorations each in its spot's box (`.decor-spot`, placed inline as the
+   TV's picture is: across in % of the scene, down from --bg-h, sized in
+   --u), the drawing standing on the box's bottom, centred. z-index -3 in
+   #screen-play's stacking context (isolation): over the lab picture,
+   under the robot (-2), the console (-1) and everything with no z-index
+   (the TV's picture and a win's subject out of its screen, B-227, the
+   plate, the rail, the bench, the controls). No taps. Clipped to the
+   scene, so a reaction never makes the page scroll. Not on the boss
+   screen. */
+.play-decor {
+    position: absolute;
+    inset: 0;
+    z-index: -3;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.decor-spot {
+    position: absolute;
+}
+
+.decor-spot > .decor {
+    width: 100%;
+    height: 100%;
+}
+
+body[data-screen="boss"] #play-decor {
+    display: none;
 }

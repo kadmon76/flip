@@ -19,7 +19,11 @@
 // cackle, and ducks back; the
 // spare bulb a perfect round earned pops in beside the stars right after
 // them, before the bulb and the key (BACKLOG B-231); on the
-// theme screen a key opening a theme pops the card's padlock off. It
+// theme screen a key opening a theme pops the card's padlock off. As the
+// cogs set off on a correct word, the lab's decorations cheer (BACKLOG
+// B-252): each one shown in #play-decor (decorview.js) plays its decor.js
+// REACT once, with Web Animations (decorview.js cheerOf); a new word
+// cancels it, and under reduced motion none plays. It
 // runs as a state subscriber after
 // card.js, the round-end render and the gear counters' (cogs.js), compares the new state with the last
 // one it saw and starts a tween only on the transition (status became
@@ -40,6 +44,7 @@ import { cog, countText, showCount } from './cogs.js';
 import { WIN_MS } from './picture.js';
 import { lettersLand } from './runnerfx.js';
 import { thiefSvg } from './thief.js';
+import { cheerOf } from './decorview.js';
 import { stageSound, stopStageSound, cogSound, stopCogSound } from './audio.js';
 
 // Render cache (like the `tiles` Map in card.js): what the last render
@@ -66,10 +71,13 @@ export function renderCelebrate(state) {
         flyGears(prev.gears, state.gears, gears);
         // a clink as each cog lands (BACKLOG B-246), also under reduced motion
         cogSound(cogSounds(gears));
+        // and the lab's decorations cheer as the cogs set off (BACKLOG B-252)
+        cheerDecor(state.lab);
     } else if (status !== 'correct' && prev.status === 'correct') {
         settle(document.querySelectorAll('#letter-boxes .letter-box'));
         settleGears(state.gears);
         stopCogSound();
+        calmDecor();
     }
 
     if (screen === 'round-end' && prev.screen !== 'round-end') {
@@ -347,6 +355,40 @@ function settleGears(gears) {
     gsap.killTweensOf(parts);
     gsap.set(parts, { clearProps: 'transform,transformOrigin' });
     showCount(host, countText(gears));
+}
+
+// --- Correct: the lab's decorations cheer (BACKLOG B-252) ---
+
+// Each decoration the play screen shows (#play-decor, decorview.js: one
+// `.decor-spot` per spot of `record`'s, lab.js shown) plays its decor.js
+// REACT once as the TV's win ends (WIN_MS after the check, as the cogs set
+// off): every track a Web Animation (id 'decor-cheer') on its part, fill
+// 'forwards' over its delay (a part that shows only while it plays is
+// hidden in CSS and its frames start and end hidden), cancelled when it
+// finishes, so the drawing at rest is game.css's again. A cheer still due
+// or playing is cancelled first. Reduced motion: no reaction.
+function cheerDecor(record) {
+    const host = document.querySelector('#play-decor');
+    if (!host) return;
+    calmDecor(host);
+    if (reducedMotion()) return;
+    for (const { spot, tracks } of cheerOf(record, WIN_MS)) {
+        const box = host.querySelector(`.decor-spot[data-spot="${spot}"]`);
+        if (!box) continue;
+        for (const t of tracks) {
+            const el = box.querySelector(`.dc-${t.part}`);
+            if (!el || typeof el.animate !== 'function') continue;
+            const a = el.animate(t.frames, { ...t.timing, id: 'decor-cheer' });
+            a.onfinish = () => a.cancel();
+        }
+    }
+}
+
+// Leaving the correct word (a new word, the round end, the back arrow):
+// the decorations' cheer, waiting for the win to end or playing, stops.
+function calmDecor(host = document.querySelector('#play-decor')) {
+    if (!host || typeof host.getAnimations !== 'function') return;
+    for (const a of host.getAnimations({ subtree: true })) if (a.id === 'decor-cheer') a.cancel();
 }
 
 // --- Round end: the stars, the spare bulb, the cleared stage's bulb ---

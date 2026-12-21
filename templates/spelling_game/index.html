@@ -215,6 +215,12 @@
          moves; .win-fx, over the TV and not clipped by its screen, holds
          that win's particles; empty at rest, no taps. -->
     <div id="screen-play" class="screen" style="display: none;">
+        <!-- The lab's decorations (BACKLOG B-252, decorview.js): the ones
+             the player shows (lab.js), drawn in code (decor.js) in their
+             spots round the TV, over the lab picture and under everything
+             else on this screen (game.css); no taps; not on the boss
+             screen. celebrate.js plays their cheer on a correct word. -->
+        <div id="play-decor" class="play-decor" aria-hidden="true"></div>
         <div class="card">
             <img id="play-image" src="" alt="" fetchpriority="high" />
             <div class="tv-life" aria-hidden="true">

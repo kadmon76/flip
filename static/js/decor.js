@@ -16,7 +16,8 @@
 // so it stays on the surface while the decoration moves.
 //
 // REACT is each one's reaction to a correct word (the lab cheers with the
-// kid as the TV's win ends, B-252; also as one lands in its spot, B-253):
+// kid as the TV's win ends, B-252: celebrate.js plays it, decorview.js
+// cheerOf; also as one lands in its spot, B-253):
 // per reaction name (lab.js DECOR `react`), its tracks, Web Animations
 // keyframes on the inner layer or on a part inside it, 600 ms at most each
 // (starting values, DECISIONS 2026-12-21). A track's `part` is the class
