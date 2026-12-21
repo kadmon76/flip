@@ -2,9 +2,9 @@
 // (BACKLOG B-251; ROADMAP M11 "Lab decorations bought with gears"). Gears
 // have a second job besides boosts: the kid buys decorations for the lab
 // on the play screen, four spots around the TV, three decorations for
-// each (decor.js draws them). Nothing shows them yet: the play screen's
-// lab is B-252, the lab screen that buys them B-253, the day's box that
-// can give one B-254.
+// each (decor.js draws them). main.js keeps load() in state.lab and
+// decorview.js shows them round the TV on the play screen (B-252); the lab
+// screen that buys them is B-253, the day's box that can give one B-254.
 //
 // SPOTS: where each spot stands, placed as the TV's coordinates are, in %
 // of bg-lab.webp (DESIGN.md "Layout"): `left`/`right` across the image's

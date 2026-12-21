@@ -45,6 +45,8 @@
 // The days played (BACKLOG B-250, daily.js): a round reaching its end or
 // a boss ending (won or lost) marks today played, for the streak and the
 // day's box (state.daily; nothing shows it yet).
+// The lab's decorations (BACKLOG B-252, lab.js): the player's record in
+// state.lab, which decorview.js draws around the TV on the play screen.
 
 import { state, setState, subscribe } from './state.js';
 import { renderScreens } from './screens.js';
@@ -95,6 +97,8 @@ import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMis
 import { renderCrate, crateScreen, CRATE } from './crate.js';
 import { renderMenuRobot, renderMenuTalk } from './menurobot.js';
 import { load as loadDaily, played as recordDay, dayOf } from './daily.js';
+import { load as loadLab } from './lab.js';
+import { renderPlayDecor } from './decorview.js';
 // The save modules' keys, for the first player to take over the saves
 // made before players existed (players.js add); each key stays named only
 // in its own module.
@@ -191,6 +195,7 @@ function startAs(players) {
     setState({
         screen: 'theme', players: players.list, player: players.current, picking: false, naming: null, theme: null,
         progress: loadProgress(), gears: loadGears(), keys: loadKeys(), newgame: loadNewgame(), daily: loadDaily(),
+        lab: loadLab(),
     });
 }
 
@@ -1784,6 +1789,7 @@ subscribe((s) => renderStart(s, START));   // after renderScreens: focuses the n
 subscribe(renderPlayerButton);
 subscribe(renderThemeButtons);
 subscribe(renderCard);
+subscribe(renderPlayDecor);    // the lab's decorations round the TV (BACKLOG B-252), before celebrate.js (their cheer)
 subscribe((s) => renderScrew(s, SCREW_TAPS));   // the screw puzzle's board and cup (BACKLOG B-248)
 subscribe(renderScrewFx);     // after the card and the board: moves their bolts, plates and letters, to the slots and the tray
 subscribe((s) => renderRunner(s, RUNNER_TAPS));   // the runner's track, its row of gates and the robot on it (BACKLOG B-239), after the card (its rail)
@@ -1896,6 +1902,9 @@ setState({ gears: loadGears() });
 setState({ newgame: loadNewgame() });
 // The player's days played, streak and day's box (daily.js, BACKLOG B-250).
 setState({ daily: loadDaily() });
+// The player's lab decorations (lab.js), shown round the TV on the play
+// screen (decorview.js, BACKLOG B-252).
+setState({ lab: loadLab() });
 loadThemes();
 
 // Box sizing depends on the row width (layout.js); re-render on rotate,
