@@ -192,6 +192,30 @@ class GameCssPaletteTests(TestCase):
             if other != 'transparent':
                 self.assertGreaterEqual(int(share), 85, name)
 
+    def test_decor_rules_use_palette_colours(self):
+        # BACKLOG B-251: every `.dc-*` rule (the lab's decorations, decor.js)
+        # colours only through var(--x), x a palette colour or a :root tone
+        # made from one (whose form the test above checks)
+        root, rest = self._root_and_rest()
+        tones = dict(re.findall(r'--([a-z-]+):\s*([^;]+);', root))
+        rules = [(sel.strip(), body) for sel, body in re.findall(r'([^{}]+)\{([^{}]*)\}', rest) if '.dc-' in sel]
+        self.assertGreaterEqual(len(rules), 35)
+        colour_props = ('fill', 'stroke', 'color', 'background', 'background-color', 'stop-color', 'flood-color',
+                        'border-color', 'outline-color', 'box-shadow', 'filter')
+        coloured = 0
+        for sel, body in rules:
+            for prop, value in re.findall(r'([a-z-]+)\s*:\s*([^;]+)', body):
+                if prop not in colour_props or value.strip() == 'none':
+                    continue
+                coloured += 1
+                value = value.strip()
+                self.assertRegex(value, r'^var\(--[a-z-]+\)$', (sel, prop, value))
+                name = value[6:-1]
+                self.assertIn(name, tones, (sel, name))
+                base = name if name in self.PALETTE else re.search(r'var\(--([a-z-]+)\)', tones[name]).group(1)
+                self.assertIn(base, self.PALETTE, (sel, name, tones[name]))
+        self.assertGreaterEqual(coloured, 35)
+
     def test_frame_border_image_is_exactly_as_design(self):
         css = self.CSS.read_text()
         self.assertIn('border-width: 29px 26px 38px 28px;', css)
@@ -14352,7 +14376,7 @@ class RoundBulbsTests(TestCase):
         for phrase in ('`flip.bulbs.v1`', 'keyOf', 'try/catch', '`startBulbs`', '`afterCheck', '`missKind', '`roundOver',
                        '`isPerfect', '`afterRound', '`record(', 'round.spareEarned', '`SPARE_MAX` (2)', '`BULBS` (3)'):
             self.assertIn(phrase, bullet, phrase)
-        self.assertIn('keys.js, bulbs.js, lastgame.js, newgame.js and daily.js import only it', claude)
+        self.assertIn('keys.js, bulbs.js, lastgame.js, newgame.js, daily.js and lab.js import only it', claude)
         self.assertIn('isClean(correct, current.misses, boosted)', claude)
         self.assertNotIn('LIVES - lives', claude)
         self.assertIn('a round its bulbs ended early (B-231)', claude)
@@ -22540,7 +22564,7 @@ class DailyTests(TestCase):
                        '`boxRand(player, day)`', '`load`', '`played(today)`', '`open(today)`', 'state.daily', "onNext`'s round-end branch",
                        '`recordBoss`', 'back arrow'):
             self.assertIn(phrase, bullet, phrase)
-        self.assertIn('keys.js, bulbs.js, lastgame.js, newgame.js and daily.js import only it', claude)
+        self.assertIn('keys.js, bulbs.js, lastgame.js, newgame.js, daily.js and lab.js import only it', claude)
         progression = (self.ROOT / 'PROGRESSION.md').read_text()
         section = progression[progression.index('## Coming back'):]
         section = ' '.join(section[:section.index('\n## ')].split())
@@ -22548,3 +22572,444 @@ class DailyTests(TestCase):
                        'waits, also past midnight', 'at most one', 'every 7th day', 'dearest price', 'cheapest price', 'spare bulb',
                        '`BOX`', '0.6', '4', '8', '16 gears', 'B-250'):
             self.assertIn(phrase, section, phrase)
+
+
+class LabDecorTests(TestCase):
+    """Lab decorations: the catalogue, the drawings and the store (BACKLOG
+    B-251; ROADMAP M11 "Lab decorations bought with gears"): lab.js's
+    catalogue (SPOTS, DECOR), its rules (pure: clean, canBuy, afterBuy,
+    afterPlace, afterTakeDown, afterGive, notOwned, shown) and its store
+    (`flip.lab.v1`, per player, a storage that throws); decor.js's drawings
+    in code (decorSvg: one svg each, palette classes only) and reactions
+    (REACT); the docs. Through node."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+    IDS = ['books', 'fern', 'rocket', 'duck', 'cactus', 'bobble', 'goldfish', 'snowglobe', 'lavalamp', 'gumball', 'radio', 'trophy']
+    # the classes of a drawing that are no colour: its layers and the parts
+    # its reaction moves
+    PARTS = {'dc-in', 'dc-head', 'dc-top', 'dc-fish', 'dc-flakes', 'dc-blobs', 'dc-glow', 'dc-grille', 'dc-dial',
+             'dc-shine', 'dc-spark', 'dc-rocket', 'dc-puff', 'dc-balls'}
+    HIDDEN = {'puff', 'glow', 'spark'}     # shown only while a reaction plays
+
+    def run_node(self, body):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            "const store = new Map(); let writes = 0;"
+            "globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null),"
+            " setItem: (k, v) => { writes++; store.set(k, String(v)); }, removeItem: (k) => store.delete(k) };"
+            f"const L = await import('{(self.JS / 'lab.js').as_uri()}');"
+            f"const V = await import('{(self.JS / 'decor.js').as_uri()}');"
+            f"const P = await import('{(self.JS / 'players.js').as_uri()}');"
+            "const rec = (owned = [], placed = {}) => ({ owned, placed });"
+            + body
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def css(self):
+        return re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+
+    # --- the catalogue ---
+
+    def test_the_spots_measured_on_the_play_screen(self):
+        spots = self.run_node("out(L.SPOTS);")
+        # left to right
+        self.assertEqual(list(spots), ['benchL', 'tvL', 'tvR', 'benchR'])
+        self.assertEqual(spots, {
+            'benchL': {'left': 5, 'right': 19, 'base': 41.5, 'height': 52},
+            'tvL': {'left': 30.5, 'right': 41.5, 'base': 15, 'height': 40},
+            'tvR': {'left': 57, 'right': 68, 'base': 15, 'height': 40},
+            'benchR': {'left': 82, 'right': 95, 'base': 41.5, 'height': 52},
+        })
+        # at 360 wide (the background 780px tall): inside the frame's safe
+        # sides (18px), on the TV's top above its screen (y 16.4%) and clear
+        # of the antenna's ear tips (x 41.8-42.8% and 55.9-56.7%), on the
+        # bench above the rail (y 347px) and clear of the TV's base (x
+        # 19.5-77%) and its side knob (to x 82%)
+        bg_h = 360 * 2739 / 1264
+        for name, s in spots.items():
+            self.assertGreaterEqual(s['left'] * 3.6, 18, name)
+            self.assertLessEqual(s['right'] * 3.6, 342, name)
+            self.assertGreaterEqual(s['base'] / 100 * bg_h - s['height'], 77, name)   # under the header's tap areas
+        self.assertLess(spots['tvL']['right'], 41.8)
+        self.assertGreater(spots['tvR']['left'], 56.7)
+        self.assertLess(spots['tvL']['base'], 16.4)
+        self.assertLess(spots['benchL']['base'] / 100 * bg_h, 347)
+        self.assertLess(spots['benchL']['right'], 19.5)
+        self.assertGreaterEqual(spots['benchR']['left'], 82)
+
+    def test_the_catalogue(self):
+        decor, reacts = self.run_node("out([L.DECOR, Object.keys(V.REACT)]);")
+        self.assertEqual([d['id'] for d in decor], self.IDS)
+        self.assertEqual(len(set(d['id'] for d in decor)), 12)
+        # three per spot, at 12, 20 and 30 gears, in the spots' order, the cheapest first
+        self.assertEqual([d['spot'] for d in decor], ['benchL'] * 3 + ['tvL'] * 3 + ['tvR'] * 3 + ['benchR'] * 3)
+        self.assertEqual([d['price'] for d in decor], [12, 20, 30] * 4)
+        for d in decor:
+            self.assertIn(d['react'], reacts, d['id'])
+            self.assertEqual(sorted(d), ['id', 'price', 'react', 'spot'])
+        self.assertEqual({d['id']: d['react'] for d in decor}, {
+            'books': 'flipUp', 'fern': 'sway', 'rocket': 'launch', 'duck': 'hop', 'cactus': 'sway', 'bobble': 'wobble',
+            'goldfish': 'fishFlip', 'snowglobe': 'swirl', 'lavalamp': 'bubble', 'gumball': 'shake', 'radio': 'pulse', 'trophy': 'shine'})
+        # every reaction is someone's
+        self.assertEqual(sorted(reacts), sorted(set(d['react'] for d in decor)))
+        res = self.run_node("out([L.decorOf('duck'), L.decorOf('dragon'), L.decorOf(null)]);")
+        self.assertEqual(res, [{'id': 'duck', 'spot': 'tvL', 'price': 12, 'react': 'hop'}, None, None])
+
+    # --- the rules ---
+
+    def test_can_buy_and_buy(self):
+        res = self.run_node(
+            "const r = rec(['duck'], { tvL: 'duck' });"
+            "out([[L.canBuy(r, 'cactus', 20), L.canBuy(r, 'cactus', 21), L.canBuy(r, 'cactus', 19), L.canBuy(r, 'cactus', 0),"
+            " L.canBuy(r, 'duck', 99), L.canBuy(r, 'dragon', 99), L.canBuy(r, 'cactus', '20'), L.canBuy(r, 'cactus', NaN),"
+            " L.canBuy(r, 'cactus'), L.canBuy(null, 'trophy', 30), L.canBuy(null, 'trophy', 29)],"
+            # bought: owned and shown; the one there before stays owned
+            " L.afterBuy(r, 'cactus'), L.afterBuy(L.afterBuy(r, 'cactus'), 'bobble'),"
+            # in an empty spot; one owned or not in the catalogue changes nothing
+            " L.afterBuy(r, 'radio'), L.afterBuy(r, 'duck'), L.afterBuy(rec(['duck'], {}), 'duck'), L.afterBuy(r, 'dragon'),"
+            " L.afterBuy(null, 'books'), r]);")
+        can, cactus, bobble, radio, owned, owned_down, unknown, fresh, given = res
+        self.assertEqual(can, [True, True, False, False, False, False, False, False, False, True, False])
+        self.assertEqual(cactus, {'owned': ['duck', 'cactus'], 'placed': {'tvL': 'cactus'}})
+        self.assertEqual(bobble, {'owned': ['duck', 'cactus', 'bobble'], 'placed': {'tvL': 'bobble'}})
+        self.assertEqual(radio, {'owned': ['duck', 'radio'], 'placed': {'tvL': 'duck', 'benchR': 'radio'}})
+        self.assertEqual(owned, {'owned': ['duck'], 'placed': {'tvL': 'duck'}})
+        self.assertEqual(owned_down, {'owned': ['duck'], 'placed': {}})     # buying it again does not put it up
+        self.assertEqual(unknown, {'owned': ['duck'], 'placed': {'tvL': 'duck'}})
+        self.assertEqual(fresh, {'owned': ['books'], 'placed': {'benchL': 'books'}})
+        self.assertEqual(given, {'owned': ['duck'], 'placed': {'tvL': 'duck'}})   # pure: the record given is not changed
+
+    def test_place_take_down_and_give(self):
+        res = self.run_node(
+            "const r = rec(['duck', 'cactus', 'goldfish'], { tvL: 'duck' });"
+            # a place that swaps; into an empty spot; one not owned or unknown changes nothing
+            "out([L.afterPlace(r, 'cactus'), L.afterPlace(r, 'goldfish'), L.afterPlace(r, 'duck'), L.afterPlace(r, 'bobble'),"
+            " L.afterPlace(r, 'dragon'),"
+            # taken down: the spot empty, still owned; an empty or unknown spot changes nothing
+            " L.afterTakeDown(r, 'tvL'), L.afterTakeDown(r, 'tvR'), L.afterTakeDown(r, 'shelf'), L.afterTakeDown(r, undefined),"
+            # given: into an empty spot it shows; into a full one it is owned and not shown
+            " L.afterGive(r, 'snowglobe'), L.afterGive(r, 'bobble'), L.afterGive(r, 'duck'), L.afterGive(r, 'goldfish'),"
+            " L.afterGive(r, 'dragon'), L.afterGive(null, 'trophy'), r]);")
+        (swap, empty, same, not_owned, unknown, down, down_empty, down_unknown, down_none,
+         give_empty, give_full, give_owned, give_owned_hidden, give_unknown, give_fresh, given) = res
+        self.assertEqual(swap, {'owned': ['duck', 'cactus', 'goldfish'], 'placed': {'tvL': 'cactus'}})
+        self.assertEqual(empty, {'owned': ['duck', 'cactus', 'goldfish'], 'placed': {'tvL': 'duck', 'tvR': 'goldfish'}})
+        for kept in (same, not_owned, unknown, down_empty, down_unknown, down_none, give_owned, give_owned_hidden, give_unknown, given):
+            self.assertEqual(kept, {'owned': ['duck', 'cactus', 'goldfish'], 'placed': {'tvL': 'duck'}})
+        self.assertEqual(down, {'owned': ['duck', 'cactus', 'goldfish'], 'placed': {}})
+        self.assertEqual(give_empty, {'owned': ['duck', 'cactus', 'goldfish', 'snowglobe'], 'placed': {'tvL': 'duck', 'tvR': 'snowglobe'}})
+        self.assertEqual(give_full, {'owned': ['duck', 'cactus', 'goldfish', 'bobble'], 'placed': {'tvL': 'duck'}})
+        self.assertEqual(give_fresh, {'owned': ['trophy'], 'placed': {'benchR': 'trophy'}})
+
+    def test_not_owned_and_shown(self):
+        res = self.run_node(
+            f"const D = await import('{(self.JS / 'daily.js').as_uri()}');"
+            "const all = L.DECOR.map((d) => d.id);"
+            "const r = rec(['duck', 'fern', 'trophy', 'radio'], { benchR: 'radio', tvL: 'duck', benchL: 'fern' });"
+            "const day = (streak) => ({ played: '2026-12-21', streak, opened: null, openedOn: null, boxes: 0 });"
+            "const gifts = (record, n) => { const out = new Set(); for (let i = 0; i < 400; i++) {"
+            " const g = D.giftFor(day(n), { spares: 2, notOwned: L.notOwned(record) }, D.boxRand('p' + i, '2026-12-21'));"
+            " if (g.kind === 'decor') out.add(g.id); } return [...out].sort(); };"
+            "out([L.notOwned(null), L.notOwned(r), L.notOwned(rec(all)), L.shown(r), L.shown(null), L.shown(rec(['duck'])),"
+            # daily.js giftFor reads it: a decoration of the cheapest price left, on a 7th day the dearest
+            " gifts(null, 3), gifts(null, 7), gifts(r, 3), gifts(r, 7), D.giftFor(day(7), { notOwned: L.notOwned(rec(all)) })]);")
+        none_owned, some, all_owned, shown, shown_none, shown_hidden, cheap, dear, cheap_left, dear_left, nothing_left = res
+        self.assertEqual(none_owned, [{'id': i, 'price': p} for i, p in zip(self.IDS, [12, 20, 30] * 4)])
+        self.assertEqual(some, [{'id': 'books', 'price': 12}, {'id': 'rocket', 'price': 30}, {'id': 'cactus', 'price': 20},
+                                {'id': 'bobble', 'price': 30}, {'id': 'goldfish', 'price': 12}, {'id': 'snowglobe', 'price': 20},
+                                {'id': 'lavalamp', 'price': 30}, {'id': 'gumball', 'price': 12}])
+        self.assertEqual(all_owned, [])
+        # in the spots' order, left to right
+        self.assertEqual(shown, [{'spot': 'benchL', 'id': 'fern'}, {'spot': 'tvL', 'id': 'duck'}, {'spot': 'benchR', 'id': 'radio'}])
+        self.assertEqual([shown_none, shown_hidden], [[], []])
+        self.assertEqual(cheap, ['books', 'duck', 'goldfish', 'gumball'])
+        self.assertEqual(dear, ['bobble', 'lavalamp', 'rocket', 'trophy'])
+        self.assertEqual(cheap_left, ['books', 'goldfish', 'gumball'])
+        self.assertEqual(dear_left, ['bobble', 'lavalamp', 'rocket'])
+        self.assertEqual(nothing_left, {'kind': 'gears', 'n': 16})
+
+    def test_clean_reads_anything_broken_as_the_empty_record(self):
+        res = self.run_node(
+            "out([[null, undefined, 'x', 42, [], [1], true, {}, { owned: 'duck' }, { placed: [] }].map(L.clean),"
+            # a good record is kept, extra fields dropped
+            " L.clean({ owned: ['duck', 'radio'], placed: { tvL: 'duck', benchR: 'radio' }, gears: 9 }),"
+            # unknown ids and duplicates dropped, the order kept
+            " L.clean({ owned: ['radio', 'dragon', 'duck', 7, null, 'radio', 'DUCK'], placed: {} }),"
+            # placed: only an owned id of that spot; unknown spots dropped
+            " L.clean({ owned: ['duck', 'radio'], placed: { tvL: 'radio', benchR: 'radio', tvR: 'goldfish', shelf: 'duck', benchL: 5 } }),"
+            " L.clean({ owned: ['duck'], placed: 'tvL' })]);")
+        empties, good, ids, placed, bad_placed = res
+        empty = {'owned': [], 'placed': {}}
+        self.assertEqual(empties, [empty] * 10)
+        self.assertEqual(good, {'owned': ['duck', 'radio'], 'placed': {'tvL': 'duck', 'benchR': 'radio'}})
+        self.assertEqual(ids, {'owned': ['radio', 'duck'], 'placed': {}})
+        self.assertEqual(placed, {'owned': ['duck', 'radio'], 'placed': {'benchR': 'radio'}})
+        self.assertEqual(bad_placed, {'owned': ['duck'], 'placed': {}})
+
+    # --- the store ---
+
+    def test_load_and_save(self):
+        res = self.run_node(
+            "const a = L.load(); const saved = L.save({ owned: ['duck', 'dragon'], placed: { tvL: 'duck' }, x: 1 });"
+            "const raw = store.get('flip.lab.v1'); const b = L.load();"
+            "store.set('flip.lab.v1', '{bad'); const c = L.load();"
+            "store.set('flip.lab.v1', '[1, 2]'); const d = L.load();"
+            "out([a, saved, JSON.parse(raw), b, c, d, [...store.keys()]]);")
+        a, saved, raw, b, c, d, keys = res
+        empty = {'owned': [], 'placed': {}}
+        self.assertEqual(a, empty)
+        self.assertEqual(saved, {'owned': ['duck'], 'placed': {'tvL': 'duck'}})
+        self.assertEqual(raw, saved)                # the cleaned record is what is written
+        self.assertEqual(b, saved)
+        self.assertEqual([c, d], [empty, empty])
+        self.assertEqual(keys, ['flip.lab.v1'])
+
+    def test_a_storage_that_throws(self):
+        res = self.run_node(
+            "const run = () => [L.load(), L.save(rec(['duck'], { tvL: 'duck' })), L.load()];"
+            "const thrower = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); }, removeItem() { throw new Error('no'); } };"
+            "globalThis.localStorage = thrower; const a = run();"
+            # reading localStorage itself throws
+            "Object.defineProperty(globalThis, 'localStorage', { get() { throw new Error('denied'); }, configurable: true }); const b = run();"
+            # no storage at all
+            "Object.defineProperty(globalThis, 'localStorage', { value: undefined, configurable: true, writable: true }); const c = run();"
+            # reads work, writes throw: nothing kept, the record still comes back
+            "Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => (store.has(k) ? store.get(k) : null),"
+            " setItem() { throw new Error('quota'); }, removeItem() {} }, configurable: true, writable: true });"
+            "store.set('flip.lab.v1', JSON.stringify(rec(['radio'], { benchR: 'radio' }))); const d = run();"
+            "out([a, b, c, d]);")
+        a, b, c, d = res
+        empty = {'owned': [], 'placed': {}}
+        duck = {'owned': ['duck'], 'placed': {'tvL': 'duck'}}
+        self.assertEqual(a, [empty, duck, empty])
+        self.assertEqual(b, [empty, duck, empty])
+        self.assertEqual(c, [empty, duck, empty])
+        self.assertEqual(d, [{'owned': ['radio'], 'placed': {'benchR': 'radio'}}, duck, {'owned': ['radio'], 'placed': {'benchR': 'radio'}}])
+
+    def test_two_players_kept_apart(self):
+        res = self.run_node(
+            "P.add('fox', [], 'Noa'); L.save(L.afterBuy(L.load(), 'duck')); const noa = L.load();"
+            "P.add('cat'); const fresh = L.load(); L.save(L.afterGive(L.load(), 'radio')); const tal = L.load();"
+            "P.select('p1'); const back = L.load();"
+            "P.select('p2'); const other = L.load();"
+            "out([noa, fresh, tal, back, other, [...store.keys()].filter((k) => k.startsWith('flip.lab')).sort()]);")
+        noa, fresh, tal, back, other, keys = res
+        self.assertEqual(noa, {'owned': ['duck'], 'placed': {'tvL': 'duck'}})
+        self.assertEqual(fresh, {'owned': [], 'placed': {}})
+        self.assertEqual(tal, {'owned': ['radio'], 'placed': {'benchR': 'radio'}})
+        self.assertEqual([back, other], [noa, tal])
+        self.assertEqual(keys, ['flip.lab.v1@p1', 'flip.lab.v1@p2'])
+
+    def test_only_lab_js_names_the_key_it_has_no_dom_and_never_takes_gears(self):
+        for path in sorted(self.JS.glob('*.js')):
+            text = path.read_text()
+            if path.name == 'lab.js':
+                self.assertIn("export const KEY = 'flip.lab.v1';", text)
+            else:
+                self.assertNotIn('flip.lab', text, path.name)
+        code = self.code('lab.js')
+        for word in ('document', 'window', 'state.', 'setState', 'Math.random', 'Date', 'gears.js', 'spend', 'flip.gears'):
+            self.assertNotIn(word, code, word)
+        self.assertEqual(re.findall(r'^import .*$', code, flags=re.M), ["import { keyOf } from './players.js';"])
+        self.assertNotRegex(code, r'(?m)^(let|var) ')
+        self.assertEqual(code.count('try {'), 4)   # storage, load (twice), save
+        self.assertIn('store.getItem(keyOf(KEY))', code)
+        self.assertIn('store.setItem(keyOf(KEY), JSON.stringify(r));', code)
+        # nothing reads it yet: the screens are B-252 to B-254
+        users = sorted(p.name for p in self.JS.glob('*.js') if "from './lab.js'" in p.read_text())
+        self.assertEqual(users, [])
+
+    # --- the drawings ---
+
+    def test_each_decoration_is_drawn_in_code(self):
+        svgs, none = self.run_node("out([L.DECOR.map((d) => V.decorSvg(d.id)), ['dragon', '', null, undefined, 'toString'].map(V.decorSvg)]);")
+        self.assertEqual(none, [''] * 5)
+        self.assertEqual(len(set(svgs)), 12)                 # twelve different drawings
+        css = self.css()
+        rules = {m for m in re.findall(r'\.decor \.(dc-[a-z-]+)\s*\{', css)}
+        used = set()
+        for i, svg in zip(self.IDS, svgs):
+            # one <svg> with a viewBox, standing on its bottom edge
+            self.assertTrue(svg.startswith(f'<svg class="decor decor-{i}" viewBox="0 0 64 64" preserveAspectRatio="xMidYMax meet" aria-hidden="true">'), i)
+            self.assertTrue(svg.endswith('</svg>'), i)
+            self.assertEqual(svg.count('<svg'), 1, i)
+            # no text, no letter, colours only through classes
+            self.assertNotIn('<text', svg, i)
+            self.assertNotIn('<tspan', svg, i)
+            self.assertNotIn('style=', svg, i)
+            self.assertNotRegex(svg, r'#[0-9a-fA-F]{3,8}\b', i)
+            self.assertNotRegex(svg, r'\b(fill|stroke|stop-color|color)="', i)
+            self.assertNotRegex(svg, r'\bid="', i)              # no ids: many copies can show at once
+            self.assertNotIn('url(', svg, i)
+            classes = {c for attr in re.findall(r'class="([^"]+)"', svg) for c in attr.split()}
+            self.assertTrue(all(c.startswith('dc-') or c in ('decor', f'decor-{i}') for c in classes), (i, classes))
+            # the contact shadow outside the inner layer, the ink outline, a
+            # lit upper left edge and a shade
+            self.assertEqual(svg.count('class="dc-shadow"'), 1, i)
+            self.assertEqual(svg.count('class="dc-in"'), 1, i)
+            self.assertLess(svg.index('dc-shadow'), svg.index('class="dc-in"'), i)
+            self.assertIn('class="dc-o ', svg, i)
+            self.assertRegex(svg, r'class="dc-s-(hi|bh)"', i)
+            self.assertIn('class="dc-shade"', svg, i)
+            # every colour class has its rule in game.css
+            for c in classes - self.PARTS - {'decor', f'decor-{i}', 'dc-o'}:
+                self.assertIn(c, rules, (i, c))
+            used |= classes
+        # every colour rule is used by a drawing
+        self.assertEqual(sorted(rules - used - self.PARTS), [])
+        # the drawing's numbers inside its 64-unit box, its base on y 60
+        for i, svg in zip(self.IDS, svgs):
+            nums = [float(n) for n in re.findall(r'\b(?:c?[xy]|[xy][12]|width|height)="(-?[\d.]+)"', svg)]
+            self.assertTrue(all(-1 <= n <= 65 for n in nums), i)
+
+    def test_the_css_of_the_drawings(self):
+        css = self.css()
+        def rule(selector):
+            m = re.search(r'(?:^|\})\s*' + re.escape(selector) + r'\s*\{([^}]*)\}', css)
+            self.assertIsNotNone(m, selector)
+            return m.group(1)
+        root = rule('.decor')
+        self.assertIn('overflow: visible;', root)
+        self.assertIn('stroke-width: 1.7;', root)          # inherited, so a shape's own width wins
+        self.assertIn('transform-box: view-box;', rule('.decor *'))
+        outline = rule('.decor .dc-o')
+        self.assertIn('stroke: var(--ink);', outline)
+        self.assertNotIn('stroke-width', outline)
+        self.assertIn('fill: none;', rule('.decor [class*="dc-s-"]'))
+        self.assertIn('fill: var(--shadow-contact);', rule('.decor .dc-shadow'))
+        hidden = re.search(r'\.decor \.dc-puff,\s*\.decor \.dc-glow,\s*\.decor \.dc-spark\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(hidden)
+        self.assertIn('opacity: 0;', hidden.group(1))
+
+    def test_decor_js_has_no_state_and_no_dom(self):
+        code = self.code('decor.js')
+        self.assertEqual(re.findall(r'^import .*$', code, flags=re.M), [])
+        self.assertNotRegex(code, r'(?m)^(let|var) ')
+        for word in ('document', 'window', 'localStorage', 'setState', 'state.', 'Math.random', '.animate('):
+            self.assertNotIn(word, code, word)
+        exports = sorted(re.findall(r'^export (?:const|function) (\w+)', code, flags=re.M))
+        self.assertEqual(exports, ['REACT', 'decorSvg'])
+
+    # --- the reactions ---
+
+    @staticmethod
+    def transforms(text):
+        return [(name, [float(n) for n in re.findall(r'-?[\d.]+', args)]) for name, args in re.findall(r'(\w+)\(([^)]*)\)', text)]
+
+    def at_rest(self, transform):
+        for name, nums in self.transforms(transform):
+            if name in ('translate', 'translateX', 'translateY'):
+                if any(n != 0 for n in nums):
+                    return False
+            elif name == 'rotate':
+                if nums[0] % 360 != 0:
+                    return False
+            elif name == 'scale':
+                if any(n != 1 for n in nums):
+                    return False
+            else:
+                return False
+        return True
+
+    def test_the_reactions(self):
+        react, svgs, decor = self.run_node("out([V.REACT, Object.fromEntries(L.DECOR.map((d) => [d.id, V.decorSvg(d.id)])), L.DECOR]);")
+        self.assertEqual(sorted(react), sorted(['hop', 'sway', 'wobble', 'flipUp', 'launch', 'fishFlip', 'swirl', 'bubble', 'shake', 'pulse', 'shine']))
+        # each reaction moves its own part: the inner layer, or a part in it
+        parts = {name: [t['part'] for t in tracks] for name, tracks in react.items()}
+        self.assertEqual(parts, {
+            'hop': ['in', 'shadow'], 'sway': ['in'], 'wobble': ['head'], 'flipUp': ['top'], 'launch': ['rocket', 'puff'],
+            'fishFlip': ['fish'], 'swirl': ['flakes', 'in'], 'bubble': ['blobs', 'glow'], 'shake': ['in', 'balls'],
+            'pulse': ['grille', 'dial'], 'shine': ['shine', 'spark']})
+        for d in decor:
+            for track in react[d['react']]:
+                self.assertRegex(svgs[d['id']], rf'class="([^"]* )?dc-{track["part"]}( [^"]*)?"', (d['id'], track['part']))
+        for name, tracks in react.items():
+            for track in tracks:
+                where = (name, track['part'])
+                self.assertEqual(sorted(track), ['delay', 'easing', 'frames', 'ms', 'part'], where)
+                # 600 ms at most
+                self.assertGreater(track['ms'], 0, where)
+                self.assertGreaterEqual(track['delay'], 0, where)
+                self.assertLessEqual(track['delay'] + track['ms'], 600, where)
+                frames = track['frames']
+                self.assertGreaterEqual(len(frames), 3, where)
+                offsets = [f['offset'] for f in frames if 'offset' in f]
+                self.assertEqual(offsets, sorted(offsets), where)
+                self.assertTrue(all(0 < o < 1 for o in offsets), where)
+                if 'transform' in frames[0]:
+                    # the same functions in every frame (nothing spins back),
+                    # each turning about the same origin, in the drawing's units
+                    names = [[n for n, _ in self.transforms(f['transform'])] for f in frames]
+                    self.assertEqual([names[0]] * len(frames), names, where)
+                    origins = {f.get('transformOrigin') for f in frames}
+                    self.assertEqual(len(origins), 1, where)
+                    self.assertRegex(origins.pop(), r'^-?[\d.]+px -?[\d.]+px$', where)
+                hidden = track['part'] in self.HIDDEN
+                for f in (frames[0], frames[-1]):
+                    # it starts and ends at rest (a part shown only while it
+                    # plays starts and ends hidden)
+                    if hidden:
+                        self.assertEqual(f.get('opacity'), 0, where)
+                    else:
+                        self.assertIn(f.get('opacity', 1), (1,), where)
+                        if 'transform' in f:
+                            self.assertTrue(self.at_rest(f['transform']), (where, f['transform']))
+
+    def test_the_top_book_flips_up(self):
+        # flipUp turns the top book about its bottom right corner so that its
+        # left end lifts (on screen, y down, a positive angle turns clockwise)
+        # and never drops through the books under it; it stays in the box
+        track, = self.run_node("out(V.REACT.flipUp);")
+        ox, oy = [float(n) for n in re.findall(r'-?[\d.]+', track['frames'][0]['transformOrigin'])]
+        self.assertEqual((ox, oy), (48, 39.6))
+
+        def place(transform, x, y):
+            (_, t), (_, (deg,)) = self.transforms(transform)
+            a = math.radians(deg)
+            dx, dy = x - ox, y - oy
+            return (ox + t[0] + dx * math.cos(a) - dy * math.sin(a), oy + t[1] + dx * math.sin(a) + dy * math.cos(a))
+
+        lifts = []
+        for f in track['frames']:
+            for x, y in ((8, 30.4), (8, 39.6)):
+                px, py = place(f['transform'], x, y)
+                self.assertLessEqual(py, y + 1e-9, (f['transform'], x, y))
+                self.assertTrue(0 <= px <= 64 and 0 <= py <= 64, (f['transform'], px, py))
+            lifts.append(39.6 - place(f['transform'], 8, 39.6)[1])
+        self.assertGreater(max(lifts), 20)
+        top = place(track['frames'][1]['transform'], 8, 30.4)
+        self.assertAlmostEqual(top[0], 20, delta=0.5)
+        self.assertAlmostEqual(top[1], 7.6, delta=0.5)
+
+    # --- docs ---
+
+    def test_docs(self):
+        claude = (self.ROOT / 'CLAUDE.md').read_text()
+        self.assertIn('keys.js, bulbs.js, lastgame.js, newgame.js, daily.js and lab.js import only it', claude)
+        bullet = claude[claude.index('  - `lab.js` is'):]
+        bullet = bullet[:bullet.index('\n  - ')]
+        for phrase in ('`flip.lab.v1`', 'keyOf', 'try/catch', '`{ owned: [id], placed: { <spot>: id } }`', '`SPOTS`', '`DECOR`',
+                       '`{ id, spot, price, react }`', '12, 20 and 30 gears', '`clean`', '`canBuy(record, id, gears)`', '`afterBuy(record, id)`',
+                       '`afterPlace(record, id)`', '`afterTakeDown(record, spot)`', '`afterGive(record, id)`', '`notOwned(record)`',
+                       '`shown(record)`', '`load`', '`save(record)`', 'never takes gears', 'gears.js `spend`'):
+            self.assertIn(phrase, bullet, phrase)
+        bullet = claude[claude.index('  - `decor.js` draws'):]
+        bullet = bullet[:bullet.index('\n  - ')]
+        for phrase in ('like gameicons.js', 'no state, no module globals', '`decorSvg(id)`', '`.decor .dc-*`', 'lit from the upper left',
+                       'contact shadow down-right', 'no text and no letter', '40px', '`REACT`', 'Web Animations', '600 ms at most',
+                       'the duck hops', 'a shine sweeps the trophy'):
+            self.assertIn(phrase, bullet, phrase)
+        design = (self.ROOT / 'DESIGN.md').read_text()
+        line = design[design.index("Exception (the lab's decorations, BACKLOG B-251)"):]
+        line = line[:line.index('\n')]
+        for phrase in ('drawn in code', 'decor.js', 'lit from the upper left', 'contact shadow', 'in the palette', 'no text and no letter',
+                       'readable at 40px', 'until a design pass', 'rubber duck', 'lava lamp', 'trophy'):
+            self.assertIn(phrase, line, phrase)

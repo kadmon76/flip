@@ -110,6 +110,13 @@
     --glass: color-mix(in srgb, var(--cream) 82%, transparent);
     --glass-lit: color-mix(in srgb, var(--amber) 92%, transparent);
     --ghost-line: color-mix(in srgb, var(--cream) 55%, transparent);
+    /* the lab's decorations (B-251): a shade on a lower right side, the
+       glass of a bowl or a globe, a goldfish bowl's water, a lava lamp's
+       lit liquid */
+    --decor-shade: color-mix(in srgb, var(--ink) 24%, transparent);
+    --decor-glass: color-mix(in srgb, var(--cream) 30%, transparent);
+    --decor-water: color-mix(in srgb, var(--teal-glow) 34%, transparent);
+    --decor-lava: color-mix(in srgb, var(--amber) 78%, transparent);
 
     /* type (DESIGN.md "Type"): Andika Bold for the letter blocks,
        Courier Prime Bold for the split-flap logo and counter. The interim
@@ -6164,4 +6171,77 @@ svg.crate-part {
 .crate-hand {
     position: absolute;
     height: auto;
+}
+
+/* The lab's decorations (decor.js, BACKLOG B-251): drawn in code, inline
+   SVG under `.decor` (a 64-unit box standing on its bottom edge), coloured
+   here from the palette, lit from the upper left. `dc-o` is a shape of the
+   silhouette (an ink outline); a fill class is a palette tone, a `dc-s-*`
+   class a stroke in one (decor.js lists them). Each element of a drawing
+   turns about its reaction's origin in the drawing's units (transform-box
+   view-box, decor.js REACT); the parts a reaction shows are hidden at rest
+   (the rocket's puff, the lava lamp's glow, the trophy's sparkle). Nothing
+   here places them: decorview.js does (B-252). */
+.decor {
+    display: block;
+    overflow: visible;
+    stroke-width: 1.7;          /* inherited: a shape's own width wins */
+}
+
+.decor * {
+    transform-box: view-box;
+}
+
+.decor .dc-o {
+    stroke: var(--ink);
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.decor [class*="dc-s-"] {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.decor .dc-shadow { fill: var(--shadow-contact); }
+.decor .dc-shade { fill: var(--decor-shade); }
+.decor .dc-br { fill: var(--brass); }
+.decor .dc-bd { fill: var(--brass-dark); }
+.decor .dc-cr { fill: var(--cream); }
+.decor .dc-cl { fill: var(--cream-lo); }
+.decor .dc-tl { fill: var(--teal); }
+.decor .dc-th { fill: var(--teal-hi); }
+.decor .dc-tk { fill: var(--teal-lo); }
+.decor .dc-tg { fill: var(--teal-glow); }
+.decor .dc-am { fill: var(--amber); }
+.decor .dc-ah { fill: var(--amber-hi); }
+.decor .dc-ad { fill: var(--amber-deep); }
+.decor .dc-er { fill: var(--error); }
+.decor .dc-eh { fill: var(--error-hi); }
+.decor .dc-el { fill: var(--error-lo); }
+.decor .dc-wd { fill: var(--bulb-off-hi); }
+.decor .dc-wo { fill: var(--bulb-off); }
+.decor .dc-wl { fill: var(--bulb-off-lo); }
+.decor .dc-ch { fill: var(--charcoal); }
+.decor .dc-ink { fill: var(--ink); }
+.decor .dc-gl { fill: var(--decor-glass); }
+.decor .dc-wt { fill: var(--decor-water); }
+.decor .dc-lv { fill: var(--decor-lava); }
+.decor .dc-halo { fill: var(--glow-amber); }
+.decor .dc-s-hi { stroke: var(--cream-hi); }
+.decor .dc-s-bh { stroke: var(--brass-hi); }
+.decor .dc-s-br { stroke: var(--brass); }
+.decor .dc-s-bd { stroke: var(--brass-dark); }
+.decor .dc-s-ink { stroke: var(--ink); }
+.decor .dc-s-cl { stroke: var(--cream-lo); }
+.decor .dc-s-tk { stroke: var(--teal-lo); }
+.decor .dc-s-vein { stroke: var(--teal-hi); }
+.decor .dc-s-er { stroke: var(--error); }
+
+/* shown only while a reaction plays (decor.js REACT) */
+.decor .dc-puff,
+.decor .dc-glow,
+.decor .dc-spark {
+    opacity: 0;
 }
