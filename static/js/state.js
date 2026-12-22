@@ -68,11 +68,24 @@ export const state = {
     // opened, openedOn, boxes }; BACKLOG B-250, PROGRESSION.md "Coming
     // back"): main.js sets it at start-up, when a player starts (startAs),
     // and to daily.js played()'s return when a round reaches its end and
-    // when a boss ends (won or lost). The streak and the day's box are
-    // daily.js streakOf and boxState of it; nothing shows them yet (the
-    // box is BACKLOG B-254). daily.js stays the only reader and writer of
-    // the stored record.
+    // when a boss ends (won or lost), and to daily.js open()'s return when
+    // the kid opens the day's box (main.js onDayBox, BACKLOG B-254). The
+    // streak and the day's box are daily.js streakOf and boxState of it;
+    // the box on the theme screen (#day-box, daybox.js) is a render of it.
+    // daily.js stays the only reader and writer of the stored record.
     daily: { played: null, streak: 0, opened: null, openedOn: null, boxes: 0 },
+    // The day's box opening now (BACKLOG B-254, daybox.js; main.js
+    // onDayBox): { gift, run }, `gift` daily.js giftFor's (already saved at
+    // the tap), `run` one more than the run before (dayRuns); or null.
+    // Cleared when its moment ends (daybox.js DAY_BOX.length), on a tap
+    // that skips it (onDayGiftSkip) and when the theme screen is left.
+    dayGift: null,
+    // Openings of the day's box this session; a new one's `run` is one more.
+    dayRuns: 0,
+    // Taps on a day's box that is not ready yet (BACKLOG B-254): each one
+    // more rattles it once with two knocks (daybox.js), so only the change
+    // matters; counted over the session.
+    dayKnocks: 0,
     // The player's lab decorations as lab.js load() reads them ({ owned,
     // placed }; BACKLOG B-251, B-252): main.js sets it at start-up and when
     // a player starts (startAs); decorview.js draws the ones `placed` shows

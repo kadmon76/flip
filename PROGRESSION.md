@@ -354,9 +354,8 @@ glows, never depends on whether a placed letter is right.
 
 ## Coming back
 Reasons to come back tomorrow (ROADMAP M11, approved by the human
-2026-11-02; B-250, `daily.js`). The rules and the count come first (B-250);
-the box on the theme screen comes with B-254, so nothing shows yet, but
-the streak already counts real days.
+2026-11-02; B-250, `daily.js`). The rules and the count came first (B-250);
+the box on the theme screen shows them (B-254, `daybox.js`).
 
 - **The day.** A day is the device's local calendar day (no server, no
   login). A day counts as played when the player finishes a round (its
@@ -390,6 +389,21 @@ the streak already counts real days.
     can't give that.
 - **`BOX`** (starting values, to tune in play): `gears` 4, `perDay` 1,
   `maxGears` 8, `week` 7, `weights` gears 0.6, bulb 0.2, decor 0.2.
+- **Where it is (B-254).** The day's box sits at the right end of the
+  theme screen's top row, a small wooden crate with a brass latch and a
+  round lamp. Waiting: its lamp dark (a tap only rattles it). Ready: its
+  lamp lit amber, a glow round it, rocking now and then, and on a 7th day
+  trimmed in amber bands with a star on its lid; the robot points up at it.
+  Opened: its lid open, empty and dimmed; it takes no tap.
+- **Opening it (B-254).** A tap on the ready box saves its gift at once
+  (a reload mid-moment loses nothing) and plays about 2.6 s: the box flies
+  to the middle and grows; under it a strip of 7 day lamps lights up to
+  today's place in the streak's week (`(n - 1) mod 7 + 1`, the 7th bigger
+  with a star) and today's lamp flares; the box shakes, its lid bursts
+  off, and the gift rises and flies where it goes: gears as cogs into the
+  header's gear counter (the robot says a `gear` line), a spare bulb into
+  the player's picture button, a decoration to the lab button. The box is
+  then back in its spot, open. A tap skips to the end.
 
 ## Build decisions (2026-10-21, starting values)
 These answer the doc's open questions so the build can start; each can

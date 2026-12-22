@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=56">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=58">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -147,7 +147,11 @@
          a tap opens one, and #theme-keys (top right) shows a key and the
          keys held. Right of the sticker book button, the lab button
          (BACKLOG B-253: an ink paintbrush) opens the lab screen, the shop
-         for the lab's decorations. -->
+         for the lab's decorations. At the top row's right end, after the
+         key holder, the day's box (BACKLOG B-254, daybox.js: a small crate
+         drawn in code, its lamp dark while it waits, lit amber and rocking
+         once it is ready, open and dimmed once opened today); a tap on a
+         ready box opens it (#day-gift), on one not ready it knocks. -->
     <div id="screen-theme" class="screen">
         <!-- the player playing now (their animal picture); a tap goes back
              to the start screen to switch player (human, 2026-10-24) -->
@@ -157,6 +161,7 @@
             </button>
             <span id="player-label" class="player-label" dir="auto"></span>
             <span id="theme-keys" class="key-holder" role="img" aria-label="keys" hidden></span>
+            <button id="day-box" class="day-box" type="button" aria-label="Day's box"></button>
         </div>
         <div id="theme-buttons"></div>
         <div class="actions">
@@ -617,6 +622,15 @@
          bursting off and the new game's icon flying to the stage map's
          shelf; all drawn in code. A tap anywhere skips it. No text. -->
     <div id="newgame" class="newgame" aria-hidden="true" hidden></div>
+
+    <!-- The day's box opens (BACKLOG B-254, daybox.js): its moment, about
+         2.6 s, over the theme screen and under the frame, as a new game's
+         crate: a light scrim, the box flying to the middle over its strip
+         of seven day lamps, the lamps lighting up to today's, the lid
+         bursting off and the gift flying to the gear counter, the player's
+         picture or the lab button; all drawn in code. A tap anywhere skips
+         it. No text. -->
+    <div id="day-gift" class="day-gift" aria-hidden="true" hidden></div>
 
     <!-- Bakelite frame over every screen (DESIGN.md "Layout", "Other
          screens (interim)"): border-image only, click-through, above

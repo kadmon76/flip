@@ -320,7 +320,9 @@ function flyGears(from, to, n) {
 // The counter shows `text`; the flaps that changed from `before` flip up
 // (scaleY 0 -> 1) and its cog turns on to its next tooth (45 degrees: an
 // 8-tooth cog looks the same there, so clearing the turn shows no jump).
-function flipUp(host, before, text) {
+// Also the header's counter as the day's box's cogs land (BACKLOG B-254,
+// daybox.js).
+export function flipUp(host, before, text) {
     const m = motionFor('gearFlip', false);
     showCount(host, text);
     const flaps = host.lastElementChild.children;

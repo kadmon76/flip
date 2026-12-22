@@ -36,6 +36,7 @@ import { coachStep, runnerCoach } from './coach.js';
 import { WIN_MS } from './picture.js';
 import { HINT_AT } from './bulbs.js';
 import { ENTRANCE } from './boss.js';
+import { boxState } from './daily.js';
 
 // --- The puppet (design/reference/robot-puppet.html) ---
 
@@ -96,8 +97,17 @@ export const MIRROR_HANDS = {
 // up over their rest points, so his left fist stays inside the frame's
 // safe area while he stands left of the stars (pump2's own would reach
 // past it at 360 wide).
+//
+// His point high up at the day's box (BACKLOG B-254, boxReady): from his
+// spot on the theme screen, bottom left, the box is at the top row's right
+// end, about 70° up (67° at 360x640), steeper than pointUp's 33°; his right
+// mitten raised beside his head (as wave's, a little lower), turned -66°
+// (the point shape's finger runs about 3° above its own horizontal, so it
+// aims about 69° up), his left mitten at rest. It stays left of the
+// sticker book button and under the theme cards at 360x640 too.
 export const MENU_HANDS = {
     pump2Up: { L: { x: HANDS.rest.L.x, y: HANDS.pump2.L.y, r: HANDS.pump2.L.r, s: 'ball' }, R: { x: HANDS.rest.R.x, y: HANDS.pump2.R.y, r: HANDS.pump2.R.r, s: 'ball' } },
+    pointHigh: { L: { ...HANDS.rest.L }, R: { x: 400, y: 210, r: -66, s: 'point' } },
 };
 
 // The mitten shapes (static/images/ui/robot/hand-<file>.png, 2x density,
@@ -219,7 +229,8 @@ export const FX = {
 //     in its place, as with a dropped line). A moment with variants has
 //     `lines` per variant (the picture's line is the one of his look);
 //     `lines` may be { by, ... }, the lines picked by a fact of the moment
-//     (linesOf): the round end's stars, the boost's kind. The clack, the
+//     (linesOf): the round end's stars, the boost's kind, the day's box's
+//     gift (BACKLOG B-254). The clack, the
 //     latch and the round end's fanfare are effects: they play whatever
 //     his line is; the fanfare first, his end line when it ends (B-230:
 //     audio.js fanfareWait).
@@ -241,6 +252,8 @@ export const FX = {
 //     picture at the TV's lock, kid idle and his peeks, the press nudge
 //     and the dome nudge), not from the kid's action: its line never cuts
 //     his voice; due while a clip of his plays, it is dropped.
+//   - `sayAt` (B-254, boxOpen): seconds after the state change when his
+//     line starts (waitFor), as the day's box's gift hangs over it.
 //   - whether the line is said at all: the CHATTER table below (B-226).
 // A step comes `at` seconds into the moment and sets any of: `sink`
 // (puppet px down, 0 = up), `head` (turn), `eyes`, `brows`, `hands` (the
@@ -553,6 +566,36 @@ export const MOMENTS = {
         ],
         sound: null,
         lines: ['theme-open'],
+    },
+    // The day's box (BACKLOG B-254, daybox.js; menurobot.js draws him on
+    // the theme screen, bottom left). boxReady: the theme screen shows a
+    // ready box (after greet when both): happy eyes, eyebrows up, a pop and
+    // his tutorial point up at the box (top right; runnerDemo's `up` look,
+    // its hands MENU_HANDS pointHigh, so his finger aims at the box), his
+    // finger wagging, then rest at 2.4 s, his eyes still up at the box. No
+    // line, no sound.
+    boxReady: {
+        steps: [
+            { at: 0, sink: 0, head: -6, look: [24, -22], eyes: 'happy', brows: 'up', hands: 'pointHigh', pop: 1 },
+            { at: 0.3, fx: 'wag' },
+            { at: 2.4, hands: 'rest', eyes: 'idle', brows: 'calm', head: -6, look: [24, -22] },
+        ],
+        sound: null,
+    },
+    // boxOpen: the kid opened it (main.js onDayBox): themeOpen's gasp and
+    // pop as the box flies out, then happy eyes as the gift rises out of it
+    // (1.4 s, daybox.js DAY_BOX.rise). His line only for a gift of gears: a
+    // clip of pool `gear` (always, CHATTER), from `sayAt` seconds after the
+    // tap (waitFor: as the gift hangs over the box, DAY_BOX.rise +
+    // DAY_BOX.riseMs); the bulb and the decoration have none.
+    boxOpen: {
+        steps: [
+            { at: 0, sink: 0, head: 0, eyes: 'wide', brows: 'up', hands: 'gasp', pop: 1 },
+            { at: 1.4, hands: 'rest', eyes: 'happy', brows: 'happy', head: -6, look: [8, -20] },
+        ],
+        sound: null,
+        lines: { by: 'gift', gears: ['gear'] },
+        sayAt: 1.7,
     },
     // The stage map shows (BACKLOG B-243; menurobot.js draws him beside the
     // station the kid plays next, menuMoments): happy eyes, eyebrows up, a
@@ -903,6 +946,7 @@ export const CHATTER = {
         greet: { tier: 'always', chance: 1 },
         keyEarned: { tier: 'always', chance: 1 },
         themeOpen: { tier: 'always', chance: 1 },
+        boxOpen: { tier: 'always', chance: 1 },
         tutorialWave: { tier: 'always', chance: 1 },
         tutorialDrag: { tier: 'always', chance: 1 },
         tutorialPress: { tier: 'always', chance: 1 },
@@ -1146,7 +1190,8 @@ export const MENU_POP = { px: 20, up: 180, down: 140, small: 0.5, ease: 'ease-ou
 // plays them): the stage map showing (from any other screen) is
 // stagesShown; the theme screen's and the round end's are momentsFor's
 // (greet from the start screen, themeOpen as a key opens a theme,
-// roundEndGood or roundEnd, or stageCleared for a round that cleared its
+// boxReady as the theme screen shows a ready day's box and boxOpen as it
+// opens, BACKLOG B-254, roundEndGood or roundEnd, or stageCleared for a round that cleared its
 // stage, BACKLOG B-244, and then keyEarned), the ones audio.js says the
 // lines of. [] off the menu screens.
 export function menuMoments(prev, now) {
@@ -1424,6 +1469,13 @@ export function snapshot(state) {
         // (round end; stageCleared in place of his round-end moment)
         justCleared: screen === 'round-end' && !!round.justCleared,
         opened: state.keys && Array.isArray(state.keys.opened) ? state.keys.opened.length : 0,
+        // the day's box (BACKLOG B-254): the theme screen shows it ready
+        // (daily.js boxState; 'ready' does not depend on the day), the run
+        // of its opening now playing (one new: boxOpen), else null, and its
+        // gift's kind ('gears', 'bulb', 'decor'; his line), else null
+        boxReady: screen === 'theme' && !state.dayGift && boxState(state.daily, null) === 'ready',
+        dayGift: screen === 'theme' && state.dayGift ? state.dayGift.run : null,
+        gift: screen === 'theme' && state.dayGift && state.dayGift.gift ? state.dayGift.gift.kind : null,
         // the boss (BACKLOG B-232): its run, and its beat (one more: a
         // boss moment)
         bossRun: screen === 'boss' && state.boss ? state.boss.run : null,
@@ -1468,10 +1520,18 @@ function bossMoments(prev, now) {
 export function momentsFor(prev, now) {
     // the boss (BACKLOG B-232): his moments on its beats only
     if (now.screen === 'boss') return now.bossRun === null ? [] : bossMoments(prev, now);
-    // The start screen's player tap (main.js onPlayer): he greets the kid.
-    if (now.screen === 'theme' && prev.screen === 'start') return ['greet'];
-    // a key opened a theme (main.js onTheme)
-    if (now.screen === 'theme' && prev.screen === 'theme' && now.opened > prev.opened) return ['themeOpen'];
+    if (now.screen === 'theme') {
+        // The start screen's player tap (main.js onPlayer): he greets the
+        // kid (and then points at a ready day's box, BACKLOG B-254).
+        if (prev.screen === 'start') return now.boxReady ? ['greet', 'boxReady'] : ['greet'];
+        // a key opened a theme (main.js onTheme)
+        if (prev.screen === 'theme' && now.opened > prev.opened) return ['themeOpen'];
+        // the day's box (BACKLOG B-254): opened (main.js onDayBox), or
+        // shown ready as the theme screen comes
+        if (now.dayGift !== null && now.dayGift !== prev.dayGift) return ['boxOpen'];
+        if (now.boxReady && (prev.screen !== 'theme' || !prev.boxReady)) return ['boxReady'];
+        return [];
+    }
     if (now.screen === 'round-end') {
         if (prev.screen === 'round-end') return [];
         // a round that cleared its stage (BACKLOG B-244): his cheer, whatever
@@ -1636,7 +1696,8 @@ export function soundsFor(moments) {
 // The pools of his lines moment `moment` plays, in order (MOMENTS' lines
 // column): its variant's when it has variants (`how.variant`, else its
 // first), and for lines picked by a fact ({ by, ... }) the ones of
-// `how[by]` (`stars`: the round end's stars; `boostKind`: the boost);
+// `how[by]` (`stars`: the round end's stars; `boostKind`: the boost;
+// `gift`: the day's box's gift kind, BACKLOG B-254);
 // [] for none.
 export function linesOf(moment, how = {}) {
     const spec = MOMENTS[moment];
@@ -1735,6 +1796,10 @@ const withWin = (m) => !!(MOMENTS[m] && MOMENTS[m].win);
 // B-243: menuStarts.)
 export function waitFor(moments, prev, now, reduced = false) {
     if (moments.includes('boostGiven')) return boostLands(prev, now, reduced);
+    // the day's box's line waits for its gift to rise (BACKLOG B-254,
+    // MOMENTS' `sayAt`)
+    const at = moments.map((m) => (MOMENTS[m] && MOMENTS[m].sayAt) || 0);
+    if (at.some((t) => t > 0)) return Math.max(...at);
     return moments.some(withWin) ? WIN_MS / 1000 : 0;
 }
 
@@ -1799,7 +1864,7 @@ export function pressDue(state, armed) {
 
 // The snapshot before any state was seen: where renderRobot and audio.js's
 // renderSound start comparing from.
-export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, held: 0, snaps: 0, gateHint: 0, gateDir: null, lane: null, bump: 0, demoTap: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, bossRun: null, bossSeq: 0, bossKind: null };
+export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, held: 0, snaps: 0, gateHint: 0, gateDir: null, lane: null, bump: 0, demoTap: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, boxReady: false, dayGift: null, gift: null, bossRun: null, bossSeq: 0, bossKind: null };
 
 // --- Render ---
 

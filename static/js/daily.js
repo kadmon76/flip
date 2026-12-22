@@ -1,9 +1,8 @@
 // daily.js — days played, the streak and the day's box (BACKLOG B-250,
 // PROGRESSION.md "Coming back"; ROADMAP M11 "Coming back tomorrow"): the
 // rules of what a day is, how many days in a row the player has played,
-// when the day's box is ready and what it gives. Nothing draws it yet (the
-// box on the theme screen is B-254); the streak starts counting now, so it
-// holds real days when the box ships.
+// when the day's box is ready and what it gives. daybox.js draws the box
+// on the theme screen and main.js onDayBox opens it (B-254).
 //
 // A day is the device's local calendar day, 'YYYY-MM-DD' (no server, no
 // login). A day counts as played when the player finishes a round (its

@@ -177,12 +177,14 @@ export const MANIFEST_URL = `${VOICE_BASE}manifest.json`;
 // thief's cackle (B-244), and the lab's (B-246, `lab`: the clack of a
 // block into a slot, the dud latch, a bulb's fizzle; `cogs`: the clinks of
 // the cogs landing in the gear counter; `shop`: the lab screen's bell,
-// clack, whoosh and latch, B-253). `clack`, `latch` and `fanfare`
+// clack, whoosh and latch, B-253), and the day's box's (B-254, `day`: its
+// knocks, its lamps' pings, its lid's burst, its gift's clinks, power-up
+// or sparkle). `clack`, `latch` and `fanfare`
 // are also the moments' sounds (MOMENTS[moment].sound), all of them
 // effects since B-246 (the prototype clips are gone). The music (B-245;
 // made in code) is no voice either: it plays under everything, ducking
 // under his voice and the word.
-export const CHANNEL = { hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', stage: 'fx', music: 'fx', lab: 'fx', cogs: 'fx', shop: 'fx', clack: 'fx', latch: 'fx', word: 'voice', line: 'voice' };
+export const CHANNEL = { hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', stage: 'fx', music: 'fx', lab: 'fx', cogs: 'fx', shop: 'fx', day: 'fx', clack: 'fx', latch: 'fx', word: 'voice', line: 'voice' };
 
 // The TV's tune-in hiss (BACKLOG B-214, design/reference/tv-motion.html
 // hiss()): white noise `tail` s longer than the hiss, its first samples
@@ -846,6 +848,55 @@ export function bulbOut(prev, now) {
         && typeof prev.lives === 'number' && typeof now.lives === 'number' && now.lives < prev.lives);
 }
 
+// --- The day's box (BACKLOG B-254) ---
+
+// The day's box's sounds on the theme screen, made in code: name -> (kit,
+// t, ...args), started at context time `t` with sfxKit's tone and noise,
+// through one gain of SFX_GAIN, but the clink, through LAB_GAIN as B-246's
+// (DAY_LAB; starting values, DECISIONS 2026-12-22):
+//   knock    a tap on a box that is not ready yet (twice, with its rattle,
+//            daybox.js knockSounds): a dull wooden knock, a low-passed
+//            noise thump (900 Hz) over a sine falling 180 to 110 Hz, 90 ms
+//   ping     a lamp of the strip lighting (`i`, 0 the first): a sine ping
+//            a step higher each lamp, up F major from F5 (PING_NOTES),
+//            with a quiet triangle an octave over it, 180 ms
+//   chord    the seventh lamp: a bright two-note chord, F6 and A6, triangle
+//            waves, ringing 0.5 s
+//   burst    the lid bursting off: the crate's burst (B-237), as it is
+//   clink    a cog of a gift of gears landing in the header's counter:
+//            B-246's clink (LAB_SFX), as its digit flips
+//   powerup  a spare bulb landing on the player's picture: B-244's power-up
+//            shortened, the sweep C5 to C6 in 0.15 s, the ding 0.35 s
+//   sparkle  a decoration landing on the lab button: a quick rising
+//            arpeggio, C6 E6 G6 C7, triangle waves, 50 ms apart
+export const PING_NOTES = [698.5, 784, 880, 932.3, 1046.5, 1174.7];
+export const DAY_LAB = ['clink'];
+export const DAY_SFX = {
+    knock(k, t) {
+        k.noise(t, { dur: 0.05, peak: 0.45, type: 'lowpass', f: 900, q: 0.7 });
+        k.tone(t, { type: 'sine', f0: 180, f1: 110, dur: 0.09, peak: 0.6, a: 0.002 });
+    },
+    ping(k, t, i = 0) {
+        const f = PING_NOTES[Math.max(0, Math.min(PING_NOTES.length - 1, i | 0))];
+        k.tone(t, { type: 'sine', f0: f, dur: 0.18, peak: 0.2, a: 0.003 });
+        k.tone(t, { type: 'triangle', f0: f * 2, dur: 0.1, peak: 0.04, a: 0.003 });
+    },
+    chord(k, t) {
+        k.tone(t, { type: 'triangle', f0: 1396.9, dur: 0.5, peak: 0.16, a: 0.004 });
+        k.tone(t, { type: 'triangle', f0: 1760, dur: 0.5, peak: 0.13, a: 0.004 });
+    },
+    burst(k, t) { CRATE_SFX.burst(k, t); },
+    clink(k, t) { LAB_SFX.clink(k, t); },
+    powerup(k, t) {
+        k.tone(t, { type: 'triangle', f0: 523, f1: 1047, dur: 0.15, peak: 0.22, a: 0.13 });
+        k.tone(t + 0.15, { type: 'triangle', f0: 1047, dur: 0.35, peak: 0.24, a: 0.004 });
+        k.tone(t + 0.15, { type: 'sine', f0: 2093, dur: 0.25, peak: 0.08, a: 0.004 });
+    },
+    sparkle(k, t) {
+        [1046.5, 1318.5, 1568, 2093].forEach((f, i) => k.tone(t + i * 0.05, { type: 'triangle', f0: f, dur: 0.16, peak: 0.12, a: 0.003 }));
+    },
+};
+
 // The clips a boss fetches as it starts (pure): its words' own clips (the
 // cards' `audio`, each once), which the robot reads; nothing else of his
 // voice is said in a boss.
@@ -994,7 +1045,7 @@ export function pickLine(lines, clips = {}, ready = () => true, rand = Math.rand
 // is { word: the word's audio URL, gags, hebrew: the word's gag and Hebrew
 // guess URLs, pools: { pool: its clips' URLs }, letter: the URL of the
 // name of the letter he just placed, or null }; `how` picks the moment's
-// lines (character.js linesOf: { variant, stars, boostKind }). Returns
+// lines (character.js linesOf: { variant, stars, boostKind, gift }). Returns
 // { fx, word, line, letter }:
 //   - fx: the moment's sound (MOMENTS[moment].sound), an effect (the round
 //     end's fanfare, B-230; the clack of a block into a slot and the dud
@@ -1918,7 +1969,7 @@ function speak(moments, s, prev, now) {
     const word = s.current && s.current.word;
     const quiet = quietFor();
     const plans = moments.map((m) => sayPlan(m, clipsFor(s, letterGiven(m, prev, now, word)), ready, Math.random,
-        { variant: picks[m], stars: now.stars, boostKind: now.boostKind }, saysLine(m, now, quiet, Math.random)));
+        { variant: picks[m], stars: now.stars, boostKind: now.boostKind, gift: now.gift }, saysLine(m, now, quiet, Math.random)));
     for (const p of plans) {
         if (p.fx === 'fanfare') fanfare();
         else if (p.fx) labSound([labCue(p.fx)].filter(Boolean));
@@ -2462,6 +2513,58 @@ export function shopSound(schedule) {
 export function stopShopSound() {
     for (const entry of [...live]) {
         if (entry.kind === 'shop') stopSource(entry);
+    }
+}
+
+// --- The day's box (BACKLOG B-254) ---
+
+// The day's box's sounds (daybox.js calls it with knockSounds() on a tap
+// on a box not ready yet, and with daySounds(gift, n) as its opening
+// starts): `schedule` ([[name, at s from now, ...args]]), each of DAY_SFX
+// at its time, through one gain of SFX_GAIN (the clink through one of
+// LAB_GAIN, DAY_LAB); every source kept in `live` as 'day', so the mute
+// stops it, and so does a tap that skips the opening or leaving the theme
+// screen (stopDaySound). They play under reduced motion too. Muted or
+// before the first gesture: nothing.
+export function daySound(schedule) {
+    if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;
+    try {
+        if (ctx.state !== 'running') {
+            const p = ctx.resume();
+            if (p && p.catch) p.catch(() => {});
+        }
+        const t0 = ctx.currentTime || 0;
+        const keep = (...sources) => {
+            for (const src of sources) {
+                const entry = { src, kind: 'day' };
+                live.add(entry);
+                src.onended = () => live.delete(entry);
+            }
+        };
+        const kits = {};
+        const kitOf = (gain) => {
+            if (!kits[gain]) {
+                const out = ctx.createGain();
+                out.gain.value = gain;
+                out.connect(ctx.destination);
+                kits[gain] = sfxKit(ctx, out, keep);
+            }
+            return kits[gain];
+        };
+        for (const [name, at, ...args] of schedule) {
+            if (!hasOwn(DAY_SFX, name) || typeof at !== 'number') continue;
+            DAY_SFX[name](kitOf(DAY_LAB.includes(name) ? LAB_GAIN : SFX_GAIN), t0 + at, ...args);
+        }
+    } catch (e) {
+        // no sound here; the box still opens
+    }
+}
+
+// The day's box's sounds still playing or due stop (a tap skipped its
+// opening, or the theme screen was left).
+export function stopDaySound() {
+    for (const entry of [...live]) {
+        if (entry.kind === 'day') stopSource(entry);
     }
 }
 
