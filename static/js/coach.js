@@ -27,16 +27,29 @@
 // moves him and starts the row; the robot points at the right gate
 // meanwhile (character.js runnerDemo).
 //
-// coachStep, dragTarget, screwCoach, runnerCoach and demoCoach are pure
-// (no DOM), so character.js reads the same step for the robot and a
-// Django test runs them through node. renderCoach is a subscriber; it
+// The first time on the menu screens (BACKLOG B-255): the first time a
+// player's day's box is ready (daily.js `boxes` 0), on the theme screen,
+// the mitten taps the box, over and over, until the kid opens it
+// (boxCoach); the first time a player is on the lab screen with something
+// they can buy, it taps the cheapest one there twice, the preview and the
+// buy, over and over, until the kid taps a decoration (labCoach; main.js
+// onLabTap then notes it, lab.js afterCoach). Their taps only show: the
+// gears and the choice are the kid's.
+//
+// coachStep, dragTarget, screwCoach, runnerCoach, demoCoach, boxCoach,
+// labCoach and menuCoach are pure (no DOM), so character.js reads the same
+// step for the robot and a Django test runs them through node.
+// renderCoach is a subscriber; it
 // never mutates state. Its DOM cache is the mitten (one fixed image on
 // <body>) and its render cache the step and target it last showed (and
-// where the screw demo's mitten last pressed), so a re-render in the same
-// step does not restart the motion; neither is read to decide game
+// where the screw demo's mitten last pressed, and where the menu mitten
+// was placed, so it follows a scroll: followCoach), so a re-render in the
+// same step does not restart the motion; neither is read to decide game
 // logic.
 
 import { free, spelled } from './screw.js';
+import { boxState, clean as cleanDay } from './daily.js';
+import { firstToBuy, clean as cleanLab } from './lab.js';
 
 // The ghost mitten: the robot's pointing mitten (a puppet part), its
 // fingertip at the target. Its numbers: shown this wide (CSS px), the
@@ -58,6 +71,25 @@ import { free, spelled } from './screw.js';
 // the tutorial's taps at the dome (pressed to `demo.scale`, lifted
 // `demo.lift` px). Reduced motion: still there, fading in and out on the
 // tutorial's `loop.drag`.
+// The first time on the menu screens (BACKLOG B-255, starting values,
+// DECISIONS 2026-12-22): `wait` ms after its screen shows (the screen's
+// fade, screens.js FADE, so it comes once the screen is clear), the mitten
+// comes as the runner demo's does (`demo.lead`, `demo.move`; from `from`
+// px off its target) to its fingertip on its target, turned `turn`: the
+// day's box's centre (`box`, the mitten below left of it, coming from
+// below right), then taps it on a loop of `loop` ms as the tutorial's taps
+// at the dome; the middle of the drawing of the cheapest decoration on the
+// lab's bench (`lab`, the mitten reaching down onto it from above, so it
+// stays inside the frame over the leftmost column and leaves its price
+// plate in sight; its fingertip `down` of the way down the drawing's box,
+// as the drawings stand on its bottom; coming from above right), then taps
+// it twice on a loop
+// of `loop` ms, each tap pressed
+// (to `demo.scale`, as the dome's, over `demo.press` ms) at `taps` ms into
+// the loop and lifted `demo.lift` px between them (the second 900 ms after
+// the first, more than labview.js RETAP_MS, so it reads as two taps and
+// not a double tap), then rests. Reduced motion: still on its target, fading in
+// and out on the tutorial's `loop.drag`.
 export const COACH = {
     src: '/static/images/ui/robot/hand-point.png',
     width: 72,
@@ -66,6 +98,8 @@ export const COACH = {
     loop: { drag: 2200, press: 1400 },
     demo: { lead: 450, from: [34, 46], move: 520, press: 170, release: 160, rest: 520, out: 260, lift: 10, scale: 0.88, turn: 30 },
     run: { inset: 6, turn: 12, loop: 1400 },
+    box: { wait: 200, turn: -40, from: [34, 46], loop: 1400 },
+    lab: { wait: 200, turn: 90, from: [24, -40], down: 0.6, loop: 2600, taps: [320, 1220] },
 };
 
 // The tutorial's step for `state`: 'drag' (the word is on the TV, the kid
@@ -170,12 +204,42 @@ export function demoCoach(state) {
     return DEMO_STEPS[game](state);
 }
 
+// The first box's step for `state` (BACKLOG B-255): `{ kind: 'box' }`
+// while the theme screen shows a player's day's box ready for the first
+// time (daily.js boxState 'ready' with `boxes` 0: none opened yet) and its
+// opening is not playing; else null (once the kid opens it, `boxes` is 1).
+export function boxCoach(state) {
+    if (!state || state.screen !== 'theme' || state.dayGift || !state.daily) return null;
+    if (cleanDay(state.daily).boxes !== 0 || boxState(state.daily, null) !== 'ready') return null;
+    return { kind: 'box' };
+}
+
+// The lab bench's step for `state` (BACKLOG B-255): `{ kind: 'buy', id }`,
+// the cheapest decoration the player can buy (lab.js firstToBuy), while the
+// lab screen shows and the player has not had it (lab.js `coached`, set by
+// the kid's first tap on a decoration while it shows); else null (nothing
+// they can buy, or had).
+export function labCoach(state) {
+    if (!state || state.screen !== 'lab' || !state.lab) return null;
+    if (cleanLab(state.lab).coached) return null;
+    const id = firstToBuy(state.lab, state.gears);
+    return id ? { kind: 'buy', id } : null;
+}
+
+// The menu screens' step for `state` (they are on different screens, so
+// at most one): the first box's, else the lab bench's.
+export function menuCoach(state) {
+    return boxCoach(state) || labCoach(state);
+}
+
 // DOM cache: the mitten image. Render cache: the step and target it
 // shows, and the point the demo's mitten last pressed (null when it is
-// not showing).
+// not showing), and the point the menu mitten was placed on with its step
+// (null while it is not placed; BACKLOG B-255, followCoach).
 let hand = null;
 let shown = null;
 let pressedAt = null;
+let menuAt = null;
 
 function reducedMotion() {
     try {
@@ -212,9 +276,11 @@ function frame(at, turn, extra = '') {
 }
 
 function stop() {
+    menuAt = null;
     if (!hand) return;
     hand.getAnimations().forEach((a) => a.cancel());
     hand.style.opacity = '0';
+    hand.style.translate = '';
 }
 
 // The screw demo's mitten (BACKLOG B-237, B-248) on bolt `step.bolt`: it fades in
@@ -326,6 +392,109 @@ function laneTap(step, key) {
     });
 }
 
+// The first time's mitten on a menu screen (BACKLOG B-255): once its
+// screen is clear (COACH[kind].wait), it fades in near its target (the
+// day's box, or the drawing of decoration `step.id` on the lab's bench),
+// moves onto it and taps it, over and over: the box once a loop, the
+// decoration twice (the preview and the buy). Its taps call nothing: they
+// only show the kid where to tap. Reduced motion: still on its target,
+// fading in and out. A scroll carries it with its target (followCoach).
+function menuTap(step, key) {
+    pressedAt = null;
+    const c = step.kind === 'box' ? COACH.box : COACH.lab;
+    const el = mitten();
+    el.getAnimations().forEach((a) => a.cancel());
+    el.style.opacity = '0';
+    const wait = el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: c.wait });
+    wait.finished.then(() => {
+        if (shown !== key) return;
+        const at = menuPoint(step);
+        if (!at) return;
+        menuAt = { step, x: at.x, y: at.y };
+        el.style.translate = '';
+        const t = c.turn;
+        const d = COACH.demo;
+        el.style.transformOrigin = `${COACH.tip[0] * 100}% ${COACH.tip[1] * 100}%`;
+        if (reducedMotion()) {
+            el.style.transform = frame(at, t);
+            el.style.opacity = '1';
+            el.animate([{ opacity: 0.4 }, { opacity: 1 }, { opacity: 0.4 }], { duration: COACH.loop.drag, iterations: Infinity });
+            return;
+        }
+        const up = frame(at, t, `translate(-${d.lift}px, -${d.lift}px)`);
+        const down = frame(at, t, `scale(${d.scale})`);
+        const off = { x: at.x + c.from[0], y: at.y + c.from[1] };
+        const duration = d.lead + d.move;
+        const come = el.animate([
+            { transform: frame(off, t, `translate(-${d.lift}px, -${d.lift}px)`), opacity: 0, offset: 0 },
+            { transform: frame(off, t, `translate(-${d.lift}px, -${d.lift}px)`), opacity: 0.95, offset: d.lead / duration, easing: 'ease-in-out' },
+            { transform: up, opacity: 0.95, offset: 1 },
+        ], { duration, fill: 'forwards' });
+        come.finished.then(() => {
+            if (shown !== key) return;
+            el.style.transform = up;
+            el.style.opacity = '0.95';
+            come.cancel();
+            el.animate(tapFrames(step.kind, up, down), { duration: c.loop, iterations: Infinity, easing: 'ease-in-out' });
+        }, () => {});
+    }, () => {});
+}
+
+// Where the menu mitten's fingertip goes for `step` now (BACKLOG B-255):
+// the day's box's centre, or `COACH.lab.down` of the way down the drawing
+// of decoration `step.id` on the lab's bench; null when it is not there.
+function menuPoint(step) {
+    const c = step.kind === 'box' ? COACH.box : COACH.lab;
+    const target = step.kind === 'box'
+        ? document.getElementById('day-box')
+        : document.querySelector(`#lab-bench .lab-stand[data-decor="${step.id}"] .lab-item`);
+    if (!target) return null;
+    const r = target.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height * (c.down || 0.5) };
+}
+
+// The page scrolled (main.js's scroll listener, as the menu robot's,
+// BACKLOG B-243): the menu mitten (B-255) moves with its target, which a
+// scroll carries while the mitten (fixed) stays. It is shifted by how far
+// the target has moved since the mitten was placed on it (`translate`, on
+// top of its animated `transform`), so its loop runs on, never restarted;
+// nothing while it is not placed yet (it reads the target's box when it
+// comes) or the target is gone.
+export function followCoach() {
+    if (!menuAt || !hand || !shown || !shown.startsWith('menu:')) return;
+    const at = menuPoint(menuAt.step);
+    if (!at) return;
+    hand.style.translate = `${at.x - menuAt.x}px ${at.y - menuAt.y}px`;
+}
+
+// One loop of the menu mitten's taps (BACKLOG B-255; pure): the box's, the
+// dome's (pressed at 0.35, lifted by 0.7); the bench's, two taps, each
+// pressed over COACH.demo.press ms up to its time in COACH.lab.taps and
+// lifted as long after it, then a rest. `up` and `down` its transforms
+// lifted and pressed.
+export function tapFrames(kind, up, down) {
+    if (kind === 'box') {
+        return [
+            { transform: up, offset: 0 },
+            { transform: down, offset: 0.35 },
+            { transform: up, offset: 0.7 },
+            { transform: up, offset: 1 },
+        ];
+    }
+    const { taps, loop } = COACH.lab;
+    const press = COACH.demo.press;
+    const frames = [{ transform: up, offset: 0 }];
+    for (const at of taps) {
+        frames.push({ transform: up, offset: round4((at - press) / loop) });
+        frames.push({ transform: down, offset: round4(at / loop) });
+        frames.push({ transform: up, offset: round4((at + press) / loop) });
+    }
+    frames.push({ transform: up, offset: 1 });
+    return frames;
+}
+
+const round4 = (n) => Math.round(n * 10000) / 10000;
+
 // The demo is over (its letter landed, the kid took over, the word or the
 // screen changed): the mitten fades from where it is.
 function demoOut() {
@@ -344,6 +513,22 @@ function demoOut() {
 // B-237, B-248: the screw puzzle's bolt); the runner's mitten calls none
 // (B-241). The demo's step is the round's game's (demoCoach).
 export function renderCoach(state, onTap = () => {}) {
+    // the first time on the menu screens (BACKLOG B-255): the first box,
+    // the lab's bench
+    const menu = menuCoach(state);
+    if (menu) {
+        const key = `menu:${menu.kind}:${menu.id || ''}`;
+        if (key === shown) return;
+        shown = key;
+        stop();
+        menuTap(menu, key);
+        return;
+    }
+    if (shown && shown.startsWith('menu:')) {
+        // the kid tapped it, or the screen changed: it goes
+        shown = null;
+        stop();
+    }
     const demo = demoCoach(state);
     if (demo || (shown && shown.startsWith('demo:'))) {
         const at = demo ? (demo.kind === 'tap' ? demo.lane : demo.bolt) : null;
@@ -409,7 +594,8 @@ export function renderCoach(state, onTap = () => {}) {
 }
 
 // The window was resized: the targets moved, so show the step again (the
-// demo's mitten from where it is now).
+// demo's mitten from where it is now). A scroll only moves the menu
+// mitten (followCoach).
 export function resetCoach() {
     if (shown && shown.startsWith('demo:')) {
         stop();

@@ -24,8 +24,14 @@
 // keyOf: `flip.lab.v1@p1`), read and written only here, every read and
 // write in try/catch. The record is { owned: [id], placed: { <spot>: id } }:
 // the decorations the player owns, in the order they got them, and the one
-// shown in each spot (a spot with none has no key). Anything broken reads
-// as the empty record (clean). lab.js never takes gears: the screen that
+// shown in each spot (a spot with none has no key). The first time (BACKLOG
+// B-255) adds three, each with no key until it is set: `seenGears`, the
+// gears the player had as the lab screen last showed (afterSeen; newToBuy
+// reads it for the lab button's glow), `nudged: true`, the robot has
+// pointed at the glowing lab button (afterNudge), and `coached: true`, the
+// kid has tapped a decoration while the bench's ghost mitten showed
+// (afterCoach); every change of the decorations keeps them. Anything broken
+// reads as the empty record (clean). lab.js never takes gears: the screen that
 // buys spends them through gears.js spend (B-253); canBuy says whether the
 // kid can. No DOM and no module state: every call reads the store, so a
 // Django test runs this through node with a fake `globalThis.localStorage`.
@@ -67,10 +73,13 @@ export function decorOf(id) {
 }
 
 const isSpot = (spot) => typeof spot === 'string' && Object.prototype.hasOwnProperty.call(SPOTS, spot);
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
 
 // A stored value, sanitised: a new { owned, placed }. `owned` keeps the
 // catalogue's ids, each once, in the order given; `placed` keeps, per spot
-// of SPOTS, an owned id of that spot. Anything else is dropped.
+// of SPOTS, an owned id of that spot. The first time's (B-255): `seenGears`
+// only when it is a whole number, 0 or more; `nudged` and `coached` only
+// when they are true. Anything else is dropped.
 export function clean(parsed) {
     const rec = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     const owned = Array.isArray(rec.owned) ? [...new Set(rec.owned.filter((id) => decorOf(id) !== null))] : [];
@@ -81,7 +90,11 @@ export function clean(parsed) {
         const d = decorOf(id);
         if (d && d.spot === spot && owned.includes(id)) placed[spot] = id;
     }
-    return { owned, placed };
+    const out = { owned, placed };
+    if (isCount(rec.seenGears)) out.seenGears = rec.seenGears;
+    if (rec.nudged === true) out.nudged = true;
+    if (rec.coached === true) out.coached = true;
+    return out;
 }
 
 // Whether the player with `gears` can buy `id`: a decoration of the
@@ -99,7 +112,7 @@ export function afterBuy(record, id) {
     const r = clean(record);
     const d = decorOf(id);
     if (!d || r.owned.includes(id)) return r;
-    return { owned: [...r.owned, id], placed: { ...r.placed, [d.spot]: id } };
+    return { ...r, owned: [...r.owned, id], placed: { ...r.placed, [d.spot]: id } };
 }
 
 // The record after putting up `id`, an owned one, in its spot (the one
@@ -108,7 +121,7 @@ export function afterPlace(record, id) {
     const r = clean(record);
     const d = decorOf(id);
     if (!d || !r.owned.includes(id)) return r;
-    return { owned: r.owned, placed: { ...r.placed, [d.spot]: id } };
+    return { ...r, placed: { ...r.placed, [d.spot]: id } };
 }
 
 // The record after taking down what `spot` shows: the spot left empty,
@@ -118,7 +131,7 @@ export function afterTakeDown(record, spot) {
     if (!isSpot(spot) || !(spot in r.placed)) return r;
     const placed = { ...r.placed };
     delete placed[spot];
-    return { owned: r.owned, placed };
+    return { ...r, placed };
 }
 
 // The record after the day's box gives `id` (B-254): owned for free, and
@@ -129,7 +142,7 @@ export function afterGive(record, id) {
     const d = decorOf(id);
     if (!d || r.owned.includes(id)) return r;
     const placed = d.spot in r.placed ? r.placed : { ...r.placed, [d.spot]: id };
-    return { owned: [...r.owned, id], placed };
+    return { ...r, owned: [...r.owned, id], placed };
 }
 
 // The decorations the player doesn't own, `[{ id, price }]` in the
@@ -143,6 +156,49 @@ export function notOwned(record) {
 export function shown(record) {
     const r = clean(record);
     return Object.keys(SPOTS).filter((spot) => spot in r.placed).map((spot) => ({ spot, id: r.placed[spot] }));
+}
+
+// --- The first time (BACKLOG B-255) ---
+
+// Whether there is something new to buy (the lab button glows): a
+// decoration the player doesn't own costs no more than `gears` and more
+// than the gears they had as the lab screen last showed (`seenGears`, 0
+// before their first visit). So the glow means "something new", not
+// "always": a visit puts it out until the gears reach a dearer one.
+export function newToBuy(record, gears) {
+    const r = clean(record);
+    if (!Number.isFinite(gears)) return false;
+    const seen = isCount(r.seenGears) ? r.seenGears : 0;
+    return DECOR.some((d) => !r.owned.includes(d.id) && d.price <= gears && d.price > seen);
+}
+
+// The cheapest decoration the player can buy with `gears` (canBuy), the
+// first in DECOR's order of that price, or null (the bench's ghost mitten
+// taps it, coach.js labCoach).
+export function firstToBuy(record, gears) {
+    const r = clean(record);
+    let best = null;
+    for (const d of DECOR) if (canBuy(r, d.id, gears) && (!best || d.price < best.price)) best = d;
+    return best ? best.id : null;
+}
+
+// The record as the lab screen shows with `gears` (main.js onLab): they are
+// seen. Anything that is not a count of gears changes nothing.
+export function afterSeen(record, gears) {
+    const r = clean(record);
+    return isCount(gears) ? { ...r, seenGears: gears } : r;
+}
+
+// The record once the robot has pointed at the glowing lab button
+// (character.js labNudge; main.js armLabNudge), once per player.
+export function afterNudge(record) {
+    return { ...clean(record), nudged: true };
+}
+
+// The record once the kid has tapped a decoration while the bench's ghost
+// mitten showed (coach.js labCoach; main.js onLabTap), once per player.
+export function afterCoach(record) {
+    return { ...clean(record), coached: true };
 }
 
 // --- The store ---

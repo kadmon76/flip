@@ -1331,6 +1331,7 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
     - `box-coach.png`;
     - `lab-coach.png`: the mitten on its second tap.
     - Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/156
 
 ## M8c — Sorting bins (ROADMAP.md)
 Planned by Claude on 2026-12-22 (ROADMAP.md). M9, the music machine, comes first in the roadmap's order, but it still waits for its carousel mock and sounds (issue #131). M8a, M8b, M10 and M11 are in the backlog (M11's B-254 and B-255 are still open). So this is the first milestone of ROADMAP's "Later": M8c, the sorting bins, the game M8's table opens with stage 4. It serves the roadmap's first goal, variety. M8's table calls its skill "reading for meaning": a word card comes with no picture, and the kid reads it and puts it in its theme's bin. Its words are the player's solved words across themes, so the kid reads only words they have already spelled. Like the runner, it is a recognition game (`spelling: false`): its words earn gears, bulbs and stars as in any round, but they do not count toward clearing a stage and earn no sticker (B-233). Everything is drawn and made in code, as the runner's track and the crate are. No content, no asset, no new dependency. Values marked "starting value" go in DECISIONS; the human tunes them after playtests.

@@ -1512,7 +1512,7 @@ class CharacterTests(TestCase):
             'roundStart', 'picture', 'blockPlaced', 'blockReturned', 'filledEarly', 'filled', 'filledNudge', 'kidIdle', 'wake',
             'tutorialWave', 'tutorialDrag', 'tutorialPress', 'tutorialDone', 'greet',
             'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'stageCleared', 'keyEarned', 'themeOpen',
-            'boxReady', 'boxOpen', 'stagesShown', 'speakerLocked', 'hintGiven', 'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
+            'boxReady', 'boxOpen', 'labNudge', 'stagesShown', 'speakerLocked', 'hintGiven', 'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
             'boltPlaced', 'trayLetter', 'traySnap', 'trayFull', 'plateFell', 'gateHint', 'runnerBump', 'runnerLane', 'runnerDemo'])
         # the idle peek: up to his eyes, looks left, right and ahead, sinks again
         # (B-224: a whisper of pool `peek`, only while he is quiet)
@@ -1646,6 +1646,8 @@ class CharacterTests(TestCase):
             # the day's box (B-254): its sounds are made in code by its
             # motion (audio.js daySound), none of his moments'
             'boxReady': [], 'boxOpen': [],
+            # his point at the lab button glowing for the first time (B-255): no clip
+            'labNudge': [],
         })
         self.assertEqual(self.run_node("out([c.soundsFor(['roundStart', 'picture']), c.soundsFor([])]);"), [[], []])
         self.assertEqual(self.run_node(
@@ -1947,6 +1949,9 @@ class PuppetTests(TestCase):
             # the day's box (B-254): his point high up at a ready box
             # (MENU_HANDS pointHigh), themeOpen's gasp as it opens
             'boxReady': ['pointHigh'], 'boxOpen': ['gasp'],
+            # the lab button glowing for the first time (B-255): his point
+            # across at it (MENU_HANDS pointAcross)
+            'labNudge': ['pointAcross'],
             # the boss (B-232): a gasp as the lights go red (then he ducks),
             # rest as he comes back up, a pump on a pair, pointing up at a
             # fake fixed, a shrug on a miss or a fake, two fists on the win,
@@ -5928,7 +5933,7 @@ class NextDomeTests(TestCase):
     def test_main_counts_the_nudges_and_nothing_else_does(self):
         self.assertRegex((self.JS / 'state.js').read_text(), r'\n    nudges: 0,')
         main = self.code('main.js')
-        self.assertIn("import { renderRobot, renderTalk, idleWait, nudgeWait, pressWait, pressDue, wordKey, IDLE_MS } from './character.js';", main)
+        self.assertIn("import { renderRobot, renderTalk, idleWait, nudgeWait, pressWait, pressDue, wordKey, IDLE_MS, labNudgeDue } from './character.js';", main)
         arm = self.function('armNudge')
         self.assertIn('const word = wordKey(state);', arm)
         self.assertIn('if (wordKey(state) !== word || nudgeWait(state) === null) return;', arm)
@@ -10385,7 +10390,9 @@ class MomentLinesTests(TestCase):
             'stagesShown': None,
             # the day's box (B-254): no clip; its sounds are made in code
             # (audio.js daySound)
-            'boxReady': None, 'boxOpen': None})
+            'boxReady': None, 'boxOpen': None,
+            # his point at the lab button glowing for the first time (B-255): no clip, no line
+            'labNudge': None})
 
     def test_the_pools_are_the_contents_and_the_unwired_ones_are_listed_later(self):
         # every pool the table names is one of content/voice/robot-lines.json's;
@@ -10902,10 +10909,11 @@ class QuietRobotTests(TestCase):
         # runner's point at the glowing gate (B-239: no line), its bump and
         # its lane change (B-240: poses only), and the stage map's point at
         # the station played next (B-243: no line), and his point at a ready
-        # day's box (B-254: no line)
+        # day's box (B-254: no line) and at the lab button glowing for the
+        # first time (B-255: no line)
         self.assertEqual(sorted(set(moments) - set(rows)), ['blockPlaced', 'blockReturned', 'boltPlaced', 'bossFix', 'bossIn', 'bossLost',
                                                             'bossOops', 'bossPair', 'bossReady', 'bossWon', 'boxReady', 'filled', 'filledEarly',
-                                                            'gateHint', 'plateFell', 'runnerBump', 'runnerDemo', 'runnerLane',
+                                                            'gateHint', 'labNudge', 'plateFell', 'runnerBump', 'runnerDemo', 'runnerLane',
                                                             'stagesShown', 'trayFull', 'trayLetter', 'traySnap'])
 
     def test_says_line_at_fixed_draws(self):
@@ -19451,7 +19459,7 @@ class RunnerDemoTests(TestCase):
 
     def test_the_wiring(self):
         main = self.code('main.js')
-        self.assertIn("import { renderCoach, resetCoach, demoCoach } from './coach.js';", main)
+        self.assertIn("import { renderCoach, resetCoach, followCoach, demoCoach, labCoach } from './coach.js';", main)
         self.assertNotIn('screwCoach', main)
         self.assertIn('subscribe((s) => renderCoach(s, onDemoTap));', main)
         # the coach after the track, so the gates are there to point at
@@ -19464,8 +19472,10 @@ class RunnerDemoTests(TestCase):
         self.assertIn('const demo = demoCoach(state);', self.function('renderCoach', 'coach.js'))
         self.assertNotIn('onTap', self.function('laneTap', 'coach.js'))
         self.assertNotIn('setState', coach)
-        self.assertEqual(re.findall(r'(?m)^(?:let|var) (\w+)', coach), ['hand', 'shown', 'pressedAt'])
-        self.assertEqual(re.findall(r'^import .*$', coach, flags=re.M), ["import { free, spelled } from './screw.js';"])
+        self.assertEqual(re.findall(r'(?m)^(?:let|var) (\w+)', coach), ['hand', 'shown', 'pressedAt', 'menuAt'])
+        self.assertEqual(re.findall(r'^import .*$', coach, flags=re.M), ["import { free, spelled } from './screw.js';",
+                                                                          "import { boxState, clean as cleanDay } from './daily.js';",
+                                                                          "import { firstToBuy, clean as cleanLab } from './lab.js';"])
         self.assertIn("import { coachStep, runnerCoach } from './coach.js';", self.code('character.js'))
         self.assertIn("export const DEMOS = ['runner', 'screw'];", self.code('newgame.js'))
 
@@ -22848,9 +22858,11 @@ class LabDecorTests(TestCase):
         self.assertIn('store.setItem(keyOf(KEY), JSON.stringify(r));', code)
         # read by the play screen's decorations (B-252: main.js keeps load()
         # in state.lab, decorview.js draws them) and the lab screen's shop
-        # (B-253, labview.js); B-254 adds its own
+        # (B-253, labview.js); B-254 adds its own; the first time's (B-255):
+        # the robot's point at the glowing lab button (character.js) and the
+        # bench's ghost mitten (coach.js)
         users = sorted(p.name for p in self.JS.glob('*.js') if "from './lab.js'" in p.read_text())
-        self.assertEqual(users, ['decorview.js', 'labview.js', 'main.js'])
+        self.assertEqual(users, ['character.js', 'coach.js', 'decorview.js', 'labview.js', 'main.js'])
 
     # --- the drawings ---
 
@@ -23605,7 +23617,10 @@ class LabShopTests(TestCase):
         let clock = 0;
         Object.defineProperty(globalThis, 'performance', { value: { now: () => clock }, configurable: true, writable: true });
         const { benchTap, spotTarget } = V;
-        const { save: saveLab, afterBuy, afterPlace, afterTakeDown, decorOf } = L;
+        const { save: saveLab, afterBuy, afterPlace, afterTakeDown, decorOf, afterSeen, afterCoach } = L;
+        // the bench's ghost mitten (B-255) does not show here: FirstTimeTests
+        // runs onLabTap with coach.js labCoach
+        const labCoach = () => null;
         const spendGears = G.spend;
         const state = { screen: 'lab', gears: 0, lab: L.clean(null), labPreview: null, labBroke: 0 };
         const log = [];
@@ -23727,8 +23742,11 @@ class LabShopTests(TestCase):
         const back = screen.appendChild(mk('button', 'lab-back-btn', 'panel-btn lab-back'));
         const bench = screen.appendChild(mk('div', 'lab-bench', 'lab-bench'));
         const header = body.appendChild(mk('span', 'theme-gears', 'gear-counter header-gears'));
+        // getElementById walks the elements only (no drawing's stand-in is
+        // made by it, so a lookup counts no element as made)
+        const byId = (e, id) => (e.id === id ? e : e.kids.reduce((hit, c) => hit || byId(c, id), null));
         globalThis.document = { body, createElement: (tag) => new El(tag),
-            getElementById: (id) => root.all().find((e) => e.id === id) || null,
+            getElementById: (id) => byId(root, id),
             querySelector: (sel) => root.querySelector(sel), querySelectorAll: (sel) => root.querySelectorAll(sel) };
         (await import('COGS')).showCount(header, '25');   // the header's counter as cogs.js renders it
         let reduced = false;
@@ -23915,7 +23933,9 @@ class LabShopTests(TestCase):
         self.assertIn('labPreview: null,', main[main.index('function startAs('):main.index('function onPlayer(')])
         tap = self.function('onLabTap')
         self.assertIn('const gears = spendGears(decorOf(id).price);', tap)
-        self.assertIn('lab: saveLab(afterBuy(state.lab, id))', tap)
+        self.assertIn('lab: saveLab(afterBuy(lab, id))', tap)
+        # the bench's ghost mitten (B-255): the tap that ends it notes it, in the same setState
+        self.assertIn('const lab = labCoach(state) ? afterCoach(state.lab) : state.lab;', tap)
         state = self.code('state.js')
         self.assertIn("| 'lab' (BACKLOG B-253: the lab screen, the shop)", (self.JS / 'state.js').read_text())
         self.assertIn('labPreview: null,', state)
@@ -24730,3 +24750,644 @@ class DayBoxTests(TestCase):
         backlog = (self.ROOT / 'BACKLOG.md').read_text()
         later = backlog[backlog.index('## Later / not now'):]
         self.assertNotRegex(later, r'(?m)^- .*`gear`')
+
+
+class FirstTimeTests(TestCase):
+    """The first time on the menu screens (BACKLOG B-255; ROADMAP M11): the
+    lab button glows while there is something new to buy (lab.js newToBuy,
+    `seenGears` saved as the lab screen shows, main.js onLab; labview.js and
+    game.css), the robot points at it the first time it glows (character.js
+    labNudge, MENU_HANDS pointAcross; lab.js `nudged`, main.js armLabNudge),
+    and coach.js's ghost mitten taps the first ready day's box (boxCoach) and
+    the cheapest decoration the kid can buy on the lab's bench, twice
+    (labCoach; lab.js `coached`, main.js onLabTap). The pure parts, main.js's
+    taps with stand-ins, the mitten and the glow with stand-in DOMs, through
+    node; the CSS and the docs in the source."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+    IDS = ['books', 'fern', 'rocket', 'duck', 'cactus', 'bobble', 'goldfish', 'snowglobe', 'lavalamp', 'gumball', 'radio', 'trophy']
+
+    def run_node(self, body, pre='', coach=True):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            "const store = new Map(); globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null),"
+            " setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };"
+            + pre
+            + f"const L = await import('{(self.JS / 'lab.js').as_uri()}');"
+            + (f"const K = await import('{(self.JS / 'coach.js').as_uri()}');" if coach else '')
+            + f"const C = await import('{(self.JS / 'character.js').as_uri()}');"
+            + f"const P = await import('{(self.JS / 'players.js').as_uri()}');"
+            + "const rec = (owned = [], placed = {}, more = {}) => ({ owned, placed, ...more });"
+            + "const day = (o = {}) => ({ played: '2026-12-21', streak: 1, opened: null, openedOn: null, boxes: 0, ...o });"
+            + body
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def function(self, name, file='main.js'):
+        js = self.code(file)
+        start = re.search(rf'\n(export )?(async )?function {name}\(', js).start()
+        return js[start:js.index('\n}\n', start) + 2]
+
+    def css(self):
+        return re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+
+    # --- lab.js: something new to buy, and the flags ---
+
+    def test_new_to_buy(self):
+        res = self.run_node(
+            "const all = L.DECOR.map((d) => d.id);"
+            "out([[0, 11, 12, 19, 20, 30, 99].map((g) => L.newToBuy(rec(), g)),"
+            # gears at seenGears: nothing new; above it, only when a dearer one comes within reach
+            " [12, 13, 19, 20, 25, 30].map((g) => L.newToBuy(rec([], {}, { seenGears: 12 }), g)),"
+            " [L.newToBuy(rec([], {}, { seenGears: 25 }), 25), L.newToBuy(rec([], {}, { seenGears: 25 }), 29), L.newToBuy(rec([], {}, { seenGears: 25 }), 30),"
+            # spent since: the ones seen are not new again
+            " L.newToBuy(rec([], {}, { seenGears: 25 }), 13)],"
+            # the new ones owned already (the day's box gave them): nothing new
+            " [L.newToBuy(rec(['books', 'duck', 'goldfish', 'gumball']), 15), L.newToBuy(rec(['books', 'duck', 'goldfish']), 15),"
+            "  L.newToBuy(rec(['fern', 'cactus', 'snowglobe', 'radio'], {}, { seenGears: 12 }), 20)],"
+            # all owned
+            " [L.newToBuy(rec(all), 99), L.newToBuy(rec(all, {}, { seenGears: 0 }), 30)],"
+            # not a count of gears; a broken record reads as empty
+            " [L.newToBuy(rec(), NaN), L.newToBuy(rec(), '30'), L.newToBuy(rec(), undefined), L.newToBuy(null, 12), L.newToBuy('x', 12),"
+            "  L.newToBuy(rec([], {}, { seenGears: -5 }), 12), L.newToBuy(rec([], {}, { seenGears: 'all' }), 12)]]);")
+        fresh, seen12, seen25, owned, all_owned, broken = res
+        # nothing owned, never visited: from the first price (12) on
+        self.assertEqual(fresh, [False, False, True, True, True, True, True])
+        self.assertEqual(seen12, [False, False, False, True, True, True])
+        self.assertEqual(seen25, [False, False, True, False])
+        self.assertEqual(owned, [False, True, False])
+        self.assertEqual(all_owned, [False, False])
+        self.assertEqual(broken, [False, False, False, True, True, True, True])
+
+    def test_the_cheapest_to_buy_and_the_flags(self):
+        res = self.run_node(
+            "const all = L.DECOR.map((d) => d.id);"
+            "out([[0, 11, 12, 20, 99].map((g) => L.firstToBuy(rec(), g)),"
+            " L.firstToBuy(rec(['books']), 25), L.firstToBuy(rec(['books', 'duck', 'goldfish', 'gumball']), 25), L.firstToBuy(rec(all), 99),"
+            " L.firstToBuy(null, 12),"
+            # seen, nudged, coached: each only adds its own field
+            " L.afterSeen(rec(['duck'], { tvL: 'duck' }), 25), L.afterSeen(rec([], {}, { seenGears: 30 }), 4), L.afterSeen(rec(), 2.5), L.afterSeen(rec(), -1),"
+            " L.afterSeen(null, 0), L.afterNudge(null), L.afterCoach(rec(['duck'], { tvL: 'duck' }, { seenGears: 7 })),"
+            # every change of the decorations keeps them
+            " (() => { const r = rec(['duck', 'fern'], { tvL: 'duck' }, { seenGears: 20, nudged: true, coached: true });"
+            "   return [L.afterBuy(r, 'radio'), L.afterPlace(r, 'fern'), L.afterTakeDown(r, 'tvL'), L.afterGive(r, 'trophy')]; })(),"
+            # clean: kept when good, dropped when not
+            " L.clean({ owned: [], placed: {}, seenGears: 12, nudged: true, coached: true, x: 1 }),"
+            " L.clean({ owned: [], placed: {}, seenGears: 1.5, nudged: 'yes', coached: 1 }), L.clean({ seenGears: -1, nudged: false, coached: null }),"
+            " L.clean({ seenGears: 0 })]);")
+        (cheap, books_owned, twelves_owned, all_owned, none, seen, seen_down, seen_bad, seen_neg, seen_none, nudged, coached,
+         kept, good, bad, bad2, zero) = res
+        # the cheapest the kid can buy, the first of its price in DECOR's order
+        self.assertEqual(cheap, [None, None, 'books', 'books', 'books'])
+        self.assertEqual([books_owned, twelves_owned, all_owned, none], ['duck', 'fern', None, 'books'])
+        self.assertEqual(seen, {'owned': ['duck'], 'placed': {'tvL': 'duck'}, 'seenGears': 25})
+        self.assertEqual(seen_down, {'owned': [], 'placed': {}, 'seenGears': 4})       # the gears as the lab shows, also fewer
+        self.assertEqual([seen_bad, seen_neg], [{'owned': [], 'placed': {}}] * 2)
+        self.assertEqual(seen_none, {'owned': [], 'placed': {}, 'seenGears': 0})
+        self.assertEqual(nudged, {'owned': [], 'placed': {}, 'nudged': True})
+        self.assertEqual(coached, {'owned': ['duck'], 'placed': {'tvL': 'duck'}, 'seenGears': 7, 'coached': True})
+        flags = {'seenGears': 20, 'nudged': True, 'coached': True}
+        self.assertEqual(kept, [
+            {'owned': ['duck', 'fern', 'radio'], 'placed': {'tvL': 'duck', 'benchR': 'radio'}, **flags},
+            {'owned': ['duck', 'fern'], 'placed': {'tvL': 'duck', 'benchL': 'fern'}, **flags},
+            {'owned': ['duck', 'fern'], 'placed': {}, **flags},
+            {'owned': ['duck', 'fern', 'trophy'], 'placed': {'tvL': 'duck', 'benchR': 'trophy'}, **flags}])
+        self.assertEqual(good, {'owned': [], 'placed': {}, **{'seenGears': 12, 'nudged': True, 'coached': True}})
+        self.assertEqual([bad, bad2], [{'owned': [], 'placed': {}}] * 2)
+        self.assertEqual(zero, {'owned': [], 'placed': {}, 'seenGears': 0})
+
+    def test_the_flags_are_kept_per_player(self):
+        res = self.run_node(
+            "P.add('fox', [], 'Noa');"
+            "L.save(L.afterCoach(L.afterNudge(L.afterSeen(L.load(), 25))));"
+            "const noa = L.load();"
+            "P.add('cat'); const fresh = L.load(); L.save(L.afterSeen(L.load(), 3)); const tal = L.load();"
+            "P.select('p1'); const back = L.load(); P.select('p2'); const other = L.load();"
+            # the glow and the mitten by player: Noa has seen 25, Tal 3
+            "out([noa, fresh, tal, back, other, L.newToBuy(back, 25), L.newToBuy(other, 25),"
+            " K.labCoach({ screen: 'lab', gears: 25, lab: back }), K.labCoach({ screen: 'lab', gears: 25, lab: other }),"
+            " [...store.keys()].filter((k) => k.startsWith('flip.lab')).sort()]);")
+        noa, fresh, tal, back, other, glow_noa, glow_tal, coach_noa, coach_tal, keys = res
+        self.assertEqual(noa, {'owned': [], 'placed': {}, 'seenGears': 25, 'nudged': True, 'coached': True})
+        self.assertEqual(fresh, {'owned': [], 'placed': {}})
+        self.assertEqual(tal, {'owned': [], 'placed': {}, 'seenGears': 3})
+        self.assertEqual([back, other], [noa, tal])
+        self.assertEqual([glow_noa, glow_tal], [False, True])
+        self.assertEqual([coach_noa, coach_tal], [None, {'kind': 'buy', 'id': 'books'}])
+        self.assertEqual(keys, ['flip.lab.v1@p1', 'flip.lab.v1@p2'])
+
+    # --- coach.js: the steps ---
+
+    def test_box_coach(self):
+        res = self.run_node(
+            "const st = (o = {}) => ({ screen: 'theme', dayGift: null, daily: day(), ...o });"
+            "out([K.boxCoach(st()), K.boxCoach(st({ daily: day({ boxes: 3, opened: '2026-12-20', openedOn: '2026-12-20' }) })),"
+            # waiting or opened: none; its opening playing: none; off the theme screen: none
+            " K.boxCoach(st({ daily: day({ played: null }) })), K.boxCoach(st({ daily: day({ opened: '2026-12-21', openedOn: '2026-12-22', boxes: 1 }) })),"
+            " K.boxCoach(st({ dayGift: { gift: { kind: 'gears', n: 4 }, run: 1 } })),"
+            " ['stages', 'lab', 'play', 'round-end', 'start', 'gallery'].map((screen) => K.boxCoach(st({ screen }))),"
+            " K.boxCoach(st({ daily: null })), K.boxCoach(null), K.menuCoach(st())]);")
+        first, later, waiting, opened, opening, screens, no_daily, nothing, menu = res
+        self.assertEqual(first, {'kind': 'box'})
+        # only the first box: once one is opened (`boxes` 1 or more), never again
+        self.assertIsNone(later)
+        self.assertEqual([waiting, opened, opening, no_daily, nothing], [None] * 5)
+        self.assertEqual(screens, [None] * 6)
+        self.assertEqual(menu, first)
+
+    def test_lab_coach(self):
+        res = self.run_node(
+            "const st = (o = {}) => ({ screen: 'lab', gears: 15, lab: rec(), ...o });"
+            "out([K.labCoach(st()), K.labCoach(st({ gears: 25, lab: rec(['books', 'duck']) })), K.labCoach(st({ gears: 11 })),"
+            # had it (coached): never again; the gears seen do not matter
+            " K.labCoach(st({ lab: rec([], {}, { coached: true }) })), K.labCoach(st({ lab: rec([], {}, { seenGears: 15 }) })),"
+            " K.labCoach(st({ screen: 'theme' })), K.labCoach(st({ lab: null })), K.labCoach(null),"
+            " K.menuCoach(st()), K.menuCoach({ screen: 'play' })]);")
+        first, cheapest_left, broke, had, seen, theme, no_lab, nothing, menu, play = res
+        self.assertEqual(first, {'kind': 'buy', 'id': 'books'})
+        self.assertEqual(cheapest_left, {'kind': 'buy', 'id': 'goldfish'})
+        self.assertEqual(seen, first)
+        self.assertEqual([broke, had, theme, no_lab, nothing, play], [None] * 6)
+        self.assertEqual(menu, first)
+
+    def test_the_taps_numbers(self):
+        res = self.run_node(
+            f"const V = await import('{(self.JS / 'labview.js').as_uri()}');"
+            "out([K.COACH.box, K.COACH.lab, K.COACH.demo, K.COACH.loop, V.RETAP_MS, K.tapFrames('box', 'U', 'D'), K.tapFrames('lab', 'U', 'D')]);")
+        box, lab, demo, loop, retap, box_frames, lab_frames = res
+        self.assertEqual(box, {'wait': 200, 'turn': -40, 'from': [34, 46], 'loop': 1400})
+        self.assertEqual(lab, {'wait': 200, 'turn': 90, 'from': [24, -40], 'down': 0.6, 'loop': 2600, 'taps': [320, 1220]})
+        # the box's: the tutorial's taps at the dome
+        self.assertEqual(box['loop'], loop['press'])
+        self.assertEqual(box_frames, [{'transform': 'U', 'offset': 0}, {'transform': 'D', 'offset': 0.35},
+                                      {'transform': 'U', 'offset': 0.7}, {'transform': 'U', 'offset': 1}])
+        # the bench's: two taps, the second more than RETAP_MS after the
+        # first (two taps, not a double tap: the preview, then the buy),
+        # each pressed and lifted inside the loop, then a rest
+        first, second = lab['taps']
+        self.assertGreater(second - first, retap)
+        self.assertGreaterEqual(first - demo['press'], 0)
+        self.assertLessEqual(second + demo['press'], lab['loop'])
+        self.assertEqual([f['transform'] for f in lab_frames], ['U', 'U', 'D', 'U', 'U', 'D', 'U', 'U'])
+        offsets = [f['offset'] for f in lab_frames]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertAlmostEqual(offsets[2] * lab['loop'], first, delta=0.5)
+        self.assertAlmostEqual(offsets[5] * lab['loop'], second, delta=0.5)
+        self.assertEqual((offsets[0], offsets[-1]), (0, 1))
+
+    # --- the robot: his point at the lab button ---
+
+    def test_lab_nudge_due_and_his_moments(self):
+        res = self.run_node(
+            "const base = { current: {}, round: {}, keys: { opened: [] }, daily: null };"
+            "const st = (o = {}) => ({ ...base, screen: 'theme', gears: 15, lab: rec(), dayGift: null, ...o });"
+            "const snap = (o) => C.snapshot(st(o));"
+            "const start = { ...C.NONE, screen: 'start' };"
+            "const due = [C.labNudgeDue(st()), C.labNudgeDue(st({ gears: 11 })), C.labNudgeDue(st({ lab: rec([], {}, { nudged: true }) })),"
+            " C.labNudgeDue(st({ lab: rec([], {}, { seenGears: 15 }) })), C.labNudgeDue(st({ screen: 'lab' })),"
+            " C.labNudgeDue(st({ dayGift: { gift: { kind: 'gears', n: 4 }, run: 1 } })), C.labNudgeDue(st({ lab: undefined })), C.labNudgeDue(null)];"
+            "const ready = { daily: day() };"
+            "const nudged = { lab: rec([], {}, { nudged: true }) };"
+            "out([due,"
+            # from the start screen: greet, then the box, then the lab button
+            " C.momentsFor(start, snap()), C.momentsFor(start, snap(ready)), C.momentsFor(start, snap(nudged)),"
+            # back on the theme screen from another one
+            " C.momentsFor({ ...snap(), screen: 'stages' }, snap()), C.momentsFor({ ...snap(ready), screen: 'lab' }, snap(ready)),"
+            # a re-render; once noted (main.js armLabNudge), nothing
+            " C.momentsFor(snap(), snap()), C.momentsFor(snap(), snap(nudged)),"
+            # the box's gift of gears brings it: as the opening ends
+            " C.momentsFor(snap({ gears: 8, dayGift: { gift: { kind: 'gears', n: 4 }, run: 1 } }), snap({ gears: 12 })),"
+            " C.momentsFor(snap({ gears: 8 }), snap({ gears: 8, dayGift: { gift: { kind: 'gears', n: 4 }, run: 1 } })),"
+            " C.menuMoments(start, snap(ready)), C.NONE.labNudge, C.MOMENTS.labNudge, C.MOMENTS.runnerDemo.variants.ahead.steps[0],"
+            " C.linesOf('labNudge'), C.CHATTER.moments.labNudge || null, C.soundsFor(['labNudge'])]);")
+        (due, from_start, from_start_box, from_start_nudged, from_stages, from_lab_box, rerender, noted, after_gift, opening,
+         menu, none_field, moment, demo_ahead, lines, chatter, sounds) = res
+        self.assertEqual(due, [True, False, False, False, False, False, False, False])
+        self.assertEqual(from_start, ['greet', 'labNudge'])
+        self.assertEqual(from_start_box, ['greet', 'boxReady', 'labNudge'])
+        self.assertEqual(from_start_nudged, ['greet'])
+        self.assertEqual(from_stages, ['labNudge'])
+        self.assertEqual(from_lab_box, ['boxReady', 'labNudge'])
+        self.assertEqual([rerender, noted], [[], []])
+        self.assertEqual(after_gift, ['labNudge'])
+        self.assertEqual(opening, ['boxOpen'])
+        self.assertEqual(menu, ['greet', 'boxReady', 'labNudge'])
+        self.assertFalse(none_field)
+        # happy eyes, eyebrows up, a pop, his point across at the button,
+        # his finger wagging, held 2.4 s; then rest, his eyes on it; no line
+        steps = moment['steps']
+        self.assertEqual(steps[0], {'at': 0, 'sink': 0, 'head': 4, 'look': [26, 8], 'eyes': 'happy', 'brows': 'up', 'hands': 'pointAcross', 'pop': 1})
+        self.assertEqual(steps[1], {'at': 0.3, 'fx': 'wag'})
+        self.assertEqual(steps[2], {'at': 2.4, 'hands': 'rest', 'eyes': 'idle', 'brows': 'calm', 'head': 4, 'look': [26, 8]})
+        self.assertEqual((moment['sound'], moment.get('lines')), (None, None))
+        self.assertEqual((lines, chatter, sounds), ([], None, []))
+        # the runner demo's ahead point's eyes and brows (his tutorial point)
+        self.assertEqual((demo_ahead['eyes'], demo_ahead['brows']), ('happy', 'up'))
+
+    def test_his_moments_in_order_on_the_menu_robot(self):
+        res = self.run_node(
+            f"const M = await import('{(self.JS / 'menurobot.js').as_uri()}');"
+            "const play = (ms) => C.menuScript(ms, {}, 'theme', M.menuStarts(ms, { faded: true })).map((s) => [s.at, s.look.names.hands, s.pop, s.fx]);"
+            "out([play(['greet', 'boxReady', 'labNudge']), play(['greet', 'labNudge']), play(['labNudge'])]);")
+        all_three, greet_lab, alone = res
+        # greet once the fade has cleared, the box's point when it ends, the
+        # lab button's when the box's has held its 2.4 s (its rest dropped)
+        self.assertEqual(all_three, [[0.2, 'wave', 1, None], [1.4, 'pointHigh', 1, None], [1.7, 'pointHigh', None, 'wag'],
+                                     [3.8, 'pointAcross', 1, None], [4.1, 'pointAcross', None, 'wag'], [6.2, 'rest', 'small', None]])
+        self.assertEqual(greet_lab, [[0.2, 'wave', 1, None], [1.4, 'pointAcross', 1, None], [1.7, 'pointAcross', None, 'wag'],
+                                     [3.8, 'rest', 'small', None]])
+        self.assertEqual(alone, [[0.2, 'pointAcross', 1, None], [0.5, 'pointAcross', None, 'wag'], [2.6, 'rest', 'small', None]])
+
+    def test_his_point_aims_at_the_lab_button(self):
+        # labNudge's MENU_HANDS pointAcross: from his spot on the theme
+        # screen (menurobot.js spotOf, by the sticker book button) his finger
+        # aims within 15 degrees of the lab button's centre at 360x740 and
+        # 360x640, and his mitten stays left of the sticker book button (also
+        # with its wag, 12 puppet px to the right) and inside the safe side.
+        # The finger is read from hand-point.png itself, as DayBoxTests'
+        # test_his_point_aims_at_the_box. The boxes are the ones measured in
+        # Chromium (DECISIONS 2026-12-22, B-255): the sticker book button and
+        # the lab button.
+        sizes = {
+            '360x740': {'stickers': {'left': 144, 'top': 662, 'right': 216, 'bottom': 718}, 'lab': [300, 690]},
+            '360x640': {'stickers': {'left': 144, 'top': 562, 'right': 216, 'bottom': 618}, 'lab': [300, 590]},
+        }
+        res = self.run_node(
+            f"const hand = alphaOf({json.dumps(str(self.ROOT / 'static' / 'images' / 'ui' / 'robot' / 'hand-point.png'))});"
+            f"const M = await import('{(self.JS / 'menurobot.js').as_uri()}');"
+            f"const sizes = {json.dumps(sizes)};"
+            "const cols = [];"
+            "for (let x = 0; x < hand.w; x++) { let lo = -1, hi = -1;"
+            " for (let y = 0; y < hand.h; y++) if (hand.at(x, y) > 128) { if (lo < 0) lo = y; hi = y; }"
+            " if (lo >= 0) cols.push({ x, span: hi - lo, mid: (lo + hi) / 2 }); }"
+            "const finger = cols.filter((c) => c.span < 80 && c.x > hand.w / 2);"
+            "const n = finger.length, mx = finger.reduce((a, c) => a + c.x, 0) / n, my = finger.reduce((a, c) => a + c.mid, 0) / n;"
+            "const slope = finger.reduce((a, c) => a + (c.x - mx) * (c.mid - my), 0) / finger.reduce((a, c) => a + (c.x - mx) ** 2, 0);"
+            "const tip = cols[cols.length - 1];"
+            "const pose = C.MENU_HANDS.pointAcross, k = C.HAND_SHAPES.point.width / hand.w, s = M.scaleOf(), R = M.MENU_ROBOT;"
+            "const wag = C.FX.wag[0].to.x;"
+            "const rot = (v, deg) => { const a = deg * Math.PI / 180; return [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a)]; };"
+            "const deg = (a) => a * 180 / Math.PI;"
+            "const off = rot([(tip.x - hand.w / 2) * k, (tip.mid - hand.h / 2) * k], pose.R.r);"
+            "const dir = rot([1, slope], pose.R.r);"
+            "const corners = [[0, 0], [hand.w, 0], [0, hand.h], [hand.w, hand.h]].map(([x, y]) => rot([(x - hand.w / 2) * k, (y - hand.h / 2) * k], pose.R.r));"
+            "out([pose, C.HANDS.rest.L, C.handPose('pointAcross').R, wag, Object.fromEntries(Object.entries(sizes).map(([size, b]) => {"
+            " const spot = M.spotOf('theme', { stickers: b.stickers });"
+            " const left = spot.x - R.axis * s, top = spot.y - R.base * s;"
+            " const at = (v, dx = 0) => [left + (pose.R.x + dx + v[0]) * s, top + (pose.R.y + v[1]) * s];"
+            " const t = at(off), cs = corners.map((c) => at(c)), wagged = corners.map((c) => at(c, wag));"
+            " return [size, { finger: deg(Math.atan2(-dir[1], dir[0])), toLab: deg(Math.atan2(t[1] - b.lab[1], b.lab[0] - t[0])),"
+            "  right: Math.max(...wagged.map((c) => c[0])), leftmost: Math.min(...cs.map((c) => c[0])), bottom: Math.max(...cs.map((c) => c[1])) }];"
+            "}))]);",
+            pre=TenLetterFitTests.PNG_ALPHA_JS)
+        pose, rest_l, hand_r, wag, aims = res
+        # his right mitten's point, his left at rest
+        self.assertEqual(pose['L'], rest_l)
+        self.assertEqual((pose['R']['s'], hand_r['shape'], hand_r['file']), ('point', 'point', 'hand-point.png'))
+        self.assertEqual(wag, 12)
+        for size, aim in aims.items():
+            # within 15 degrees of the lab button's centre (about across: it
+            # is level with his mittens; `point`'s 29 degrees down would aim
+            # at the bench under the buttons)
+            self.assertLessEqual(abs(aim['toLab'] - aim['finger']), 15, (size, aim))
+            self.assertLess(abs(aim['finger']), 10, (size, aim))
+            box = sizes[size]
+            self.assertLess(aim['right'], box['stickers']['left'], (size, aim))           # left of the sticker book button, also wagging
+            self.assertGreaterEqual(aim['leftmost'], 18, (size, aim))                     # inside the safe side
+            self.assertLess(aim['bottom'], box['stickers']['bottom'], (size, aim))       # above the safe area's end
+
+    # --- main.js: the gears seen, the bench's mitten noted, his point noted ---
+
+    MAIN = """
+        const G = await import('GEARS');
+        const V = await import('LABVIEW');
+        let clock = 0;
+        Object.defineProperty(globalThis, 'performance', { value: { now: () => clock }, configurable: true, writable: true });
+        const { benchTap, spotTarget } = V;
+        const { save: saveLab, afterBuy, afterPlace, afterTakeDown, decorOf, afterSeen, afterCoach, afterNudge } = L;
+        const { labCoach } = K;
+        const { labNudgeDue } = C;
+        const spendGears = G.spend;
+        const state = { screen: 'lab', gears: 0, lab: L.clean(null), labPreview: null, labBroke: 0, dayGift: null };
+        const log = [];
+        const setState = (p) => { log.push(Object.keys(p).sort().join(',')); Object.assign(state, p); };
+        const reset = (screen, gears, lab) => { store.set('flip.gears.v1', String(gears)); store.set('flip.lab.v1', JSON.stringify(lab));
+            Object.assign(state, { screen, gears, lab: L.clean(lab), labPreview: null, labBroke: 0, dayGift: null }); log.length = 0; clock = 1000; };
+        const look = () => [state.gears, state.lab, L.load(), state.labPreview && state.labPreview.id, log.slice()];
+    """
+
+    def run_main(self, body):
+        fns = ''.join(self.function(n) for n in ('onLab', 'onLabBack', 'onLabTap', 'onLabElse', 'armLabNudge'))
+        main = self.MAIN.replace('GEARS', (self.JS / 'gears.js').as_uri()).replace('LABVIEW', (self.JS / 'labview.js').as_uri())
+        return self.run_node(main + fns + body)
+
+    def test_the_lab_screen_sees_the_gears(self):
+        res = self.run_main(
+            "reset('theme', 25, rec(['duck'], { tvL: 'duck' })); const glow = L.newToBuy(state.lab, state.gears);"
+            "onLab(); const opened = look(); const after = L.newToBuy(state.lab, state.gears);"
+            "onLabBack(); state.gears = 30; const dearer = L.newToBuy(state.lab, state.gears);"
+            # not from another screen
+            "reset('stages', 25, rec()); onLab(); const off = look();"
+            "out([glow, opened, after, dearer, off]);")
+        glow, opened, after, dearer, off = res
+        self.assertTrue(glow)
+        seen = {'owned': ['duck'], 'placed': {'tvL': 'duck'}, 'seenGears': 25}
+        self.assertEqual(opened, [25, seen, seen, None, ['lab,labPreview,screen']])    # saved in the same setState as the screen
+        self.assertFalse(after)                       # the glow is out once seen
+        self.assertTrue(dearer)                       # and back when a dearer one is in reach
+        self.assertEqual(off, [25, {'owned': [], 'placed': {}}, {'owned': [], 'placed': {}}, None, []])
+
+    def test_the_kids_first_tap_ends_the_benchs_mitten(self):
+        res = self.run_main(
+            # the mitten shows (15 gears, the books): the kid previews the duck
+            "reset('lab', 15, rec()); const step = labCoach(state); onLabTap('duck'); const first = [look(), labCoach(state)];"
+            # and buys it 600 ms later: the flag kept, the price paid
+            "log.length = 0; clock += 600; onLabTap('duck'); const bought = look();"
+            # a first tap that buys nothing is the same: an owned one put up
+            "reset('lab', 15, rec(['radio'])); onLabTap('radio'); const placed = look();"
+            # no mitten (nothing the kid can buy, or had it): the tap notes nothing
+            "reset('lab', 5, rec()); onLabTap('duck'); const broke = look();"
+            "reset('lab', 15, rec([], {}, { coached: true })); onLabTap('duck'); const had = look();"
+            "out([step, first, bought, placed, broke, had]);")
+        step, first, bought, placed, broke, had = res
+        self.assertEqual(step, {'kind': 'buy', 'id': 'books'})
+        coached = {'owned': [], 'placed': {}, 'coached': True}
+        # any decoration counts (the duck, not the books it tapped); in the
+        # preview's own setState; the mitten is gone
+        self.assertEqual(first, [[15, coached, coached, 'duck', ['lab,labPreview']], None])
+        duck = {'owned': ['duck'], 'placed': {'tvL': 'duck'}, 'coached': True}
+        self.assertEqual(bought, [3, duck, duck, None, ['gears,lab,labPreview']])
+        radio = {'owned': ['radio'], 'placed': {'benchR': 'radio'}, 'coached': True}
+        self.assertEqual(placed, [15, radio, radio, None, ['lab,labPreview']])
+        self.assertEqual(broke, [5, {'owned': [], 'placed': {}}, {'owned': [], 'placed': {}}, 'duck', ['labPreview']])
+        self.assertEqual(had, [15, coached, coached, 'duck', ['labPreview']])
+
+    def test_his_point_is_noted_once_after_the_render(self):
+        res = self.run_main(
+            "reset('theme', 15, rec());"
+            "const before = C.snapshot({ ...state, screen: 'start', current: {}, round: {} });"
+            "const shown = C.snapshot({ ...state, current: {}, round: {} });"
+            "armLabNudge(state); const sync = [state.lab, L.load(), log.slice()];"
+            "await null; await null; const later = [state.lab, L.load(), log.slice()];"
+            "const after = C.snapshot({ ...state, current: {}, round: {} });"
+            "armLabNudge(state); await null; await null; const again = log.slice();"
+            # off the theme screen, or nothing new: nothing
+            "reset('lab', 15, rec()); armLabNudge(state); await null; const lab = log.slice();"
+            "reset('theme', 5, rec()); armLabNudge(state); await null; const poor = log.slice();"
+            "out([C.momentsFor(before, shown), sync, later, C.momentsFor(shown, after), again, lab, poor]);")
+        moments, sync, later, after, again, lab, poor = res
+        self.assertEqual(moments, ['greet', 'labNudge'])
+        # not in the render that decides his moment: a microtask later
+        self.assertEqual(sync, [{'owned': [], 'placed': {}}, {'owned': [], 'placed': {}}, []])
+        nudged = {'owned': [], 'placed': {}, 'nudged': True}
+        self.assertEqual(later, [nudged, nudged, ['lab']])
+        self.assertEqual(after, [])              # noted: no moment of its own
+        self.assertEqual(again, ['lab'])         # once
+        self.assertEqual([lab, poor], [[], []])
+
+    # --- the mitten, with a stand-in DOM (RunnerDemoTests') ---
+
+    def dom(self, body):
+        extra = """
+            const dayBox = make('daybox', 'day-box', body, { id: 'day-box', rect: { left: 286, top: 78, width: 56, height: 56 } });
+            const benchEl = make('bench', 'lab-bench', body, { id: 'lab-bench' });
+            const standEl = make('stand', 'lab-stand', benchEl, { attrs: { 'data-decor': 'books' } });
+            const itemEl = make('item', 'lab-item', standEl, { rect: { left: 14, top: 366, width: 77, height: 64 } });
+            const ready = (o = {}) => ({ screen: 'theme', dayGift: null, daily: { played: '2026-12-21', streak: 1, opened: null, openedOn: null, boxes: 0, ...o } });
+            const lab = (o = {}) => ({ screen: 'lab', gears: 15, lab: { owned: [], placed: {}, ...o } });
+            const loopOf = (a) => [a.opts.duration, String(a.opts.iterations), a.frames.map((f) => f.transform)];
+        """
+        return self.run_node(RunnerDemoTests.DOM.replace('COACH', (self.JS / 'coach.js').as_uri()) + extra + body, coach=False)
+
+    def test_the_mitten_taps_the_first_box_on_a_loop(self):
+        res = self.dom(
+            "made.length = 0; K.renderCoach(ready(), onTap); await flush();"
+            # it waits for the screen's fade, hidden
+            "const wait = made.splice(0).map((a) => [a.opts.duration, a.frames.map((f) => f.opacity)]); const hidden = hand().style.opacity;"
+            "hand().anims[0].done(); await flush();"
+            "const come = made.splice(0).map((a) => [a.opts.duration, a.frames.map((f) => f.opacity), a.frames[0].transform, a.frames[a.frames.length - 1].transform]);"
+            "hand().anims[1].done(); await flush(); const loop = made.splice(0).map(loopOf);"
+            # a re-render in the same step: nothing new
+            "K.renderCoach(ready(), onTap); await flush(); const again = made.length;"
+            # the kid opens it: its gift plays, the mitten goes
+            "K.renderCoach({ ...ready({ boxes: 1, opened: '2026-12-21', openedOn: '2026-12-22' }), dayGift: { gift: { kind: 'gears', n: 4 }, run: 1 } }, onTap);"
+            "const gone = [live().length, hand().style.opacity];"
+            "out([wait, hidden, come, loop, again, gone, taps, frame(314, 106, -40, 'translate(-10px, -10px)'), frame(314 + 34, 106 + 46, -40, 'translate(-10px, -10px)'),"
+            " frame(314, 106, -40, 'scale(0.88)')]);")
+        wait, hidden, come, loop, again, gone, taps, up, off, down = res
+        self.assertEqual(wait, [[200, [0, 0]]])
+        self.assertEqual(hidden, '0')
+        # it fades in below right of the box and moves onto its centre, turned -40
+        self.assertEqual(come, [[970, [0, 0.95, 0.95], off, up]])
+        # then taps it, over and over (the dome's loop)
+        self.assertEqual(loop, [[1400, 'Infinity', [up, down, up, up]]])
+        self.assertEqual(again, 0)
+        self.assertEqual(gone, [0, '0'])
+        self.assertEqual(taps, [])               # its taps only show
+
+    def test_the_mitten_taps_the_cheapest_decoration_twice(self):
+        res = self.dom(
+            "made.length = 0; K.renderCoach(lab(), onTap); await flush(); hand().anims[0].done(); await flush();"
+            "const come = made.splice(1).map((a) => [a.opts.duration, a.frames[0].transform, a.frames[a.frames.length - 1].transform]);"
+            "hand().anims[1].done(); await flush(); const loop = made.splice(1).map(loopOf);"
+            # the kid's first tap on a decoration (main.js onLabTap: coached): it goes
+            "K.renderCoach(lab({ coached: true }), onTap); const gone = [live().length, hand().style.opacity];"
+            "const at = [14 + 77 / 2, 366 + 64 * 0.6];"
+            "out([come, loop, gone, taps, frame(at[0], at[1], 90, 'translate(-10px, -10px)'), frame(at[0] + 24, at[1] - 40, 90, 'translate(-10px, -10px)'),"
+            " frame(at[0], at[1], 90, 'scale(0.88)')]);")
+        come, loop, gone, taps, up, off, down = res
+        # it reaches down onto the books' drawing from above right, turned 90
+        self.assertEqual(come, [[970, off, up]])
+        # two taps, then a rest, over and over
+        self.assertEqual(loop, [[2600, 'Infinity', [up, up, down, up, up, down, up, up]]])
+        self.assertEqual(gone, [0, '0'])
+        self.assertEqual(taps, [])
+
+    def test_reduced_motion_still_on_its_target_fading_in_and_out(self):
+        res = self.dom(
+            "reduced = true; made.length = 0; K.renderCoach(ready(), onTap); await flush(); hand().anims[0].done(); await flush();"
+            "const box = [made.slice(1).map((a) => [a.opts.duration, String(a.opts.iterations), a.frames.map((f) => f.opacity), a.frames.some((f) => 'transform' in f)]),"
+            " hand().style.transform];"
+            "made.length = 0; K.renderCoach(lab(), onTap); await flush(); made[0].done(); await flush();"
+            "const bench = [made.slice(1).map((a) => [a.opts.duration, String(a.opts.iterations), a.frames.map((f) => f.opacity)]), hand().style.transform];"
+            "out([box, bench, frame(314, 106, -40), frame(14 + 77 / 2, 366 + 64 * 0.6, 90), taps]);")
+        box, bench, box_still, bench_still, taps = res
+        self.assertEqual(box[0], [[2200, 'Infinity', [0.4, 1, 0.4], False]])
+        self.assertEqual(box[1].strip(), box_still.strip())
+        self.assertEqual(bench[0], [[2200, 'Infinity', [0.4, 1, 0.4]]])
+        self.assertEqual(bench[1].strip(), bench_still.strip())
+        self.assertEqual(taps, [])
+
+    def test_the_menu_mitten_follows_a_scroll(self):
+        # main.js's scroll listener calls followCoach (beside the menu
+        # robot's renderMenuRobot, B-243): the mitten (fixed) is shifted by
+        # how far its target moved since it was placed on it, its tap loop
+        # running on, never restarted
+        res = self.dom(
+            # the latest animation on the mitten ends (its wait, then its coming)
+            "const next = async () => { const a = live(); a[a.length - 1].done(); await flush(); };"
+            "const box = (top) => { dayBox.rect = { ...dayBox.rect, top }; K.followCoach(); return hand().style.translate || ''; };"
+            "made.length = 0; K.renderCoach(ready(), onTap); await flush();"
+            # a scroll while it waits for the screen's fade: nothing (it reads the box's place when it comes)
+            "const waiting = box(58);"
+            "await next(); const come = made.slice(-1).map((a) => a.frames[a.frames.length - 1].transform);"
+            # a scroll as it comes: it moves with the box
+            "const coming = box(18);"
+            "await next(); const loop = live()[0]; made.length = 0;"
+            # the page scrolls on (the box 120 px up from where the mitten came to it, then back 30)
+            "const down = [box(58 - 120), made.length, loop.cancelled, live().length];"
+            "const back = [box(58 - 90), made.length, loop.cancelled, live().length];"
+            # a re-render in the same step keeps it where it is
+            "K.renderCoach(ready(), onTap); await flush(); const rerender = [hand().style.translate, made.length];"
+            # a resize shows the step again at the box's new place, not shifted
+            "dayBox.rect = { ...dayBox.rect, top: 200 }; K.resetCoach(); K.renderCoach(ready(), onTap);"
+            "const resized = [hand().style.translate, loop.cancelled]; await next();"
+            "const recome = made.slice(-1).map((a) => a.frames[a.frames.length - 1].transform);"
+            # the box gone from the page: it stays where it was
+            "const before = box(190); dayBox.id = 'x'; const lost = box(0); dayBox.id = 'day-box';"
+            # the kid opens it: the mitten goes, not shifted, and a scroll does nothing
+            "K.renderCoach({ ...ready({ boxes: 1, opened: '2026-12-21', openedOn: '2026-12-22' }), dayGift: { gift: { kind: 'gears', n: 4 }, run: 1 } }, onTap);"
+            "const gone = [box(40), live().length];"
+            # the lab's bench: the books' drawing scrolls up 50 px
+            "dayBox.rect = { ...dayBox.rect, top: 78 };"
+            "K.renderCoach(lab(), onTap); await flush(); await next(); await next();"
+            "itemEl.rect = { ...itemEl.rect, top: 366 - 50 }; K.followCoach(); const bench = [hand().style.translate, live().length];"
+            # reduced motion: still on its target, shifted the same
+            "reduced = true; K.renderCoach(ready(), onTap); await flush(); await next();"
+            "const still = [box(78 - 64), hand().style.transform, live().length];"
+            # off the menu screens (the play screen's runner demo): nothing
+            "reduced = false; const slide = inner.animate([], { duration: 1 }); slide.done();"
+            "K.renderCoach(st(), onTap); await flush(); const demo = box(300);"
+            "out([waiting, come, coming, down, back, rerender, resized, recome, before, lost, gone, bench, still, demo, taps,"
+            " frame(314, 58 + 28, -40, 'translate(-10px, -10px)'), frame(314, 200 + 28, -40, 'translate(-10px, -10px)'), frame(314, 78 + 28, -40)]);")
+        (waiting, come, coming, down, back, rerender, resized, recome, before, lost, gone, bench, still, demo, taps,
+         came, came_again, still_frame) = res
+        self.assertEqual(waiting, '')
+        # it came to the box's centre where the box was when it came (top 58)
+        self.assertEqual(come, [came])
+        self.assertEqual(coming, '0px -40px')
+        # its loop runs on: no new animation, none cancelled, only shifted
+        self.assertEqual(down, ['0px -120px', 0, False, 1])
+        self.assertEqual(back, ['0px -90px', 0, False, 1])
+        self.assertEqual(rerender, ['0px -90px', 0])
+        self.assertEqual(resized, ['', True])
+        self.assertEqual(recome, [came_again])
+        self.assertEqual([before, lost], ['0px -10px', '0px -10px'])
+        self.assertEqual(gone, ['', 0])
+        self.assertEqual(bench, ['0px -50px', 1])
+        self.assertEqual(still[0], '0px -64px')
+        self.assertEqual(still[1].strip(), still_frame.strip())
+        self.assertEqual(still[2], 1)
+        self.assertEqual(demo, '')
+        self.assertEqual(taps, [])
+
+    def test_the_menu_mitten_leaves_the_tutorial_and_the_demos_alone(self):
+        res = self.dom(
+            # the box's step, then the play screen's runner demo: the demo's mitten comes
+            "const slide = inner.animate([], { duration: 1 }); slide.done(); made.length = 0;"
+            "K.renderCoach(ready(), onTap); K.renderCoach(st(), onTap); await flush();"
+            "const demo = made.filter((a) => a.el === hand() && a.opts.duration === 970).length;"
+            "out([demo]);")
+        self.assertEqual(res, [1])
+
+    # --- the lab button's glow ---
+
+    def test_the_lab_button_glows_while_something_is_new(self):
+        extra = "const labBtn = body.appendChild(mk('button', 'lab-btn', 'panel-btn lab-btn'));"
+        dom = LabShopTests.DOM.replace(
+            "const header = body.appendChild(mk('span', 'theme-gears', 'gear-counter header-gears'));",
+            "const header = body.appendChild(mk('span', 'theme-gears', 'gear-counter header-gears'));" + extra)
+        self.assertIn(extra, dom)
+        res = LabShopTests.run_node(self, dom.replace('COGS', (self.JS / 'cogs.js').as_uri())
+            + "const glow = (o) => { V.renderLab(st({ screen: 'theme', ...o }), TAPS); return labBtn.className; };"
+            "const all = L.DECOR.map((d) => d.id);"
+            "out([glow({ gears: 25, lab: rec([]) }), glow({ gears: 25, lab: { owned: [], placed: {}, seenGears: 25 } }),"
+            " glow({ gears: 30, lab: { owned: [], placed: {}, seenGears: 25 } }), glow({ gears: 99, lab: rec(all) }), glow({ gears: 5, lab: rec([]) }),"
+            " (V.renderLab(st({ gears: 25, lab: rec([]) }), TAPS), labBtn.className)]);")
+        self.assertEqual(res, ['panel-btn lab-btn is-new', 'panel-btn lab-btn', 'panel-btn lab-btn is-new', 'panel-btn lab-btn', 'panel-btn lab-btn',
+                               'panel-btn lab-btn is-new'])
+
+    def test_the_css(self):
+        css = self.css()
+        m = re.search(r'(?:^|\})\s*\.lab-btn\.is-new\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(m)
+        rule = m.group(1)
+        # a can-open card's amber ring and glow, its pulse on 1.2 s
+        card = re.search(r'(?:^|\})\s*\.theme-btn\.can-open\s*\{([^}]*)\}', css).group(1)
+        self.assertIn('0 0 0 3px var(--amber),\n        0 0 18px 6px var(--amber-glow);', rule)
+        self.assertIn('0 0 0 3px var(--amber),\n        0 0 18px 6px var(--amber-glow);', card)
+        self.assertIn('animation: key-glow 1.2s ease-in-out infinite;', rule)
+        self.assertIn('animation: key-glow 1.6s ease-in-out infinite;', card)
+        reduced = [b for b in css.split('@media (prefers-reduced-motion: reduce)') if '.lab-btn.is-new' in b[:200]]
+        self.assertEqual(len(reduced), 1)
+        self.assertIn('animation: none;', reduced[0][:200])
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", html).group(1)), 59)
+
+    # --- the wiring and the docs ---
+
+    def test_the_wiring(self):
+        main = self.code('main.js')
+        self.assertIn("import { afterSeen, afterNudge, afterCoach } from './lab.js';", main)
+        self.assertIn("import { renderCoach, resetCoach, followCoach, demoCoach, labCoach } from './coach.js';", main)
+        self.assertIn('subscribe(armLabNudge);', main)
+        self.assertLess(main.index('subscribe(renderMenuRobot);'), main.index('subscribe(armLabNudge);'))
+        self.assertIn("setState({ screen: 'lab', labPreview: null, lab: saveLab(afterSeen(state.lab, state.gears)) });", self.function('onLab'))
+        arm = self.function('armLabNudge')
+        self.assertIn('queueMicrotask(', arm)
+        self.assertIn('if (labNudgeDue(state)) setState({ lab: saveLab(afterNudge(state.lab)) });', arm)
+        coach = self.code('coach.js')
+        self.assertNotIn('setState', coach)
+        self.assertNotIn('localStorage', coach)
+        self.assertIn('const menu = menuCoach(state);', self.function('renderCoach', 'coach.js'))
+        self.assertNotIn('onTap', self.function('menuTap', 'coach.js'))
+        # the mitten follows a scroll as the menu robot does (B-243's listener, beside it)
+        robot = "window.addEventListener('scroll', () => renderMenuRobot(state), { passive: true, capture: true });"
+        follow = "window.addEventListener('scroll', followCoach, { passive: true, capture: true });"
+        self.assertIn(follow, main)
+        self.assertLess(main.index(robot), main.index(follow))
+        self.assertNotIn('followCoach', main[main.index("window.addEventListener('resize'"):main.index(robot)])
+        self.assertEqual(re.findall(r'(?m)^(?:let|var) (\w+)', coach), ['hand', 'shown', 'pressedAt', 'menuAt'])
+        self.assertIn("labNudge: labNudgeDue(state),", self.code('character.js'))
+        self.assertIn("import { newToBuy, clean as cleanLab } from './lab.js';", self.code('character.js'))
+        view = self.code('labview.js')
+        self.assertIn("if (btn) toggle(btn, 'is-new', newToBuy(state.lab, state.gears));", view)
+        # nothing new in state: the flags live in the lab's record
+        for word in ('seenGears', 'nudged', 'coached'):
+            self.assertNotIn(word, self.code('state.js'), word)
+
+    def test_the_docs(self):
+        claude = (self.ROOT / 'CLAUDE.md').read_text()
+        coach = claude[claude.index('  - `coach.js` is'):]
+        coach = coach[:coach.index('\n  - ')]
+        for phrase in ('B-255', '`boxCoach(state)`', '`labCoach(state)`', '`menuCoach`', '`COACH.box`', '`COACH.lab`', 'daily.js `boxes`',
+                       'lab.js `coached`', 'its taps only show', 'twice'):
+            self.assertIn(phrase, coach, phrase)
+        lab = claude[claude.index('  - `lab.js` is'):]
+        lab = lab[:lab.index('\n  - ')]
+        for phrase in ('`seenGears`', '`nudged`', '`coached`', '`newToBuy(record, gears)`', '`firstToBuy(record, gears)`', '`afterSeen(record, gears)`',
+                       '`afterNudge(record)`', '`afterCoach(record)`', 'B-255'):
+            self.assertIn(phrase, lab, phrase)
+        character = claude[claude.index('  - `character.js` is'):]
+        character = character[:character.index('\n## ')]
+        for phrase in ('`labNudge`', '`pointAcross`', '`labNudgeDue`'):
+            self.assertIn(phrase, character, phrase)
+        design = (self.ROOT / 'DESIGN.md').read_text()
+        tutorial = design[design.index('Tutorial (human, 2026-10-24)'):design.index('Exception (the boss, BACKLOG B-232)')]
+        self.assertIn('B-255', tutorial)
+        for phrase in ("day's box", 'twice', 'Once per player', 'reduced motion'):
+            self.assertIn(phrase, tutorial, phrase)
+        self.assertIn('B-255', design[design.index('Lab screen (B-253)'):design.index("Day's box (B-254; PROGRESSION.md")])
+        character_md = (self.ROOT / 'CHARACTER.md').read_text()
+        row = character_md[character_md.index('| Lab nudge (B-255'):]
+        row = row[:row.index('\n')]
+        for phrase in ('lab button', 'happy eyes', 'a pop', '2.4 s', 'once per player'):
+            self.assertIn(phrase, row, phrase)
