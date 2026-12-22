@@ -1331,6 +1331,208 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
     - `lab-coach.png`: the mitten on its second tap.
     - Checklist passes.
 
+## M8c — Sorting bins (ROADMAP.md)
+Planned by Claude on 2026-12-22 (ROADMAP.md). M9, the music machine, comes first in the roadmap's order, but it still waits for its carousel mock and sounds (issue #131). M8a, M8b, M10 and M11 are in the backlog (M11's B-254 and B-255 are still open). So this is the first milestone of ROADMAP's "Later": M8c, the sorting bins, the game M8's table opens with stage 4. It serves the roadmap's first goal, variety. M8's table calls its skill "reading for meaning": a word card comes with no picture, and the kid reads it and puts it in its theme's bin. Its words are the player's solved words across themes, so the kid reads only words they have already spelled. Like the runner, it is a recognition game (`spelling: false`): its words earn gears, bulbs and stars as in any round, but they do not count toward clearing a stage and earn no sticker (B-233). Everything is drawn and made in code, as the runner's track and the crate are. No content, no asset, no new dependency. Values marked "starting value" go in DECISIONS; the human tunes them after playtests.
+
+**The game.** The play scene stays: the TV, the plate with the bulbs and the counter, the rail, and the console with the robot behind it, the speaker and the dome.
+- **The TV is off** while a card waits. It shows the background's own dark screen, as on the lab screen (B-253), because the picture would give the answer away. The word's picture and its layers still load as the word starts, so they are ready.
+- **The card** slides onto the rail. It is a cream enamel sign in the runner's sign look (a brass border, two rivets), with the word in Andika Bold, lowercase, ink, as large as fits (26px down to 20px). There are no slots.
+- **The bins** stand in one row on the bench, in the bench's place. Each is an open wooden crate (the crate's wood, brass corners) with a cream label plate on its front. The plate holds a theme's picture, the one on its theme card: cat for animals, bus for transportation, jam for food, bed for home. A small lamp sits on each bin's top right corner. There are 2 to 4 bins, in the theme screen's order, so each bin keeps its place from round to round.
+- **Sorting:** the kid drags the card into a bin, or taps a bin and the card flies there. A card let go outside a bin slides back onto the rail, and that counts as nothing.
+- **Right bin:**
+  - The card drops into the bin and stands in it, its word showing above the bin's lip, and the bin's lamp lights teal.
+  - Then the TV tunes in to the word's picture (tv.js's tune-in and hiss). At the picture's lock the word is correct: the TV's win, the robot's Correct moment (he says the word) and the gears follow, as in classic.
+  - The dome turns into "next".
+  - The cards sorted so far stay in their bins for the rest of the round, so the bins fill up as the round goes on.
+- **Wrong bin:** the card springs back out onto the rail and the bin's lamp flashes red. It is a wrong check exactly as in classic (bulbs.js `afterCheck` and `missKind`): one bulb off and one of the word's own misses.
+  - On the word's second miss the right bin's label glows amber (his hint), and the robot points at it.
+  - On its third miss, or when the round's last bulb goes off, the card flies into the right bin by itself, the TV tunes in, and the word is revealed (missed).
+- The speaker plays the word on every stage, as ever (PROGRESSION.md "Principles", the human's).
+- There is no lever (it is hidden), no check press (the dome stays unlit until the word is answered) and no boosts (the boost button is disabled).
+- The robot's Picture shown moment and its Hebrew guess are left out, because the Hebrew guess would say what the card means.
+
+**Its words and bins.**
+- A theme gets a bin when the player has solved at least 3 of its words that its data still has (`perTheme`). The game plays only with at least 2 such themes (`minThemes`); until then games.js `playable` leaves it out.
+- Its crate (B-237) comes once the game is both unlocked (stage 4 open in any theme) and playable, so it never promises a game that can't come yet.
+- A sorting round needs a bin for the round's theme. When the round's theme has none, that round is classic, as a screw round falls back when its words don't fit (B-248).
+- The round's 5 cards are solved words of the bin themes, taken one theme at a time in turn, starting with the round's theme: a random solved word from each, then shuffled. So every bin gets at least one card (2 bins: 3 and 2; 4 bins: 2, 1, 1 and 1).
+- A word sorted wrong is a miss of its own theme: missed.js records each result under the theme its word comes from, so the word comes back in a spelling round of that theme. A word sorted right stays missed if it was (B-233).
+- There is no struggle swap: the cards are words the kid has already spelled.
+
+### B-256 Sorting bins: the bins, the cards and the sorting (pure)
+- why: the game's logic, tested on its own before any screen (ROADMAP "Later": M8c; M8's table), as the runner's (B-238) and the screw puzzle's (B-235) were.
+- acceptance:
+  - New pure module `sort.js` (no DOM, no storage, no module state). `SORT` is one table of starting values, logged in DECISIONS: `size` 5 (the round's cards), `perTheme` 3, `minThemes` 2, `maxBins` 4.
+  - `binThemes(progress, themes)`: the names of the themes (state.themes, `[{ name, words }]`, in its order) where the player has at least `perTheme` solved words (progress.js `solved`) that the theme's `words` still has; at most `maxBins`.
+  - `sortRound(progress, themes, theme, rand)` returns `{ bins, words: [{ word, theme }] }`, or null when `binThemes` has fewer than `minThemes` or `theme` is not among them.
+    - The bins are `binThemes`'.
+    - The words: `SORT.size` of the bin themes' solved words, taken one theme at a time in turn (the round's theme first, then the others in a random order). Each turn takes a random one of the theme's words not yet taken; a theme with none left is skipped. Then the words are shuffled. No word comes twice.
+  - `sortWord(entry, theme, bins, newId)`: the word as `state.current`. It has every field of round.js `makeWord`'s that shared code reads (word, image, audio, break, slots, placed, status, `misses`, `filledOnce`, boosts, the B-231 fields; null, false, 0 or empty where this game has none, as runner.js `runnerWord`). It adds:
+    - `sort: true`;
+    - `theme`: its bin;
+    - `bins`: the round's bins;
+    - `bin`: null while the card is on the rail, the bin it is in once answered;
+    - `held`: true while the TV holds the picture back, until the word is answered;
+    - `hint`: false;
+    - `tried`: the bins it went into wrong, in order.
+  - Transitions, each returning a new word and never changing the one given:
+    - `drop(current, bin)` returns `{ kind: 'right' | 'wrong' | 'none', current }`. A drop is taken while the status is 'playing' or 'wrong' and `bin` is null.
+      - `right` (its own theme): `bin` set, `held` false. The status is left to main.js, which settles the word at the picture's lock (as runner.js `pass` leaves 'correct' to main.js).
+      - `wrong` (another of `bins`): status 'wrong', `tried` one longer, the card back on the rail.
+      - `none`: the word is answered, or `bin` is not one of `bins`.
+    - `hintBin(current)`: `hint` true.
+    - `revealSort(current)`: `bin` its theme, `held` false, status 'revealed'.
+  - games.js `playable(ids, progress, games, themes)`: besides `minWords`, a `'solved'` game with `minThemes` is left out while fewer than `minThemes` themes have `perTheme` solved words each (counting only words the theme still has, when `themes` is given). This is tested with a stand-in table; the sort row comes with B-257.
+  - Tests through `node` (`SortTests`):
+    - no word is in two themes' data (a sorting round merges them, B-257);
+    - `binThemes`: fewer than `perTheme`, words no longer in the data, the themes' order, `maxBins`;
+    - `sortRound` over 50 seeds on stand-in progress:
+      - null below `minThemes`, and when the round's theme has no bin;
+      - otherwise 5 different solved words (the least case, 2 bins of 3, has 6);
+      - every bin gets at least one card, and the round's theme comes first in turn;
+      - the same seed gives the same round;
+    - `drop` per kind; a second drop after the answer is `none`;
+    - `hintBin` and `revealSort`;
+    - the word's shape against `makeWord`'s;
+    - no transition changes the word it is given; purity; nothing imports `sort.js` yet;
+    - `playable` with `minThemes`.
+  - Docs: PROGRESSION.md "Games" gets "**The sorting bins**" (the rules as in M8c above, with `SORT`). CLAUDE.md gets a `sort.js` bullet, and the games.js bullet's `playable` gains `minThemes`.
+  - No screen change: screenshots are not needed beyond the checklist's `play-empty.png`, unchanged.
+
+### B-257 Sorting bins on the play screen
+- why: the kid plays it (ROADMAP "Later": M8c; M8's table, stage 4's game).
+- needs: B-256.
+- acceptance:
+  - **The table.**
+    - games.js `GAMES` gets `{ id: 'sort', unlockStage: 4, spelling: false, words: 'solved', minWords: 6, minThemes: 2, perTheme: 3 }` (the numbers are sort.js `SORT`'s), and `NO_BOOSTS` gets `'sort'`.
+    - newgame.js `newGames` and `nextGame` count a game only once it is playable (games.js `playable`; for `nextGame`, with the progress after the boss). So the sort crate, and the sealed crate on the next station's bulb (B-244), wait until the kid can play it.
+    - The sort icon for the shelf and the crate, drawn in code (gameicons.js `ICONS.sort`): a small wooden bin with brass corners and a blank cream card dropping into it, three ink dashes on the card, no letters.
+  - **The round.** main.js `startRound`, on `'sort'`:
+    - calls sort.js `sortRound(state.progress, state.themes, name, Math.random)`; null plays classic (as the screw puzzle's `fitRound`);
+    - fetches the bin themes' data files with the round's (the browser has them from `loadThemes`) and their wins files (`loadWins`);
+    - for the round, `state.data` and `state.wins` hold every card's entry (merged: no word is in two themes, B-256's test);
+    - progress.js `record` and keys.js read the round's theme's own data, never the merged one;
+    - `round.bins` keeps the round's bins.
+  - **The slot.** main.js `PLAYS.sort`:
+    - `word` from sort.js `sortWord`; its taps are `bin` (a tap on a bin's column, or the card let go over one), `speak` and `dome` (as next only); `keepsWords` (no struggle swap).
+    - A right drop: the TV tunes in, and at the picture's lock (`onTuned`) the word settles correct through `settle`. It is clean when the word has no miss. `counts: false` comes from games.js `resultOf`, so it earns its gears but no sticker and is not solved. The result carries its `theme`.
+    - A wrong drop goes through the same path as classic's wrong check: bulbs, misses, the hint on the second through `hintBin`, the reveal on the third or on the last bulb through `revealSort`, in the same setState as classic's. At the reveal the TV tunes in and the word settles revealed at once, as classic's does.
+    - missed.js records each result under its own `theme` (else the round's), in `onNext`'s round-end branch.
+  - **The TV.**
+    - While `current.held`, the TV is off: no picture and no life layers, the background's own dark screen as on the lab screen.
+    - tv.js plays no tune-in on the new word; it plays it when `held` turns false (a transition on the same word).
+    - The picture and its layers still load as the word starts.
+    - The robot's Picture shown moment does not play on a sort word; the lock that follows an answer brings Correct.
+    - audio.js `holdsPools` does not hold the pools for a word whose picture is held, and `wordFetches` skips its Hebrew guess.
+  - **The screen.** New `sortview.js` (a subscriber, DOM cache only). New ids: `sort-bins` and `sort-card` (DECISIONS; CLAUDE.md's list of ids). game.css on `body[data-game="sort"]` hides the bench and the lever and shows the bins.
+    - **The card** sits on the rail, centred: a cream enamel sign 46px tall, with a brass border and two rivets, and the word in Andika Bold, `--ink`, 26px down to 20px to fit (`cardFit`). card.js shows no slots on a sort word.
+    - **The bins** stand in one row on the bench, centred, 8px apart, each about 72x64 at 360 (starting values). Each is:
+      - an open wooden crate (crate.js's wood and brass), its dark inside showing;
+      - with a cream label plate with a brass border on its front, holding its theme's picture (the theme card's `image`, 40px, rounded);
+      - with a lamp on its top right corner: dark; teal on a right drop; red on a wrong one; amber with the hint, pulsing on the dome's 1.2 s.
+    - Their bases are clear of the robot's head at rest (the blocks' rule, B-207). They are drawn over him, as the blocks are, so at the top of his pop a bin may pass over him as the second block row does. At 360x640 they may shrink to 64x56; the page pans there no more than classic's 9–10 letter words do (DESIGN checklist, B-248).
+    - A sorted card stands in its bin, scaled to the bin's inner width (at most 1), its word above the lip. The earlier ones stand behind it, each a little higher and turned ±3°.
+    - Each bin's tap and drop area is its column of the bench, from the rail's bottom to the console's top. The columns split the bench's width between the bins (76px each at least).
+    - The card is a GSAP Draggable, as drag.js's blocks are (picked up at 1.08 with the shadow, 120 ms). Let go over a bin's column, it goes in there (main.js `tap('bin', ...)`); anywhere else it slides back to the rail (200 ms). The pure drop rule `binAt(x, columns)` is tested.
+    - Plain motion only in this item: the card shows on the rail, a sorted card shows in its bin, a wrong one is back on the rail, and the lamps and the hint glow by class. B-258 adds the feel.
+  - **The robot.** character.js `GAME_MOMENTS.sort` plays classic's moments where they mean the same: round start, a wrong check, his second-miss look, the reveal, correct, 3 in a row, kid idle and the dome nudge.
+    - Left out: Picture shown (and its Hebrew guess), Block placed, All slots filled and the press nudge.
+    - On the hint he points at the glowing bin (`binHint`: happy, eyebrows up, a small pop, his point aimed at the bin, as Gate hint).
+    - No new lines.
+  - The pick follows B-233: a recognition round 1 in 4, never two in a row, the runner or the bins at random among the recognition games; from stage 4 on, once playable. The tutorial word stays classic.
+  - Tests through `node`:
+    - `GAMES` (sort at 4, `'solved'`, its numbers) and `NO_BOOSTS`;
+    - `newGames` and `nextGame` wait until it is playable;
+    - `PLAYS.sort` and `GAME_MOMENTS.sort` are wired;
+    - `startRound` on sort: the bins, the merged data, classic when the round's theme has no bin;
+    - a right drop settles correct at the lock with `counts: false`, its `theme` and the word's gears, and no sticker;
+    - a wrong drop costs a bulb and a miss; the second miss brings the hint; the third brings the reveal; the last bulb brings the reveal and the round's end;
+    - missed.js records by theme; progress.js reads the round's own data;
+    - `binAt`;
+    - the subscriber with a stand-in DOM: one bin per round bin, in order; the card; a sorted card in its bin; nothing rebuilt on a re-render.
+  - Docs:
+    - PROGRESSION.md "Games": the sorting bins built, and the table's line.
+    - DESIGN.md: an Exception line (the bins, the card and the sort icon, drawn in code); "Words on screen" (the cards sorted so far show their words in their bins); "Controls and states" (the dome on a sort word); "Layout" (the TV off while a card waits).
+    - CHARACTER.md: "Presence on the play screen" (his moments in a sorting round) and a Bin hint row.
+    - CLAUDE.md: a `sortview.js` bullet; the new ids; games.js's row; newgame.js's playable check; missed.js by theme; tv.js's held picture; screens.js's `data-game` hook.
+  - Screenshots at 360x740:
+    - `sort-start.png`: the card on the rail, 3 bins, the TV off;
+    - `sort-drag.png`: mid-drag over a bin;
+    - `sort-right.png`: the card in its bin, the picture on the TV, the dome next;
+    - `sort-wrong.png`: the card back on the rail, a red lamp, a bulb off;
+    - `sort-hint.png`: the right bin glowing, the robot pointing;
+    - `sort-reveal.png`;
+    - `sort-full.png`: the round's last card, the bins holding the four before it;
+    - `sort-long.png`: a long word's card;
+    - `sort-four.png`: 4 bins;
+    - `sort-640.png` at 360x640, its pan (if any) next to classic's in DECISIONS.
+    - Checklist passes; `play-empty.png` (classic), `runner-start.png` and `screw-start.png` unchanged.
+
+### B-258 Sorting bins: the feel
+- why: sorting a card should feel like dropping a thing into a real crate, and every outcome should read at a glance with the sound off too (ROADMAP M8c; the polish M10 gave the other games).
+- needs: B-257.
+- acceptance:
+  - New `sortfx.js` (one-shot motion on transitions, Web Animations, render cache only). Starting values:
+    - **A new card** slides in along the rail from its right end (300 ms, ease-out) and settles with a small bump.
+    - **A right drop:** the card drops into the bin (200 ms, ease-in), the bin squashes (0.94 and back, 160 ms), its lamp lights teal (600 ms), six cream specks of dust puff from its lip, and the cards already in it jostle.
+    - **A wrong drop:** the card dips into the bin and springs out on an arc back to its place on the rail (400 ms, `back.out(1.4)`); the bin rattles ±4° twice (300 ms) and its lamp flashes red twice.
+    - **A tap on a bin:** the card flies there on an arc (300 ms), then drops in as above.
+    - **The hint:** the right bin's label glows amber, pulsing on the dome's 1.2 s.
+    - **The reveal:** the card lifts by itself, glows amber and flies on an arc into the right bin (400 ms), then drops in as on a right drop.
+    - The TV's tune-in at the answer is tv.js's.
+    - **Reduced motion:** fades only (the card fades out on the rail and in at its bin); the lamps' light and a steady hint glow stay.
+    - What it adds goes when its motion ends or the word changes. While one is in the scene, game.css clips `#screen-play` (`overflow: clip`).
+  - audio.js: sounds made in code (`SORT_SFX`, through one gain like the runner's, kept in `live` as `'sort'` so the mute stops them):
+    - a soft paper slide as a card comes onto the rail;
+    - a hollow wooden thunk as it drops into a bin, with the lamp's tick;
+    - a spring's boing as it springs out of a wrong bin (the bulb it costs fizzles, B-246);
+    - the runner's whirr as the reveal flies it.
+    - The win's chime comes with the TV's win, as ever.
+  - character.js: one sorting moment, poses only, no line (`GAME_MOMENTS.sort`): `cardIn`, as a new card lands on the rail: his eyes down at it, eyebrows up, a small head tilt as if reading, then rest at 1 s.
+  - Without sound, every outcome still shows: the teal lamp and the TV coming on; the red lamp, the card springing back and the bulb; the amber glow; the card flying by itself.
+  - Tests through `node`:
+    - the motion's numbers in one table (`SORTFX`);
+    - sortfx.js plays each one-shot once per transition and not on a re-render (a stand-in DOM);
+    - the sounds' schedule per kind;
+    - `cardIn`.
+  - Docs:
+    - DESIGN.md: a "Sorting bins" section (the look and motion, the drops, reduced motion, the sounds), and "Sound".
+    - CHARACTER.md: a Card in row.
+    - CLAUDE.md: the feedback.js bullet gains sortfx.js as one more place where one-shot motion starts; a sortfx.js bullet; audio.js `SORT_SFX`.
+  - Screenshots at 360x740 (frames during the motion, their times in DECISIONS):
+    - `sort-slide.png`: the card mid-slide;
+    - `sort-drop.png`: the card going in, the dust, the lamp teal;
+    - `sort-bounce.png`: the card mid-arc back, the bin rattling, the lamp red;
+    - `sort-reveal-fly.png`;
+    - `sort-reduced.png`;
+    - the page's scroll size during a bounce and during the reveal, read on every frame, stated.
+    - Checklist passes.
+
+### B-259 The sorting bins' first time
+- why: the kids can't read instructions, so the first sorting round must show what to do without words, as the screw puzzle's and the runner's do (B-237, B-241).
+- needs: B-257.
+- acceptance:
+  - **The demo.** A player's first sorting round plays a ghost-mitten demo on its first word (coach.js's mitten; once per player: newgame.js `DEMOS` gets `'sort'`).
+    - As the card lands, the mitten fades in on it, carries a ghost copy of it (the card at 0.6) down into the right bin and lets go; the copy fades into the bin. The mitten fades and comes back to the card, on a loop (`COACH.sort`, starting values).
+    - It loops until the kid's first drop into a bin or first tap on a bin. While the kid holds the card, the mitten hides.
+    - Its moves only show: one move would answer the word, so the kid makes it (DESIGN "Tutorial", B-241).
+    - The robot points at the right bin meanwhile (`sortDemo`, his tutorial point, as Runner demo).
+    - No bulb goes off on that word's first wrong drop (newgame.js `freeMiss`, bulbs.js `afterCheck`).
+    - Reduced motion: the mitten shows still on the card, then still at the bin, fading in and out.
+  - **The new-game moment.** The sort crate is B-237's, with the sort icon (B-257). This item checks that it plays once, after a boss's part when both come together, and only once the game is playable.
+  - Pure parts, tested through `node`:
+    - `sortCoach(state)`: `{ kind: 'carry', bin }` while the demo word's card waits on the rail with no drop and no bin tap yet, else null;
+    - coach.js `DEMO_STEPS.sort`;
+    - once per player;
+    - the free first miss;
+    - `sortDemo`.
+  - Docs: DESIGN.md "Tutorial" (the sort demo's line); CHARACTER.md a Sort demo row; CLAUDE.md the coach.js and newgame.js bullets.
+  - Screenshots at 360x740:
+    - `sort-crate.png`: the crate opening with the bin icon;
+    - `sort-shelf.png`: the shelf with classic, the runner, the screw puzzle and the bins;
+    - `sort-demo.png`: the mitten carrying the ghost card toward the right bin, the robot pointing.
+    - Checklist passes.
+
 ## Later / not now
 - Boss: show the kid once that a second tap calls a fake (the robot's ghost mitten taps a word card twice the first time a boss deals fakes); B-234 ships without it.
 - Robot says the chunks of a broken word ("heli… copter!") while the brass joint glows; needs the new voice clips (B-213 ships without it).
