@@ -45,7 +45,10 @@
 // onTuned, B-241).
 // The days played (BACKLOG B-250, daily.js): a round reaching its end or
 // a boss ending (won or lost) marks today played, for the streak and the
-// day's box (state.daily; nothing shows it yet).
+// day's box (state.daily). The day's box on the theme screen (BACKLOG
+// B-254, daybox.js): a tap on a ready box saves its gift and opens it
+// (onDayBox, state.dayGift), a tap on one not ready knocks (dayKnocks), a
+// tap during its opening skips it (onDayGiftSkip).
 // The lab's decorations (BACKLOG B-252, lab.js): the player's record in
 // state.lab, which decorview.js draws around the TV on the play screen.
 
@@ -100,6 +103,11 @@ import { renderMenuRobot, renderMenuTalk } from './menurobot.js';
 import { load as loadDaily, played as recordDay, dayOf } from './daily.js';
 import { load as loadLab } from './lab.js';
 import { save as saveLab, afterBuy, afterPlace, afterTakeDown, decorOf } from './lab.js';
+// the day's box (BACKLOG B-254): its gift, saved at the tap (onDayBox)
+import { open as openDay, boxState, giftFor, boxRand } from './daily.js';
+import { afterGive, notOwned } from './lab.js';
+import { addSpare } from './bulbs.js';
+import { renderDayBox, DAY_BOX } from './daybox.js';
 import { renderLab, benchTap, spotTarget } from './labview.js';
 import { renderPlayDecor } from './decorview.js';
 // The save modules' keys, for the first player to take over the saves
@@ -198,7 +206,7 @@ function startAs(players) {
     setState({
         screen: 'theme', players: players.list, player: players.current, picking: false, naming: null, theme: null,
         progress: loadProgress(), gears: loadGears(), keys: loadKeys(), newgame: loadNewgame(), daily: loadDaily(),
-        lab: loadLab(), labPreview: null,
+        lab: loadLab(), labPreview: null, dayGift: null,
     });
 }
 
@@ -1822,6 +1830,52 @@ function onLabElse() {
     setState({ labPreview: null });
 }
 
+// --- The day's box (BACKLOG B-254, daybox.js; daily.js) ---
+
+// A tap on the theme screen's box (#day-box), on today's record as stored
+// (daily.js load). A box not ready knocks (dayKnocks one more: daybox.js
+// rattles it). A ready one gives its gift, saved here at the tap, exactly
+// one: daily.js giftFor (the spares held, bulbs.js load; the decorations
+// not owned, lab.js notOwned; the box's random numbers, boxRand of the
+// player and its day) applied by gears.js add, bulbs.js addSpare or lab.js
+// afterGive and save; then daily.js open marks it opened. Its opening
+// plays (state.dayGift { gift, run }) and ends DAY_BOX.length later, if it
+// is still the one playing. Nothing while one plays.
+function onDayBox() {
+    if (state.screen !== 'theme' || state.dayGift) return;
+    const today = dayOf(new Date());
+    const record = loadDaily();
+    if (boxState(record, today) !== 'ready') {
+        setState({ daily: record, dayKnocks: (state.dayKnocks || 0) + 1 });
+        return;
+    }
+    const lab = loadLab();
+    const gift = giftFor(record, { spares: loadSpares(), notOwned: notOwned(lab) }, boxRand(state.player, record.played));
+    const patch = {};
+    if (gift.kind === 'gears') patch.gears = addGears(gift.n);
+    else if (gift.kind === 'bulb') addSpare();
+    else if (gift.kind === 'decor') patch.lab = saveLab(afterGive(lab, gift.id));
+    const run = (state.dayRuns || 0) + 1;
+    setState({ ...patch, daily: openDay(today), dayGift: { gift, run }, dayRuns: run });
+    setTimeout(() => {
+        if (state.dayGift && state.dayGift.run === run) setState({ dayGift: null });
+    }, DAY_BOX.length);
+}
+
+// A tap anywhere while the box opens (#day-gift) skips it: it ends at once
+// (daybox.js settles it and stops its sounds; the gift is already saved).
+function onDayGiftSkip() {
+    if (state.dayGift) setState({ dayGift: null });
+}
+
+// The theme screen left while the box opens: its opening ends.
+function armDayGift(s) {
+    if (!s.dayGift || s.screen === 'theme') return;
+    queueMicrotask(() => {
+        if (state.dayGift && state.screen !== 'theme') setState({ dayGift: null });
+    });
+}
+
 // --- Wiring ---
 
 // The taps the boost tray hands back (boosttray.js), for the round's
@@ -1867,6 +1921,8 @@ subscribe(armRun);            // the runner's rows: each one's pass and the next
 subscribe(renderRoundEnd);
 subscribe(renderLocks);       // after the theme cards and the round-end render, before celebrate.js (it pops the round's key)
 subscribe(renderGears);       // before celebrate.js, which flies cogs to the console's counter
+subscribe(renderDayBox);      // the day's box (BACKLOG B-254): after the header's gear counter, whose count its gift of gears holds as its cogs fly
+subscribe(armDayGift);        // the theme screen left: the box's opening ends
 subscribe(renderGallery);
 subscribe((s) => renderLab(s, LAB_TAPS));   // the lab screen, the shop (BACKLOG B-253): after the header's gear counter, whose count a buy holds as its cogs fly
 subscribe((s) => renderStageMap(s, onStation));
@@ -1925,6 +1981,8 @@ $('boss-again-btn').addEventListener('click', onBossAgain);
 $('boss-end').addEventListener('click', onBossSkip, true);
 $('boost-scrim').addEventListener('click', () => tap('boostClose'));
 $('newgame').addEventListener('click', onCrateSkip);
+$('day-box').addEventListener('click', onDayBox);
+$('day-gift').addEventListener('click', onDayGiftSkip);
 // Any touch, click or key counts as input for the idle timer (capture:
 // seen before a block or a control handles it).
 document.addEventListener('pointerdown', onInput, true);

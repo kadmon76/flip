@@ -6213,6 +6213,367 @@ svg.crate-part {
     height: auto;
 }
 
+/* --- The day's box (BACKLOG B-254, daybox.js) --- */
+
+/* The box at the theme screen's top row's right end, after the key holder
+   (the player's name before it is cut with an ellipsis): 56px, a plain
+   button with no face, its drawing filling it, its words only in its
+   aria-label. Pushed right on its own, or right after the key holder
+   while that shows. Hidden while its copy flies (is-away). It sits 8px
+   lower than the row (`top`, no other box moves), so none of its 56x56
+   lies in the header's mute toggle's tap area, which ends 7px into the
+   row. */
+.day-box {
+    flex: 0 0 auto;
+    position: relative;
+    top: 8px;
+    width: 56px;
+    height: 56px;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+.key-holder:not([hidden]) ~ .day-box {
+    margin-left: 0;
+}
+
+.day-box:disabled {
+    cursor: default;
+}
+
+.day-box.is-away {
+    visibility: hidden;
+}
+
+/* opened today: its lid open, the box empty, dimmed; no tap */
+.day-box.is-opened {
+    opacity: 0.6;
+}
+
+/* ready: an amber glow round it (its halo), and every 3 s it rocks as a
+   held key's padlock does (lock-rock's moves in 0.64 s, a little smaller),
+   about its bottom middle */
+.db-halo {
+    position: absolute;
+    inset: -10px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--glow-amber) 0%, var(--amber-glow) 30%, transparent 68%);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.day-box.is-ready .db-halo {
+    opacity: 1;
+}
+
+.db-rock,
+.day-crate {
+    position: absolute;
+    inset: 0;
+    display: block;
+}
+
+.day-box.is-ready .db-rock {
+    transform-origin: 50% 90%;
+    animation: day-rock 3s ease-in-out infinite;
+}
+
+@keyframes day-rock {
+    0%, 79%, 100% { transform: rotate(0deg); }
+    84% { transform: rotate(-8deg); }
+    89% { transform: rotate(6deg); }
+    95% { transform: rotate(-3deg); }
+}
+
+/* The drawing: crate.js's crate (B-237) restyled for its size, its three
+   56-unit layers over each other (daybox.js: the lid open behind, the
+   body, the lid on). Chained on the base class, so these win over the
+   crate's rules wherever they sit. */
+.crate.day-crate {
+    transform-origin: 50% 90%;
+    filter: drop-shadow(2px 4px 3px var(--shadow-contact));
+}
+
+.crate.day-crate > svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.crate.day-crate .cr-wood {
+    stroke-width: 1.4;
+}
+
+.crate.day-crate .cr-seam {
+    stroke-width: 1.4;
+}
+
+.crate.day-crate .cr-grain {
+    stroke-width: 1;
+}
+
+.crate.day-crate .cr-bracket {
+    stroke-width: 0.7;
+}
+
+.crate.day-crate .db-lid {
+    transform-origin: 50% 31%;
+}
+
+.crate.day-crate .db-back {
+    display: none;
+}
+
+.crate.day-crate.is-opened .db-back {
+    display: block;
+}
+
+.crate.day-crate.is-opened .db-lid {
+    display: none;
+}
+
+.crate.day-crate .db-hole {
+    opacity: 0;
+}
+
+.crate.day-crate.is-opened .db-hole {
+    opacity: 1;
+}
+
+/* the week's box: amber bands, a small star on its lid */
+.crate.day-crate .db-band,
+.crate.day-crate .db-star {
+    display: none;
+}
+
+.crate.day-crate.is-week .db-band {
+    display: inline;
+    fill: var(--amber-deep);
+}
+
+.crate.day-crate.is-week .db-star {
+    display: inline;
+    fill: var(--amber-hi);
+    stroke: var(--amber-deep-lo);
+    stroke-width: 0.6;
+    stroke-linejoin: round;
+}
+
+/* the latch's lamp: dark, as an unlit bulb; lit amber with its glow while
+   the box is ready */
+.crate.day-crate .db-socket {
+    fill: var(--brass-dark);
+}
+
+.crate.day-crate .db-lamp {
+    fill: var(--bulb-off-lo);
+}
+
+.crate.day-crate .db-shine {
+    fill: var(--bulb-off-hi);
+}
+
+.crate.day-crate .db-glow {
+    fill: var(--glow-amber);
+    opacity: 0;
+}
+
+.crate.day-crate.is-ready .db-lamp {
+    fill: var(--amber);
+}
+
+.crate.day-crate.is-ready .db-shine {
+    fill: var(--cream-hi);
+}
+
+.crate.day-crate.is-ready .db-glow {
+    opacity: 1;
+}
+
+/* The opening (#day-gift): fixed, the scene's column, over everything but
+   the frame, as a new game's crate (#newgame); it clips what flies in it,
+   so nothing can scroll the page, and a tap on it skips the moment. While
+   it shows, the menu robot is lifted over it (still under the frame), so
+   his gasp is seen over the scrim. */
+.day-gift {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: var(--scene-w);
+    margin: 0 auto;
+    z-index: 16;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.day-gift[hidden] {
+    display: none;
+}
+
+body:has(> .day-gift:not([hidden])) .menu-robot {
+    z-index: 17;
+}
+
+.day-gift > * {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+}
+
+.day-scrim {
+    right: 0;
+    bottom: 0;
+    background: var(--scrim-light);
+    opacity: 0;
+}
+
+.day-glow {
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--amber-hi) 0%, var(--glow-amber) 35%, transparent 70%);
+    opacity: 0;
+}
+
+.day-fly-box {
+    width: 120px;
+    height: 120px;
+    transform-origin: 50% 50%;
+}
+
+.day-fly-box > .crate.day-crate {
+    filter: drop-shadow(3px 6px 5px var(--shadow-lift));
+}
+
+/* the strip of the week's lamps: a brass plate, the boost tray's brass
+   (rivets at its corners), seven lamps in the TV bulb's look, the seventh
+   bigger with a star; a lamp lights by its lit layer */
+.day-strip {
+    --rivet: radial-gradient(circle at 40% 35%, var(--amber-hi) 0 0.6px, var(--brass-hi) 1.2px, var(--brass-dark) 2.3px, transparent 2.9px);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    background:
+        var(--rivet) left 3px top 3px / 6px 6px no-repeat,
+        var(--rivet) right 3px top 3px / 6px 6px no-repeat,
+        var(--rivet) left 3px bottom 3px / 6px 6px no-repeat,
+        var(--rivet) right 3px bottom 3px / 6px 6px no-repeat,
+        linear-gradient(to bottom, var(--brass-hi) 0, var(--brass) 14%, var(--brass) 78%, var(--brass-dark) 100%);
+    box-shadow:
+        inset 0 1px 0 var(--amber),
+        inset 0 -2px 0 var(--brass-dark),
+        0 0 0 1px var(--brass-dark),
+        3px 6px 10px var(--shadow-contact);
+    opacity: 0;
+}
+
+.day-lamp {
+    position: relative;
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, var(--bulb-off-hi) 0, var(--bulb-off) 22%, var(--bulb-off-lo) 72%);
+    box-shadow: 1px 2px 2px var(--shadow-contact);
+}
+
+.day-lamp.is-week {
+    width: 26px;
+    height: 26px;
+}
+
+.day-lamp-lit {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, var(--amber-hi) 0, var(--amber) 18%, var(--amber-deep) 52%, var(--amber-deep-lo) 78%);
+    box-shadow: 0 0 8px var(--glow-amber);
+    opacity: 0;
+}
+
+.day-lamp-star {
+    position: absolute;
+    inset: 3px;
+    width: calc(100% - 6px);
+    height: calc(100% - 6px);
+    fill: var(--bulb-off-hi);
+}
+
+.day-lamp-lit .day-lamp-star {
+    inset: 3px;
+    fill: var(--cream-hi);
+}
+
+/* today's lamp's flare: an amber ring going out from it */
+.day-ring {
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 3px solid var(--amber);
+    box-shadow: 0 0 8px var(--glow-amber);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.day-spark {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--amber-hi);
+    box-shadow: 0 0 6px var(--amber);
+    opacity: 0;
+}
+
+.day-spark.is-teal {
+    background: var(--teal-glow-hi);
+    box-shadow: 0 0 6px var(--teal-glow);
+}
+
+/* the gift: cogs (cogs.js), a lit bulb (the TV bulb's look), a decoration
+   (decor.js) */
+.day-cog,
+.day-bulb,
+.day-decor {
+    opacity: 0;
+    transform-origin: 50% 50%;
+}
+
+.day-cog {
+    --cog-size: 22px;
+}
+
+.day-decor svg {
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(2px 4px 3px var(--shadow-contact));
+}
+
+.day-clock {
+    width: 0;
+    height: 0;
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .day-box.is-ready .db-rock {
+        animation: none;
+    }
+}
+
 /* The lab's decorations (decor.js, BACKLOG B-251): drawn in code, inline
    SVG under `.decor` (a 64-unit box standing on its bottom edge), coloured
    here from the palette, lit from the upper left. `dc-o` is a shape of the

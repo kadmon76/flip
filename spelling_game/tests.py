@@ -1511,8 +1511,8 @@ class CharacterTests(TestCase):
         self.assertEqual(self.run_node("out(Object.keys(c.MOMENTS));"), [
             'roundStart', 'picture', 'blockPlaced', 'blockReturned', 'filledEarly', 'filled', 'filledNudge', 'kidIdle', 'wake',
             'tutorialWave', 'tutorialDrag', 'tutorialPress', 'tutorialDone', 'greet',
-            'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'stageCleared', 'keyEarned', 'themeOpen', 'stagesShown',
-            'speakerLocked', 'hintGiven', 'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
+            'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'stageCleared', 'keyEarned', 'themeOpen',
+            'boxReady', 'boxOpen', 'stagesShown', 'speakerLocked', 'hintGiven', 'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
             'boltPlaced', 'trayLetter', 'traySnap', 'trayFull', 'plateFell', 'gateHint', 'runnerBump', 'runnerLane', 'runnerDemo'])
         # the idle peek: up to his eyes, looks left, right and ahead, sinks again
         # (B-224: a whisper of pool `peek`, only while he is quiet)
@@ -1643,6 +1643,9 @@ class CharacterTests(TestCase):
             'runnerDemo': [],
             # the stage map's point at the station played next (B-243): no clip
             'stagesShown': [],
+            # the day's box (B-254): its sounds are made in code by its
+            # motion (audio.js daySound), none of his moments'
+            'boxReady': [], 'boxOpen': [],
         })
         self.assertEqual(self.run_node("out([c.soundsFor(['roundStart', 'picture']), c.soundsFor([])]);"), [[], []])
         self.assertEqual(self.run_node(
@@ -1941,6 +1944,9 @@ class PuppetTests(TestCase):
             'wrongPeek': [None], 'thirdMiss': ['cover'], 'correct': ['pump'], 'streak': ['pump2'], 'roundEndGood': ['clap'],
             'roundEnd': ['rest'], 'stageCleared': ['pump2Up'], 'keyEarned': ['point'], 'themeOpen': ['gasp'], 'speakerLocked': ['shrug'], 'hintGiven': ['pointUp'], 'boostGiven': ['pointUp'],
             'domeNudge': ['point'],
+            # the day's box (B-254): his point high up at a ready box
+            # (MENU_HANDS pointHigh), themeOpen's gasp as it opens
+            'boxReady': ['pointHigh'], 'boxOpen': ['gasp'],
             # the boss (B-232): a gasp as the lights go red (then he ducks),
             # rest as he comes back up, a pump on a pair, pointing up at a
             # fake fixed, a shrug on a miss or a fake, two fists on the win,
@@ -2510,11 +2516,12 @@ class AudioTests(TestCase):
         # the fizzle; `cogs`, the clinks; `clack` and `latch` the moments'
         # sounds) are effects, and his voice has no prototype pool any more;
         # the lab screen's shop (B-253: `shop`, the bell, the clack, the
-        # whoosh and the latch) is an effect too
+        # whoosh and the latch) is an effect too, and so is the day's box
+        # (B-254: `day`, its knocks, pings, burst and its gift's sounds)
         self.assertEqual(self.run_node("out(a.CHANNEL);"),
                          {'hiss': 'fx', 'chime': 'fx', 'sfx': 'fx', 'fanfare': 'fx', 'boss': 'fx', 'screw': 'fx',
                           'crate': 'fx', 'runner': 'fx', 'stage': 'fx', 'music': 'fx', 'lab': 'fx', 'cogs': 'fx',
-                          'shop': 'fx', 'clack': 'fx', 'latch': 'fx', 'word': 'voice', 'line': 'voice'})
+                          'shop': 'fx', 'day': 'fx', 'clack': 'fx', 'latch': 'fx', 'word': 'voice', 'line': 'voice'})
 
     def test_mute_flag_is_remembered_in_flip_muted(self):
         self.assertEqual(self.run_node(
@@ -3417,9 +3424,10 @@ class StageTests(TestCase):
         theme = html[html.index('<div id="screen-theme"'):html.index('<div id="screen-stages"')]
         self.assertLess(theme.index('id="theme-buttons"'), theme.index('<div class="actions">'))
         actions = theme[theme.index('<div class="actions">'):]
-        # the switch-player button first, top left (2026-10-24); the lab
-        # button right of the sticker book's (BACKLOG B-253)
-        self.assertEqual(re.findall(r'<button id="([^"]+)"', theme), ['player-btn', 'stickers-btn', 'lab-btn'])
+        # the switch-player button first, top left (2026-10-24); the day's
+        # box at the top row's right end (BACKLOG B-254); the lab button
+        # right of the sticker book's (BACKLOG B-253)
+        self.assertEqual(re.findall(r'<button id="([^"]+)"', theme), ['player-btn', 'day-box', 'stickers-btn', 'lab-btn'])
         self.assertIn('id="stickers-btn"', actions)
         self.assertNotIn('aria-pressed', theme)
 
@@ -8698,8 +8706,9 @@ class GearsTests(TestCase):
         self.assertEqual(results[1], {'word': 'dog', 'correct': False, 'clean': False})
         main = self.code('main.js')
         # (and a boss's pairs and win, B-232, as they are earned: bossPair;
-        # and a fake called out by a second tap, B-234: bossCatch)
-        self.assertEqual(main.count('addGears('), 4)
+        # and a fake called out by a second tap, B-234: bossCatch; and a
+        # day's box's gift of gears, B-254: onDayBox)
+        self.assertEqual(main.count('addGears('), 5)
         self.assertIn('const patch = { gears: addGears(earned) };', self.function('bossPair'))
         self.assertIn('setState({ gears: addGears(BOSS_GEARS.catch), boss:', self.function('bossCatch'))
         self.assertIn("import { load as loadGears, add as addGears, spend as spendGears, isClean, wordGears, GEARS } from './gears.js';", main)
@@ -9774,9 +9783,9 @@ class CorrectWordVoiceTests(TestCase):
             ['gags/animals/cat.mp3', 'gags/animals/cat-2.mp3'], ['gags/animals/dog-2.mp3'], ['gags/animals/bat.mp3'],
             [], ['gags/food/cat.mp3'], [], [], [],
             # the pools the moment table's lines name (B-223: correct,
-            # streak; B-224: every moment's, PEEK's), not the word's own
-            # clips (gag, hebrew)
-            ['start', 'picture-surprise', 'picture-giggle', 'picture-shock', 'press', 'idle', 'wake', 'tutorial-drag', 'tutorial-press', 'tutorial-done', 'correct', 'greet', 'wrong', 'mumble', 'reveal-open', 'streak', 'end-mid', 'end-high', 'end-low', 'stage', 'key', 'theme-open', 'no-gears', 'hint', 'boost-slot', 'boost-first', 'boost-clean', 'peek'], ['p', 'q']])
+            # streak; B-224: every moment's, PEEK's; B-254: the day's box's
+            # gear), not the word's own clips (gag, hebrew)
+            ['start', 'picture-surprise', 'picture-giggle', 'picture-shock', 'press', 'idle', 'wake', 'tutorial-drag', 'tutorial-press', 'tutorial-done', 'correct', 'greet', 'wrong', 'mumble', 'reveal-open', 'streak', 'end-mid', 'end-high', 'end-low', 'stage', 'key', 'theme-open', 'gear', 'no-gears', 'hint', 'boost-slot', 'boost-first', 'boost-clean', 'peek'], ['p', 'q']])
 
     def test_the_moment_table_says_the_word_on_a_correct_check(self):
         # character.js MOMENTS: correct and streak say the word, then the
@@ -9881,7 +9890,7 @@ class CorrectWordVoiceTests(TestCase):
             "await check(); const atCheck = played(); await end('words/animals/cat.mp3');"
             "out([listed.length, listed.filter((f) => f.startsWith('words/')).length, a.linePools().map((p) => a.poolClips(listed, p).length),"
             " a.gagClips(listed, 'animals', 'cat'), listed.includes('words/animals/cat.mp3'), atCheck, played()]);")
-        self.assertEqual(res[:5], [156, 130, [0] * 28, [], True])
+        self.assertEqual(res[:5], [156, 130, [0] * 29, [], True])
         self.assertEqual(res[5:], [['words/animals/cat.mp3'], ['words/animals/cat.mp3']])
 
     # --- a new word ---
@@ -10244,11 +10253,12 @@ class MomentLinesTests(TestCase):
 
     # the pools the table names (B-223's correct and streak among them)
     POOLS = ['start', 'picture-surprise', 'picture-giggle', 'picture-shock', 'press', 'idle', 'wake', 'tutorial-drag',
-             'tutorial-press', 'tutorial-done', 'correct', 'greet', 'wrong', 'mumble', 'reveal-open', 'streak', 'end-mid', 'end-high', 'end-low', 'stage', 'key', 'theme-open', 'no-gears', 'hint',
-             'boost-slot', 'boost-first', 'boost-clean', 'peek']
+             'tutorial-press', 'tutorial-done', 'correct', 'greet', 'wrong', 'mumble', 'reveal-open', 'streak', 'end-mid', 'end-high', 'end-low', 'stage', 'key', 'theme-open',
+             'gear', 'no-gears', 'hint', 'boost-slot', 'boost-first', 'boost-clean', 'peek']
     # BACKLOG B-224: the pools not wired here (each a "Later / not now" line;
-    # `stage` is wired since B-244, his line as a stage is cleared)
-    UNWIRED = ['murmur', 'reveal-close', 'sticker', 'gear', 'boost-slow']
+    # `stage` is wired since B-244, his line as a stage is cleared; `gear`
+    # since B-254, his line as the day's box gives gears)
+    UNWIRED = ['murmur', 'reveal-close', 'sticker', 'boost-slow']
 
     def setUp(self):
         if shutil.which('node') is None:
@@ -10372,7 +10382,10 @@ class MomentLinesTests(TestCase):
             # the runner demo's point (B-241): no clip, no line
             'runnerDemo': None,
             # the stage map's point (B-243): no clip, no line
-            'stagesShown': None})
+            'stagesShown': None,
+            # the day's box (B-254): no clip; its sounds are made in code
+            # (audio.js daySound)
+            'boxReady': None, 'boxOpen': None})
 
     def test_the_pools_are_the_contents_and_the_unwired_ones_are_listed_later(self):
         # every pool the table names is one of content/voice/robot-lines.json's;
@@ -10806,7 +10819,7 @@ class QuietRobotTests(TestCase):
 
     # the acceptance's tiers (starting values, DECISIONS 2026-10-27)
     ALWAYS = ['correct', 'streak', 'thirdMiss', 'hintGiven', 'boostGiven', 'speakerLocked', 'roundEndGood', 'roundEnd',
-              'stageCleared', 'greet', 'keyEarned', 'themeOpen', 'tutorialWave', 'tutorialDrag', 'tutorialPress', 'tutorialDone']
+              'stageCleared', 'greet', 'keyEarned', 'themeOpen', 'boxOpen', 'tutorialWave', 'tutorialDrag', 'tutorialPress', 'tutorialDone']
     SOMETIMES = ['roundStart', 'picture', 'wrong', 'wrongPeek', 'wake']
     RARE = {'kidIdle': 1 / 3, 'peek': 1 / 4, 'filledNudge': 1 / 3, 'domeNudge': 1 / 3}
 
@@ -10888,9 +10901,10 @@ class QuietRobotTests(TestCase):
         # audio.js bossSay), the screw puzzle's (B-236, B-248: no lines) and the
         # runner's point at the glowing gate (B-239: no line), its bump and
         # its lane change (B-240: poses only), and the stage map's point at
-        # the station played next (B-243: no line)
+        # the station played next (B-243: no line), and his point at a ready
+        # day's box (B-254: no line)
         self.assertEqual(sorted(set(moments) - set(rows)), ['blockPlaced', 'blockReturned', 'boltPlaced', 'bossFix', 'bossIn', 'bossLost',
-                                                            'bossOops', 'bossPair', 'bossReady', 'bossWon', 'filled', 'filledEarly',
+                                                            'bossOops', 'bossPair', 'bossReady', 'bossWon', 'boxReady', 'filled', 'filledEarly',
                                                             'gateHint', 'plateFell', 'runnerBump', 'runnerDemo', 'runnerLane',
                                                             'stagesShown', 'trayFull', 'trayLetter', 'traySnap'])
 
@@ -20367,8 +20381,8 @@ class StageClearTests(TestCase):
         lines, chatter, sound, pooled, light, wait, menu_hands, pump2, rest, pose = res
         # his fists straight up over their rest points, at pump2's height,
         # turn and shape (so the left one stays in the frame left of the stars)
-        self.assertEqual(menu_hands, {'pump2Up': {side: {'x': rest[side]['x'], 'y': pump2[side]['y'], 'r': pump2[side]['r'], 's': 'ball'}
-                                                  for side in ('L', 'R')}})
+        self.assertEqual(menu_hands['pump2Up'], {side: {'x': rest[side]['x'], 'y': pump2[side]['y'], 'r': pump2[side]['r'], 's': 'ball'}
+                                                 for side in ('L', 'R')})
         self.assertEqual([pose['L']['shape'], pose['R']['shape'], pose['L']['mirror']], ['ball', 'ball', True])
         # a clip of pool `stage`, else his stars' end line; always said, after the fanfare
         self.assertEqual(lines, [['stage', 'end-low'], ['stage', 'end-low'], ['stage', 'end-mid'], ['stage', 'end-high']])
@@ -24016,3 +24030,703 @@ class LabShopTests(TestCase):
         other = design[design.index('## Other screens (interim'):design.index('## Boss screen')]
         self.assertIn('Lab screen (B-253)', other)
         self.assertIn('B-253', design[design.index('- **Header:**'):design.index('- **Header:**') + 1500])
+
+
+class DayBoxTests(TestCase):
+    """The day's box on the theme screen (BACKLOG B-254; ROADMAP M11,
+    PROGRESSION.md "Coming back"): #day-box at the theme screen's top row's
+    right end, its looks by daily.js boxState (waiting, ready, opened; the
+    week's box trimmed), a tap on one not ready knocking, a tap on a ready
+    one saving exactly one gift (main.js onDayBox: gears.js add, bulbs.js
+    addSpare or lab.js afterGive) and playing its opening in #day-gift
+    (daybox.js), the robot's boxReady and boxOpen (character.js) and its
+    sounds (audio.js DAY_SFX, daySound). daybox.js's pure part, main.js's
+    taps with stand-ins, the subscriber with a stand-in DOM, the robot's
+    moments and the sounds run through node; the template, the CSS and the
+    docs in the source."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    # LabSoundTests' recording kit and stand-in context
+    LAB = LabSoundTests.LAB
+    pure = LabSoundTests.pure
+    play = LabSoundTests.play
+
+    def run_node(self, body, pre=''):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            "const out = (v) => console.log(JSON.stringify(v));"
+            + pre
+            + f"const X = await import('{(self.JS / 'daybox.js').as_uri()}');"
+            + f"const D = await import('{(self.JS / 'daily.js').as_uri()}');"
+            + f"const C = await import('{(self.JS / 'character.js').as_uri()}');"
+            + body
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def function(self, name, file='main.js'):
+        js = self.code(file)
+        start = re.search(rf'\n(export )?(async )?function {name}\(', js).start()
+        return js[start:js.index('\n}\n', start) + 2]
+
+    def css(self):
+        return re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+
+    def rule(self, selector):
+        m = re.search(r'(?:^|\})\s*' + re.escape(selector) + r'\s*\{([^}]*)\}', self.css())
+        self.assertIsNotNone(m, selector)
+        return m.group(1)
+
+    # --- the moment's numbers (pure) ---
+
+    def test_the_numbers_and_their_order(self):
+        res = self.run_node(
+            "out([X.DAY_BOX, X.LAMPS, D.BOX.week, [0, 1, 2, 3, 4, 5, 6].map(X.lampAt), [1, 3, 7].map(X.flareAt),"
+            " C.MOMENTS.boxOpen.steps.map((s) => s.at), C.MOMENTS.boxOpen.sayAt]);")
+        B, lamps, week, at, flares, steps, say = res
+        self.assertEqual((lamps, week), (7, 7))                        # a lamp per day of the week
+        self.assertEqual((B['size'], B['big'], B['length']), (56, 120, 2600))
+        self.assertEqual(at, [420, 490, 560, 630, 700, 770, 840])        # 70 ms apart
+        self.assertEqual(flares, [480, 620, 900])                       # today's lamp, just after it lights
+        self.assertEqual((B['flareScale'], B['dim'], B['rock']), (1.6, 0.6, 3000))
+        self.assertEqual(B['rattle'], {'deg': 4, 'times': 2, 'ms': 300})
+        self.assertEqual(B['knock'], 150)
+        # in order: the scrim and the strip come as the box flies to the
+        # middle; the lamps light once the strip is in, today's flares;
+        # the box shakes after the last flare, the lid bursts, the gift
+        # rises, hangs and flies as the strip goes; the box flies back; all
+        # within `length`, the last of 16 cogs too
+        self.assertLessEqual(B['scrim'], B['go'])
+        self.assertLessEqual(B['strip'] + B['stripMs'], B['lamps'])
+        self.assertLessEqual(B['go'], B['lamps'])
+        self.assertLessEqual(max(flares) + B['flareMs'], B['shake'])
+        self.assertLessEqual(B['shake'] + B['shakeMs'], B['burst'])
+        self.assertLess(B['burst'], B['rise'])
+        self.assertLessEqual(B['rise'] + B['riseMs'], B['fly'])
+        self.assertLessEqual(B['rise'] + B['riseMs'], B['stripOut'])
+        self.assertLessEqual(B['stripOut'] + B['stripOutMs'], B['back'])
+        self.assertLessEqual(B['fly'] + B['cogSpread'] + B['flyMs'], B['length'])
+        self.assertLessEqual(B['back'] + B['backMs'], B['length'])
+        # his happy eyes as the gift rises, his line as it hangs (character.js)
+        self.assertEqual(steps, [0, B['rise'] / 1000])
+        self.assertEqual(say, (B['rise'] + B['riseMs']) / 1000)
+
+    def test_the_lamps_lit_by_the_streak(self):
+        res = self.run_node("out([0, 1, 2, 3, 6, 7, 8, 13, 14, 15, 21, 22, -1, 2.5, NaN, null].map(X.weekPlace));")
+        # (n - 1) mod 7 + 1: the seventh on every 7th day in a row
+        self.assertEqual(res, [1, 1, 2, 3, 6, 7, 1, 6, 7, 1, 7, 1, 1, 1, 1, 1])
+
+    def test_the_looks(self):
+        res = self.run_node(
+            "const r = (o) => ({ played: null, streak: 0, opened: null, openedOn: null, boxes: 0, ...o });"
+            "const T = '2026-12-22';"
+            "out([X.boxLook(r({}), T), X.boxLook(r({ played: '2026-12-21', streak: 3, opened: '2026-12-20', openedOn: '2026-12-20' }), T),"
+            " X.boxLook(r({ played: '2026-12-21', streak: 7 }), T), X.boxLook(r({ played: '2026-12-21', streak: 14, opened: '2026-12-21', openedOn: T }), T),"
+            " X.boxLook(r({ played: '2026-12-21', streak: 7, opened: '2026-12-21', openedOn: '2026-12-21' }), T),"
+            " X.boxLook(r({ played: T, streak: 6, opened: '2026-12-21', openedOn: T }), T), X.boxLook(null, T), X.boxLook('junk', T)]);")
+        self.assertEqual(res, [
+            {'state': 'waiting', 'week': False},                       # nothing played yet
+            {'state': 'ready', 'week': False},
+            {'state': 'ready', 'week': True},                          # the 7th day in a row: trimmed
+            {'state': 'opened', 'week': True},
+            {'state': 'waiting', 'week': False},                       # opened yesterday: the next day's box, plain
+            {'state': 'ready', 'week': False},                         # played again after today's opening: it waits
+            {'state': 'waiting', 'week': False}, {'state': 'waiting', 'week': False}])
+
+    def test_where_each_gift_flies_and_when_it_lands(self):
+        res = self.run_node(
+            "const G = (n) => ({ kind: 'gears', n });"
+            "out([[G(4), { kind: 'bulb' }, { kind: 'decor', id: 'duck' }, { kind: 'hat' }, null].map(X.giftTarget),"
+            " [1, 2, 4, 7, 8, 16].map(X.cogStagger), [G(1), G(4), G(16), { kind: 'bulb' }, { kind: 'decor', id: 'duck' }, G(0), null].map(X.giftLands),"
+            " [1, 4, 6, 8, 16].map((n) => X.cogSpots(n))]);")
+        targets, staggers, lands, spots = res
+        self.assertEqual(targets, ['theme-gears', 'player-btn', 'lab-btn', None, None])
+        self.assertEqual([round(s, 3) for s in staggers], [0, 50, 50, 50, 42.857, 20])
+        self.assertEqual(lands, [[2300], [2300, 2350, 2400, 2450], [2300 + 20 * i for i in range(16)], [2300], [2300], [], []])
+        # one spot per cog, rows of at most 6 centred on the gift's middle
+        self.assertEqual([len(s) for s in spots], [1, 4, 6, 8, 16])
+        self.assertEqual(spots[0], [{'x': 0, 'y': 0}])
+        self.assertEqual(spots[1], [{'x': x, 'y': 0} for x in (-24, -8, 8, 24)])
+        self.assertEqual(sorted({p['y'] for p in spots[4]}), [-14, 0, 14])
+        for row in spots:
+            self.assertAlmostEqual(sum(p['x'] for p in row), 0)
+            self.assertTrue(all(abs(p['x']) <= 40 and abs(p['y']) <= 14 for p in row))
+
+    def test_the_sounds_schedule(self):
+        res = self.run_node(
+            f"const A = await import('{(self.JS / 'audio.js').as_uri()}');"
+            "out([X.daySounds({ kind: 'gears', n: 6 }, 3), X.daySounds({ kind: 'decor', id: 'trophy' }, 7), X.daySounds({ kind: 'bulb' }, 8),"
+            " X.daySounds(null, 2), X.knockSounds(), Object.keys(A.DAY_SFX)]);")
+        gears, week, bulb, none, knocks, names = res
+        # a ping a step higher per lamp as it lights, the burst, a clink
+        # as each cog lands
+        self.assertEqual(gears, [['ping', 0.42, 0], ['ping', 0.49, 1], ['ping', 0.56, 2], ['burst', 1.35],
+                                 ['clink', 2.3], ['clink', 2.35], ['clink', 2.4], ['clink', 2.45], ['clink', 2.5], ['clink', 2.55]])
+        # the seventh lamp's chord; a decoration's sparkle as it lands
+        self.assertEqual(week, [['ping', 0.42, 0], ['ping', 0.49, 1], ['ping', 0.56, 2], ['ping', 0.63, 3], ['ping', 0.7, 4],
+                                ['ping', 0.77, 5], ['chord', 0.84], ['burst', 1.35], ['sparkle', 2.3]])
+        self.assertEqual(bulb, [['ping', 0.42, 0], ['burst', 1.35], ['powerup', 2.3]])
+        self.assertEqual(none, [['ping', 0.42, 0], ['ping', 0.49, 1], ['burst', 1.35]])
+        self.assertEqual(knocks, [['knock', 0], ['knock', 0.15]])         # a box not ready: two dull knocks
+        for schedule in (gears, week, bulb, knocks):
+            self.assertTrue(all(s[0] in names and 0 <= s[1] <= 2.6 for s in schedule))
+
+    def test_the_recipes(self):
+        res = self.pure(
+            "a.DAY_SFX.knock(rec, 1); const knock = take();"
+            "[0, 1, 2, 3, 4, 5].forEach((i) => a.DAY_SFX.ping(rec, 1, i)); const pings = take();"
+            "a.DAY_SFX.chord(rec, 1); const chord = take();"
+            "a.DAY_SFX.burst(rec, 1); const burst = take(); a.CRATE_SFX.burst(rec, 1); const crate = take();"
+            "a.DAY_SFX.clink(rec, 1); const clink = take(); a.LAB_SFX.clink(rec, 1); const lab = take();"
+            "a.DAY_SFX.powerup(rec, 1); const power = take(); a.STAGE_SFX.powerup(rec, 1); const stage = take();"
+            "a.DAY_SFX.sparkle(rec, 1); const sparkle = take();"
+            "out([knock, pings, chord, burst, crate, clink, lab, power, stage, sparkle, a.CHANNEL.day, a.DAY_LAB, a.PING_NOTES]);")
+        knock, pings, chord, burst, crate, clink, lab, power, stage, sparkle, channel, day_lab, notes = res
+        # a dull wooden knock: a low-passed noise thump over a falling sine
+        self.assertEqual([c[0] for c in knock], ['noise', 'tone'])
+        self.assertEqual(knock[0][2]['type'], 'lowpass')
+        self.assertLessEqual(knock[0][2]['f'], 1000)
+        self.assertGreater(knock[1][2]['f0'], knock[1][2]['f1'])
+        self.assertLess(knock[1][2]['f0'], 250)
+        # a sine ping a step higher each lamp, up F major from F5
+        sines = [c[2]['f0'] for c in pings if c[2]['type'] == 'sine']
+        self.assertEqual(sines, notes)
+        self.assertEqual(sines, sorted(sines))
+        self.assertEqual(len(set(sines)), 6)
+        self.assertEqual(round(sines[0], 1), 698.5)
+        # the seventh lamp: a bright two-note chord, at once
+        self.assertEqual([(c[0], c[1], c[2]['type']) for c in chord], [('tone', 1, 'triangle')] * 2)
+        self.assertGreater(chord[0][2]['f0'], sines[-1])
+        # the lid: the crate's burst as it is; a cog: B-246's clink
+        self.assertEqual(burst, crate)
+        self.assertEqual(clink, lab)
+        # a bulb: B-244's power-up shortened (the sweep and the ding)
+        self.assertEqual(len(power), len(stage))
+        self.assertEqual([c[2]['f0'] for c in power], [c[2]['f0'] for c in stage])
+        self.assertEqual(power[0][2]['dur'], 0.15)
+        self.assertLess(power[1][2]['dur'], stage[1][2]['dur'])
+        self.assertLess(max(c[1] + c[2]['dur'] for c in power), max(c[1] + c[2]['dur'] for c in stage))
+        # a decoration: a quick rising triangle arpeggio
+        self.assertEqual([c[2]['type'] for c in sparkle], ['triangle'] * 4)
+        self.assertEqual([c[2]['f0'] for c in sparkle], sorted(c[2]['f0'] for c in sparkle))
+        self.assertEqual([round(c[1] - 1, 3) for c in sparkle], [0, 0.05, 0.1, 0.15])
+        self.assertEqual((channel, day_lab), ('fx', ['clink']))
+
+    def test_the_box_plays_through_its_gains_and_stops(self):
+        res = self.play(
+            "Math.random = () => 0.5; await start();"
+            "const gainsOf = (g) => nodes.filter((n) => n.kind === 'gain' && n.to.includes(dest()) && n.gain.value === g);"
+            "const made = (from, g) => nodes.slice(from).filter((n) => (n.kind === 'osc' || n.kind === 'src') && gainsOf(g).some((o) => reaches(n, o)));"
+            "let n0 = nodes.length; a.daySound([['ping', 0, 0], ['burst', 1.35], ['clink', 2.3], ['nope', 1], ['knock', 'x']]);"
+            "const sfx = made(n0, a.SFX_GAIN).map(view); const labs = made(n0, a.LAB_GAIN).map(view);"
+            "a.stopDaySound(); const stopped = made(n0, a.SFX_GAIN).concat(made(n0, a.LAB_GAIN)).map((n) => n.stops.includes('now'));"
+            "n0 = nodes.length; a.daySound(X0); const going = made(n0, a.SFX_GAIN); S.setState({ muted: true }); await settle();"
+            "const muted = going.map((n) => n.stops.includes('now'));"
+            "n0 = nodes.length; a.daySound([['knock', 0]]); const whileMuted = nodes.length - n0;"
+            "out([sfx, labs, stopped, muted, whileMuted]);".replace('X0', "[['knock', 0], ['knock', 0.15]]"))
+        sfx, labs, stopped, muted, while_muted = res
+        # the ping at once and the burst at 1.35 s through SFX_GAIN, the
+        # clink at 2.3 s through LAB_GAIN, as B-246's; unknown names and bad
+        # times skipped
+        self.assertEqual(sorted({round(p['at'], 3) for p in sfx}), [1, 2.35, 2.4, 2.46, 2.52])
+        self.assertEqual(sorted({round(p['at'], 3) for p in labs}), [3.3])
+        self.assertEqual(stopped, [True] * (len(sfx) + len(labs)))        # a skip: what is due stops
+        self.assertTrue(muted and all(muted))                             # the mute stops them
+        self.assertEqual(while_muted, 0)
+
+    # --- bulbs.js addSpare ---
+
+    def test_add_spare_never_over_spare_max(self):
+        res = self.run_node(
+            f"const B = await import('{(self.JS / 'bulbs.js').as_uri()}');"
+            "const store = new Map(); let writes = 0;"
+            "globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { writes++; store.set(k, String(v)); } };"
+            "const steps = [B.addSpare(), store.get('flip.bulbs.v1'), B.addSpare(), store.get('flip.bulbs.v1')];"
+            "const w = writes; const full = [B.addSpare(), store.get('flip.bulbs.v1'), writes - w, B.load()];"
+            "store.set('flip.bulbs.v1', '9'); const over = [B.addSpare(), B.load()];"
+            "store.set('flip.bulbs.v1', 'junk'); const junk = [B.addSpare(), store.get('flip.bulbs.v1')];"
+            # kept per player (players.js keyOf)
+            "store.set('flip.players.v1', JSON.stringify({ list: [{ id: 'p2', pic: 'fox' }], current: 'p2' }));"
+            "const per = [B.addSpare(), store.get('flip.bulbs.v1@p2'), store.get('flip.bulbs.v1')];"
+            "out([B.SPARE_MAX, steps, full, over, junk, per]);")
+        spare_max, steps, full, over, junk, per = res
+        self.assertEqual(spare_max, 2)
+        self.assertEqual(steps, [1, '1', 2, '2'])
+        self.assertEqual(full, [2, '2', 0, 2])                            # at SPARE_MAX: nothing more, nothing written
+        self.assertEqual(over, [2, 2])
+        self.assertEqual(junk, [1, '1'])
+        self.assertEqual(per, [1, '1', '1'])
+
+    # --- main.js's taps, with stand-ins ---
+
+    MAIN = """
+        const L = await import('LAB');
+        const B = await import('BULBS');
+        const G = await import('GEARS');
+        const store = new Map();
+        globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+        const { load: loadDaily, open: openDay, dayOf, boxState, giftFor, boxRand } = D;
+        const { load: loadLab, save: saveLab, afterGive, notOwned } = L;
+        const { load: loadSpares, addSpare } = B;
+        const { add: addGears } = G;
+        const DAY_BOX = X.DAY_BOX;
+        const timers = [];
+        const setTimeout = (fn, ms) => { timers.push([fn, ms]); };
+        const state = {};
+        const log = [];
+        const setState = (p) => { log.push(Object.keys(p).sort().join(',')); Object.assign(state, p); };
+        const today = D.dayOf(new Date());
+        const yesterday = D.dayBefore(today);
+        const ready = (streak = 3) => ({ played: yesterday, streak, opened: null, openedOn: null, boxes: 0 });
+        const reset = (player, daily, { gears = 10, spares = 0, lab = { owned: [], placed: {} }, screen = 'theme' } = {}) => {
+            store.clear();
+            store.set('flip.players.v1', JSON.stringify({ list: [{ id: player, pic: 'fox' }], current: player }));
+            store.set('flip.daily.v1@' + player, JSON.stringify(daily));
+            store.set('flip.gears.v1@' + player, String(gears));
+            store.set('flip.bulbs.v1@' + player, String(spares));
+            store.set('flip.lab.v1@' + player, JSON.stringify(lab));
+            Object.assign(state, { screen, player, gears, lab: L.load(), daily: D.load(), dayGift: null, dayRuns: 0, dayKnocks: 0 });
+            log.length = 0; timers.length = 0; };
+        const saved = () => ({ gears: G.load(), spares: B.load(), lab: L.load(), daily: D.load() });
+        // a player whose ready box gives `kind` (its day yesterday)
+        const whoGets = (kind, streak = 3) => { for (let i = 1; i < 400; i++) { const id = 'p' + i;
+            const g = D.giftFor(ready(streak), { spares: 0, notOwned: L.notOwned(L.clean(null)) }, D.boxRand(id, yesterday));
+            if (g.kind === kind) return id; } return null; };
+        const flush = () => new Promise((r) => globalThis.setTimeout(r, 0));
+    """
+
+    def run_main(self, body):
+        fns = ''.join(self.function(n) for n in ('onDayBox', 'onDayGiftSkip', 'armDayGift'))
+        main = (self.MAIN.replace('LAB', (self.JS / 'lab.js').as_uri()).replace('BULBS', (self.JS / 'bulbs.js').as_uri())
+                .replace('GEARS', (self.JS / 'gears.js').as_uri()))
+        return self.run_node(main + fns + body)
+
+    def test_a_tap_on_a_box_not_ready_knocks_and_gives_nothing(self):
+        res = self.run_main(
+            "reset('p1', { played: null, streak: 0, opened: null, openedOn: null, boxes: 0 }); const b0 = saved();"
+            "onDayBox(); const fresh = [state.dayKnocks, state.dayGift, log.slice(), saved(), timers.length];"
+            # opened today: knocks again
+            "reset('p1', { ...ready(), opened: yesterday, openedOn: today, boxes: 1 }); onDayBox(); onDayBox();"
+            "const opened = [state.dayKnocks, state.dayGift, saved().gears];"
+            # state says ready, the store says opened (another tab): the store wins
+            "reset('p1', { ...ready(), opened: yesterday, openedOn: today, boxes: 1 }); state.daily = ready(); onDayBox();"
+            "const stale = [state.dayKnocks, state.dayGift, state.daily.opened];"
+            # off the theme screen: nothing
+            "reset('p1', ready(), { screen: 'stages' }); onDayBox(); const off = [log.length, saved().daily.opened];"
+            "out([fresh, b0, opened, stale, off]);")
+        fresh, b0, opened, stale, off = res
+        self.assertEqual(fresh[:3], [1, None, ['daily,dayKnocks']])
+        self.assertEqual((fresh[3], fresh[4]), (b0, 0))                  # nothing saved, no timer
+        self.assertEqual(opened, [2, None, 10])
+        self.assertEqual(stale[:2], [1, None])
+        self.assertIsNotNone(stale[2])
+        self.assertEqual(off, [0, None])
+
+    def test_a_ready_box_gives_exactly_one_gift_saved_at_the_tap(self):
+        res = self.run_main(
+            "const out1 = (kind, streak = 3) => { const id = whoGets(kind, streak); reset(id, ready(streak), { gears: 10, spares: 0 });"
+            " const before = saved(); onDayBox(); const after = saved();"
+            " return { id, before, after, gift: state.dayGift, runs: state.dayRuns, gears: state.gears, lab: state.lab, daily: state.daily, log: log.slice(),"
+            "  timers: timers.map((t) => t[1]), expect: D.giftFor(ready(streak), { spares: 0, notOwned: L.notOwned(L.clean(null)) }, D.boxRand(id, yesterday)) }; };"
+            "const g = out1('gears'); const b = out1('bulb'); const d = out1('decor'); const w = out1('decor', 7);"
+            # while it plays a tap does nothing; at its time it ends; then the box is opened: a knock
+            "const id = whoGets('gears'); reset(id, ready()); onDayBox(); const n = log.length; onDayBox(); const during = log.length - n;"
+            "timers[0][0](); const ended = state.dayGift; const g1 = G.load(); onDayBox(); const after = [state.dayKnocks, G.load() === g1, state.dayGift];"
+            # a skip ends it at once; the timer then changes nothing; a new run is one more
+            "reset(id, ready()); onDayBox(); onDayGiftSkip(); const skipped = state.dayGift; const l = log.length; timers[0][0]();"
+            "const late = log.length - l; state.daily = D.clean(null); store.set('flip.daily.v1@' + id, JSON.stringify(ready())); onDayBox();"
+            "const second = state.dayGift.run;"
+            # the theme screen left while it plays: it ends
+            "state.screen = 'stages'; armDayGift(state); const before = state.dayGift; await flush();"
+            "out([g, b, d, w, during, ended, after, skipped, late, second, before && before.run, state.dayGift]);")
+        g, b, d, w, during, ended, after, skipped, late, second, left_before, left_after = res
+        changed = lambda r: [k for k in ('gears', 'spares', 'lab') if r['before'][k] != r['after'][k]]
+        # gears: gears.js add, in state too
+        self.assertEqual(g['gift'], {'gift': g['expect'], 'run': 1})
+        self.assertEqual(g['gift']['gift']['kind'], 'gears')
+        self.assertEqual(g['after']['gears'], 10 + g['gift']['gift']['n'])
+        self.assertEqual(g['gears'], g['after']['gears'])
+        self.assertEqual(changed(g), ['gears'])
+        # a spare bulb: bulbs.js addSpare
+        self.assertEqual(b['gift']['gift'], {'kind': 'bulb'})
+        self.assertEqual((b['after']['spares'], changed(b)), (1, ['spares']))
+        # a decoration: owned, and shown in its empty spot (lab.js afterGive)
+        self.assertEqual(d['gift']['gift']['kind'], 'decor')
+        self.assertEqual(d['after']['lab']['owned'], [d['gift']['gift']['id']])
+        self.assertEqual(list(d['after']['lab']['placed'].values()), [d['gift']['gift']['id']])
+        self.assertEqual((changed(d), d['lab']), (['lab'], d['after']['lab']))
+        # the week's box: the dearest decoration
+        self.assertEqual(w['gift']['gift'], w['expect'])
+        self.assertEqual(w['gift']['gift']['id'] in ('lavalamp', 'gumball', 'radio', 'trophy', 'rocket', 'bobble', 'snowglobe', 'goldfish', 'books', 'fern', 'duck', 'cactus'), True)
+        for r in (g, b, d, w):
+            # opened (daily.js open), in one setState, ending DAY_BOX.length later
+            self.assertEqual((r['after']['daily']['opened'], r['after']['daily']['boxes']), (r['before']['daily']['played'], 1))
+            self.assertEqual(r['daily'], r['after']['daily'])
+            self.assertEqual(len(r['log']), 1)
+            self.assertIn('dayGift', r['log'][0])
+            self.assertEqual(r['timers'], [2600])
+            self.assertEqual(r['runs'], 1)
+        self.assertEqual(during, 0)
+        self.assertIsNone(ended)
+        self.assertEqual(after, [1, True, None])
+        self.assertIsNone(skipped)
+        self.assertEqual(late, 0)
+        self.assertEqual(second, 2)
+        self.assertEqual((left_before, left_after), (2, None))
+
+    # --- the robot (character.js) ---
+
+    def test_box_ready_and_box_open(self):
+        res = self.run_node(
+            "const R = { played: '2026-12-21', streak: 3, opened: null, openedOn: null, boxes: 0 };"
+            "const O = { ...R, opened: '2026-12-21', openedOn: '2026-12-22', boxes: 1 };"
+            "const st = (screen, daily, dayGift = null) => ({ screen, roundsStarted: 0, round: { results: [], size: 5 }, current: {}, lives: 3, keys: { opened: [] }, daily, dayGift });"
+            "const s = (...a) => C.snapshot(st(...a));"
+            "const m = (a, b) => C.momentsFor(a, b);"
+            "const gift = (kind, run = 1) => ({ gift: kind === 'gears' ? { kind, n: 6 } : { kind }, run });"
+            "out([m(s('start', R), s('theme', R)), m(s('start', O), s('theme', O)), m(s('stages', R), s('theme', R)), m(s('lab', R), s('theme', R)),"
+            " m(s('round-end', R), s('theme', R)), m(s('theme', R), s('theme', R)), m(s('theme', R), s('theme', O, gift('gears'))),"
+            " m(s('theme', O, gift('gears')), s('theme', O, gift('gears'))), m(s('theme', O, gift('gears')), s('theme', O)),"
+            " m(s('stages', O), s('theme', O)), C.menuMoments(s('start', R), s('theme', R)), C.menuMoments(s('theme', R), s('theme', O, gift('bulb', 2))),"
+            " [s('theme', R).boxReady, s('stages', R).boxReady, s('theme', O).boxReady, s('theme', R, gift('gears')).boxReady],"
+            " [s('theme', O, gift('decor', 3)).dayGift, s('theme', O, gift('decor', 3)).gift, s('stages', O, gift('decor', 3)).dayGift, C.NONE.boxReady, C.NONE.dayGift, C.NONE.gift],"
+            " ['gears', 'bulb', 'decor', undefined].map((k) => C.linesOf('boxOpen', { gift: k })), C.linesOf('boxReady'),"
+            " C.CHATTER.moments.boxOpen, C.CHATTER.moments.boxReady || null,"
+            " [C.waitFor(['boxOpen'], {}, {}), C.waitFor(['boxReady'], {}, {}), C.waitFor(['greet', 'boxReady'], {}, {})],"
+            " C.MOMENTS.boxReady, C.MOMENTS.boxOpen.steps[0], C.MOMENTS.themeOpen.steps[0], C.MOMENTS.runnerDemo.variants.up.steps[0]]);")
+        (from_start, from_start_opened, from_stages, from_lab, from_end, rerender, opening, same_run, ended, opened_back,
+         menu_start, menu_open, ready_field, gift_fields, lines, ready_lines, chatter_open, chatter_ready, waits,
+         box_ready, open_first, theme_open_first, demo_up) = res
+        # greet, then his point at a ready box; as the theme screen comes
+        # from any other screen; once per change
+        self.assertEqual(from_start, ['greet', 'boxReady'])
+        self.assertEqual(from_start_opened, ['greet'])
+        self.assertEqual([from_stages, from_lab, from_end], [['boxReady']] * 3)
+        self.assertEqual(rerender, [])
+        # the tap opens it: boxOpen, once per run
+        self.assertEqual(opening, ['boxOpen'])
+        self.assertEqual([same_run, ended, opened_back], [[], [], []])
+        self.assertEqual((menu_start, menu_open), (['greet', 'boxReady'], ['boxOpen']))
+        self.assertEqual(ready_field, [True, False, False, False])
+        self.assertEqual(gift_fields, [3, 'decor', None, False, None, None])
+        # his line: only for gears, a clip of pool `gear`, always; none as he points
+        self.assertEqual(lines, [['gear'], [], [], []])
+        self.assertEqual(ready_lines, [])
+        self.assertEqual(chatter_open, {'tier': 'always', 'chance': 1})
+        self.assertIsNone(chatter_ready)
+        self.assertEqual(waits, [1.7, 0, 0])
+        # boxReady: happy eyes, eyebrows up, a pop, his tutorial point up
+        # at the box (runnerDemo's up step, its hands his point high up at
+        # the box, MENU_HANDS pointHigh), his finger wagging, rest at 2.4 s
+        # with his eyes still up at the box
+        self.assertEqual(demo_up['hands'], 'pointUp')
+        self.assertEqual(box_ready['steps'][0], {**demo_up, 'hands': 'pointHigh'})
+        self.assertEqual(box_ready['steps'][1], {'at': 0.3, 'fx': 'wag'})
+        self.assertEqual((box_ready['steps'][2]['at'], box_ready['steps'][2]['hands']), (2.4, 'rest'))
+        self.assertEqual(box_ready['steps'][2]['look'], box_ready['steps'][0]['look'])
+        self.assertEqual((box_ready['sound'], box_ready.get('lines')), (None, None))
+        # boxOpen: themeOpen's gasp and pop
+        self.assertEqual(open_first, theme_open_first)
+
+    def test_his_point_aims_at_the_box(self):
+        # boxReady's MENU_HANDS pointHigh: from his spot on the theme screen
+        # (menurobot.js spotOf, by the sticker book button) his finger aims
+        # within 15 degrees of the box's centre at 360x740 and 360x640, and
+        # his mitten stays left of the sticker book button, under the cards
+        # (also at the top of his pop) and inside the safe side. The finger
+        # is read from hand-point.png itself (its alpha): the columns right
+        # of the palm (opaque less than 80px tall), a line fitted through
+        # their middles, the tip the rightmost opaque column's middle. The
+        # boxes are the ones measured in Chromium (DECISIONS 2026-12-22,
+        # B-254): the sticker book button, #day-box's centre (8px under the
+        # row) and the cards' bottom.
+        sizes = {
+            '360x740': {'stickers': {'left': 144, 'top': 662, 'right': 216, 'bottom': 718}, 'box': [314, 106], 'cards': 556},
+            '360x640': {'stickers': {'left': 144, 'top': 562, 'right': 216, 'bottom': 618}, 'box': [314, 106], 'cards': 506},
+        }
+        res = self.run_node(
+            f"const hand = alphaOf({json.dumps(str(self.ROOT / 'static' / 'images' / 'ui' / 'robot' / 'hand-point.png'))});"
+            f"const M = await import('{(self.JS / 'menurobot.js').as_uri()}');"
+            f"const sizes = {json.dumps(sizes)};"
+            "const cols = [];"
+            "for (let x = 0; x < hand.w; x++) { let lo = -1, hi = -1;"
+            " for (let y = 0; y < hand.h; y++) if (hand.at(x, y) > 128) { if (lo < 0) lo = y; hi = y; }"
+            " if (lo >= 0) cols.push({ x, span: hi - lo, mid: (lo + hi) / 2 }); }"
+            "const finger = cols.filter((c) => c.span < 80 && c.x > hand.w / 2);"
+            "const n = finger.length, mx = finger.reduce((a, c) => a + c.x, 0) / n, my = finger.reduce((a, c) => a + c.mid, 0) / n;"
+            "const slope = finger.reduce((a, c) => a + (c.x - mx) * (c.mid - my), 0) / finger.reduce((a, c) => a + (c.x - mx) ** 2, 0);"
+            "const tip = cols[cols.length - 1];"
+            "const pose = C.MENU_HANDS.pointHigh, k = C.HAND_SHAPES.point.width / hand.w, s = M.scaleOf(), R = M.MENU_ROBOT;"
+            "const rot = (v, deg) => { const a = deg * Math.PI / 180; return [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a)]; };"
+            "const deg = (a) => a * 180 / Math.PI;"
+            "const off = rot([(tip.x - hand.w / 2) * k, (tip.mid - hand.h / 2) * k], pose.R.r);"
+            "const dir = rot([1, slope], pose.R.r);"
+            "const corners = [[0, 0], [hand.w, 0], [0, hand.h], [hand.w, hand.h]].map(([x, y]) => rot([(x - hand.w / 2) * k, (y - hand.h / 2) * k], pose.R.r));"
+            "out([pose, C.HANDS.rest.L, deg(Math.atan(-slope)), C.handPose('pointHigh').R, C.MENU_POP.px, Object.fromEntries(Object.entries(sizes).map(([size, b]) => {"
+            " const spot = M.spotOf('theme', { stickers: b.stickers });"
+            " const left = spot.x - R.axis * s, top = spot.y - R.base * s;"
+            " const at = (v) => [left + (pose.R.x + v[0]) * s, top + (pose.R.y + v[1]) * s];"
+            " const t = at(off), cs = corners.map(at);"
+            " return [size, { finger: deg(Math.atan2(-dir[1], dir[0])), toBox: deg(Math.atan2(t[1] - b.box[1], b.box[0] - t[0])),"
+            "  right: Math.max(...cs.map((c) => c[0])), leftmost: Math.min(...cs.map((c) => c[0])), top: Math.min(...cs.map((c) => c[1])) }];"
+            "}))]);",
+            pre=TenLetterFitTests.PNG_ALPHA_JS)
+        pose, rest_l, axis, hand_r, pop, aims = res
+        # his right mitten's point, his left at rest
+        self.assertEqual(pose['L'], rest_l)
+        self.assertEqual((pose['R']['s'], hand_r['shape'], hand_r['file']), ('point', 'point', 'hand-point.png'))
+        # the point shape's own finger runs a few degrees above its horizontal
+        self.assertEqual(pop, 20)
+        self.assertTrue(0 <= axis <= 6, axis)
+        for size, aim in aims.items():
+            # within 15 degrees of the box's centre
+            self.assertLessEqual(abs(aim['toBox'] - aim['finger']), 15, (size, aim))
+            # steeply up: pointUp's 33 degrees would aim under the cards
+            self.assertGreater(aim['finger'], 55, (size, aim))
+            box = sizes[size]
+            self.assertLess(aim['right'], box['stickers']['left'], (size, aim))              # left of the sticker book button
+            self.assertGreater(aim['top'] - pop, box['cards'], (size, aim))                   # under the cards, also at the top of his pop
+            self.assertGreaterEqual(aim['leftmost'], 18, (size, aim))                         # inside the safe side
+
+    def test_gear_is_a_pool_he_says(self):
+        res = self.pure(
+            "const plan = (gift) => a.sayPlan('boxOpen', { pools: { gear: ['robot/gear-01.mp3'] } }, () => true, () => 0, { gift });"
+            "out([a.linePools().includes('gear'), ['gears', 'bulb', 'decor'].map((g) => plan(g).line), a.sayPlan('boxReady', { pools: { gear: ['x'] } }).line]);")
+        self.assertEqual(res, [True, ['robot/gear-01.mp3', None, None], None])
+        lines = json.loads((self.ROOT / 'content' / 'voice' / 'robot-lines.json').read_text())
+        self.assertIn('gear', lines['pools'])
+        speak = self.function('speak', 'audio.js')
+        self.assertIn('gift: now.gift', speak)
+
+    # --- the subscriber, with a stand-in DOM ---
+
+    DOM = r"""
+        const anims = [];
+        let made = 0;
+        const BOXES = { 'day-gift': [0, 0, 360, 740], 'day-box': [286, 70, 56, 56], 'player-btn': [18, 70, 72, 56], 'lab-btn': [264, 664, 72, 56] };
+        class El {
+            constructor(tag) { made++; this.tag = tag; this.id = ''; this.className = ''; this.attrs = {}; this.kids = []; this.parentNode = null;
+                this.html = ''; this.hidden = false; this.disabled = false; this.stubs = {}; this.style = { setProperty(k, v) { this[k] = v; } }; }
+            get classList() { const el = this; const list = () => el.className.split(/\s+/).filter(Boolean);
+                return { toggle(n, on) { const s = new Set(list()); if (on) s.add(n); else s.delete(n); el.className = [...s].join(' '); },
+                    add(n) { this.toggle(n, true); }, remove(n) { this.toggle(n, false); }, contains: (n) => list().includes(n) }; }
+            get children() { return this.kids; }
+            get firstElementChild() { return this.kids[0] || null; }
+            get lastElementChild() { return this.kids[this.kids.length - 1] || null; }
+            get clientWidth() { return 360; }
+            get clientHeight() { return 740; }
+            setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); }
+            getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+            appendChild(c) { if (c.parentNode) c.remove(); c.parentNode = this; this.kids.push(c); return c; }
+            remove() { if (this.parentNode) this.parentNode.kids = this.parentNode.kids.filter((c) => c !== this); this.parentNode = null; }
+            set innerHTML(v) { this.html = v; this.kids.forEach((c) => { c.parentNode = null; }); this.kids = []; this.stubs = {}; }
+            get innerHTML() { return this.html; }
+            insertAdjacentHTML(p, h) { this.html += h; }
+            set textContent(v) { this.html = String(v); }
+            get textContent() { return this.html + this.kids.map((k) => k.textContent).join(''); }
+            all() { const out = []; const walk = (e) => { for (const c of e.kids) { out.push(c); walk(c); } for (const s of Object.values(e.stubs)) out.push(s); }; walk(this); return out; }
+            has(name) { return this.className.split(/\s+/).includes(name); }
+            querySelector(sel) { const name = sel.slice(1); const hit = this.all().find((e) => e.has(name)); if (hit) return hit;
+                const holder = [this, ...this.all()].find((e) => new RegExp('class="([^"]* )?' + name + '[ "]').test(e.html));
+                if (!holder) return null; const s = new El('part'); s.className = name; s.parentNode = holder; holder.stubs[name] = s; return s; }
+            querySelectorAll(sel) { const name = sel.slice(1); return this.all().filter((e) => e.has(name)); }
+            animate(frames, opts = {}) { const a = { el: this, frames, opts, id: opts.id, state: 'running', onfinish: null,
+                cancel() { this.state = 'cancelled'; }, get playState() { return this.state; } }; anims.push(a); return a; }
+            getAnimations(o = {}) { const els = o.subtree ? [this, ...this.all()] : [this]; return anims.filter((a) => els.includes(a.el) && a.state === 'running'); }
+            getBoundingClientRect() { const b = BOXES[this.id] || [130, 36, 24, 24]; return { left: b[0], top: b[1], width: b[2], height: b[3], right: b[0] + b[2], bottom: b[1] + b[3] }; }
+        }
+        const root = new El('root');
+        const mk = (tag, id, cls = '') => { const e = root.appendChild(new El(tag)); e.setAttribute('id', id); e.className = cls; return e; };
+        const counter = mk('span', 'theme-gears', 'gear-counter header-gears');
+        const player = mk('button', 'player-btn', 'panel-btn player-btn');
+        const btn = mk('button', 'day-box', 'day-box');
+        const labBtn = mk('button', 'lab-btn', 'panel-btn lab-btn');
+        const host = mk('div', 'day-gift', 'day-gift'); host.hidden = true;
+        globalThis.document = { createElement: (tag) => new El(tag), getElementById: (id) => root.all().find((e) => e.id === id) || null,
+            querySelector: (sel) => root.querySelector(sel), querySelectorAll: (sel) => root.querySelectorAll(sel) };
+        let reduced = false;
+        globalThis.matchMedia = () => ({ matches: reduced });
+        const flips = [];
+        globalThis.gsap = { fromTo(t) { flips.push(t.length); return {}; }, to() { return {}; }, set() {}, killTweensOf() {}, getProperty() { return 0; } };
+        (await import('COGS')).showCount(counter, '12');
+        const T = new Date(2026, 11, 22, 12);
+        const R = { played: '2026-12-21', streak: 3, opened: '2026-12-20', openedOn: '2026-12-20', boxes: 2 };
+        const O = { ...R, opened: '2026-12-21', openedOn: '2026-12-22', boxes: 3 };
+        const W = { ...R, opened: '2026-12-21', openedOn: '2026-12-21' };
+        const st = (o = {}) => ({ screen: 'theme', gears: 12, daily: W, dayGift: null, dayKnocks: 0, ...o });
+        const render = (o) => X.renderDayBox(st(o), T);
+        const crate = () => btn.kids[1].kids[0];
+        const live = (id) => anims.filter((a) => a.id === id && a.state === 'running');
+        const count = () => counter.lastElementChild.textContent;
+        const kids = (cls) => host.querySelectorAll('.' + cls).length;
+    """
+
+    def run_dom(self, body):
+        return self.run_node(self.DOM.replace('COGS', (self.JS / 'cogs.js').as_uri()) + body)
+
+    def test_the_box_s_looks_and_its_knock(self):
+        res = self.run_dom(
+            "render({ screen: 'start' }); const built = [btn.kids.map((k) => k.className), crate().className, btn.disabled, host.hidden, anims.length];"
+            "const m0 = made; const c0 = crate(); render(); const again = [made - m0, crate() === c0, anims.length];"
+            "render({ daily: R }); const ready = [btn.className, crate().className, btn.disabled];"
+            "render({ daily: { ...R, streak: 7 } }); const week = crate().className;"
+            "render({ daily: O }); const opened = [btn.className, crate().className, btn.disabled];"
+            # one more knock on a waiting box: one rattle; a re-render: none
+            "render(); render({ dayKnocks: 1 }); const rattles = live('day-rattle').map((a) => [a.el === crate(), a.opts.duration, a.frames.length]);"
+            "render({ dayKnocks: 1 }); const once = live('day-rattle').length;"
+            # a knock while it is ready changes nothing; under reduced motion it does not move
+            "render({ daily: R, dayKnocks: 2 }); const readyKnock = live('day-rattle').length;"
+            "reduced = true; render({ dayKnocks: 3 }); const still = live('day-rattle').length; reduced = false;"
+            "out([built, again, ready, week, opened, rattles, once, readyKnock, still, crate().html]);")
+        built, again, ready, week, opened, rattles, once, ready_knock, still, drawing = res
+        self.assertEqual(built[0], ['db-halo', 'db-rock'])
+        self.assertEqual(built[1:], ['crate day-crate is-waiting', False, True, 0])
+        self.assertEqual(again, [0, True, 0])                             # nothing rebuilt, nothing played
+        self.assertEqual(ready, ['day-box is-ready', 'crate day-crate is-ready', False])
+        self.assertEqual(week, 'crate day-crate is-ready is-week')
+        self.assertEqual(opened, ['day-box is-opened', 'crate day-crate is-opened', True])
+        self.assertEqual(rattles, [[True, 300, 6]])                       # +-4 degrees twice in 300 ms
+        self.assertEqual((once, ready_knock, still), (1, 1, 1))
+        # drawn in code: the crate's wood, brass corners and rivets, the latch and its lamp
+        for part in ('db-back', 'db-body', 'db-lid', 'cr-wood', 'cr-bracket', 'cr-rivet', 'db-lamp', 'db-band', 'db-star', 'db-hole'):
+            self.assertIn(part, drawing)
+
+    def test_the_opening_plays_once_per_run(self):
+        res = self.run_dom(
+            "render({ daily: R }); const n0 = anims.length;"
+            "const G6 = { gift: { kind: 'gears', n: 6 }, run: 1 };"
+            "render({ daily: O, gears: 18, dayGift: G6 }); const opening = live('day-gift').length;"
+            "const shown = [host.hidden, btn.className, count(), kids('day-cog'), kids('day-lamp'), kids('day-spark'), kids('day-scrim'), kids('day-strip')];"
+            "const lit = live('day-gift').filter((a) => a.el.has('day-lamp-lit')).length;"
+            "const firstKids = host.kids.slice();"
+            # a re-render in the same state: nothing new
+            "render({ daily: O, gears: 18, dayGift: G6 }); const again = [live('day-gift').length, host.kids.every((k, i) => k === firstKids[i])];"
+            # each cog lands: the count steps up, flipping, to 18
+            "const ticks = live('day-gift').filter((a) => a.el.has('day-clock'));"
+            "const counts = []; ticks.forEach((t) => { t.onfinish(); counts.push(count()); });"
+            # its end: the host is emptied and hidden, the box shows opened, the count is state's
+            "render({ daily: O, gears: 18 }); const ended = [host.hidden, host.kids.length, btn.className, count(), live('day-gift').length];"
+            "out([n0, opening, shown, lit, again, ticks.map((t) => t.opts.duration), counts, flips.length, ended]);")
+        n0, opening, shown, lit, again, ticks, counts, flips, ended = res
+        self.assertEqual(n0, 0)
+        self.assertGreater(opening, 20)
+        self.assertEqual(shown, [False, 'day-box is-opened is-away', '12', 6, 7, 8, 1, 1])   # the count held at 12
+        self.assertEqual(lit, 3)                                          # the 3rd day: three lamps
+        self.assertEqual(again, [opening, True])
+        self.assertEqual(ticks, [2300, 2350, 2400, 2450, 2500, 2550])
+        self.assertEqual(counts, ['13', '14', '15', '16', '17', '18'])
+        self.assertEqual(flips, 6)                                        # each a flip (celebrate.js flipUp)
+        self.assertEqual(ended, [True, 0, 'day-box is-opened', '18', 0])
+
+    def test_a_skip_and_the_other_gifts(self):
+        res = self.run_dom(
+            "render({ daily: R });"
+            "render({ daily: O, dayGift: { gift: { kind: 'bulb' }, run: 1 } });"
+            "const bulb = [kids('day-bulb'), live('day-pop').map((a) => [a.el.id, a.opts.delay])];"
+            "const running = live('day-gift');"
+            # a tap skips it: everything stops at once
+            "render({ daily: O }); const skipped = [host.hidden, host.kids.length, running.every((a) => a.state === 'cancelled'), live('day-pop').length, btn.className];"
+            "render({ daily: R }); render({ daily: O, dayGift: { gift: { kind: 'decor', id: 'duck' }, run: 2 } });"
+            "const decor = [kids('day-decor'), host.querySelector('.day-decor').html.includes('decor-duck'), live('day-pop').map((a) => [a.el.id, a.opts.delay])];"
+            # the theme screen left while it plays: it stops
+            "render({ screen: 'stages', daily: O, dayGift: { gift: { kind: 'decor', id: 'duck' }, run: 2 } }); const left = [host.hidden, live('day-gift').length];"
+            # reduced motion: fades only (no sparks, no flare, no flights)
+            "reduced = true; render({ daily: R }); render({ daily: O, dayGift: { gift: { kind: 'gears', n: 4 }, run: 3 } });"
+            "const moves = live('day-gift').filter((a) => a.frames.some((f) => 'transform' in f)).length;"
+            "const fades = live('day-gift').filter((a) => a.frames.every((f) => !('transform' in f))).length;"
+            "out([bulb, skipped, decor, left, [kids('day-spark'), kids('day-cog'), moves, fades > 0, live('day-pop').length]]);")
+        bulb, skipped, decor, left, reduced = res
+        self.assertEqual(bulb, [1, [['player-btn', 2300]]])               # into the player's picture, which pops
+        self.assertEqual(skipped, [True, 0, True, 0, 'day-box is-opened'])
+        self.assertEqual(decor, [1, True, [['lab-btn', 2300]]])            # its drawing, to the lab button, which pops
+        self.assertEqual(left, [True, 0])
+        self.assertEqual(reduced, [0, 4, 0, True, 0])
+
+    # --- wiring, template, CSS, docs ---
+
+    def test_the_wiring(self):
+        main = self.code('main.js')
+        self.assertIn("import { renderDayBox, DAY_BOX } from './daybox.js';", main)
+        self.assertIn("import { addSpare } from './bulbs.js';", main)
+        self.assertIn("$('day-box').addEventListener('click', onDayBox);", main)
+        self.assertIn("$('day-gift').addEventListener('click', onDayGiftSkip);", main)
+        self.assertLess(main.index('subscribe(renderGears);'), main.index('subscribe(renderDayBox);'))
+        self.assertLess(main.index('subscribe(renderDayBox);'), main.index('subscribe(renderMenuRobot);'))
+        self.assertIn('subscribe(armDayGift);', main)
+        self.assertIn('dayGift: null', self.function('startAs'))
+        state = (self.JS / 'state.js').read_text()
+        for field in ('dayGift: null,', 'dayRuns: 0,', 'dayKnocks: 0,'):
+            self.assertIn(field, state)
+        # bulbs.js stays the only writer of the spares
+        self.assertNotIn('flip.bulbs.v1', self.code('daybox.js') + main)
+
+    def test_the_template(self):
+        html = self.client.get('/').content.decode()
+        top = html[html.index('<div class="theme-top">'):]
+        top = top[:top.index('</div>')]
+        self.assertLess(top.index('id="theme-keys"'), top.index('id="day-box"'))
+        self.assertIn('<button id="day-box" class="day-box" type="button" aria-label="Day\'s box"></button>', top)
+        gift = re.search(r'<div id="day-gift"[^>]*>', html).group(0)
+        self.assertIn('hidden', gift)
+        self.assertIn('aria-hidden="true"', gift)
+        self.assertLess(html.index('id="newgame"'), html.index('id="day-gift"'))
+        self.assertLess(html.index('id="day-gift"'), html.index('<div class="frame"'))
+
+    def test_the_css(self):
+        css = self.css()
+        box = self.rule('.day-box')
+        # 8px under the row: none of it in the header's mute toggle's tap
+        # area, which ends 7px into the row (nothing else in the row moves)
+        for decl in ('width: 56px;', 'height: 56px;', 'margin-left: auto;', 'position: relative;', 'top: 8px;'):
+            self.assertIn(decl, box)
+        self.assertIn('margin-left: 0;', self.rule('.key-holder:not([hidden]) ~ .day-box'))
+        self.assertIn('opacity: 0.6;', self.rule('.day-box.is-opened'))
+        self.assertIn('animation: day-rock 3s', self.rule('.day-box.is-ready .db-rock'))
+        gift = self.rule('.day-gift')
+        for decl in ('position: fixed;', 'width: var(--scene-w);', 'z-index: 16;', 'overflow: hidden;'):
+            self.assertIn(decl, gift)
+        self.assertIn('z-index: 17;', self.rule('body:has(> .day-gift:not([hidden])) .menu-robot'))
+        # the crate's drawing restyled with the base class chained
+        for sel in ('.crate.day-crate .cr-wood', '.crate.day-crate.is-week .db-band', '.crate.day-crate.is-ready .db-lamp'):
+            self.rule(sel)
+        self.assertNotRegex(css, r'(?m)^\s*\.day-crate \.cr-')
+        reduced = css[css.rindex('.day-box.is-ready .db-rock'):]
+        self.assertIn('animation: none;', reduced[:200])
+        self.assertNotIn('is-ready::', css)
+
+    def test_the_docs(self):
+        claude = (self.ROOT / 'CLAUDE.md').read_text()
+        bullet = claude[claude.index('  - `daybox.js` is'):]
+        bullet = bullet[:bullet.index('\n  - ')]
+        for phrase in ('`#day-box`', '`#day-gift`', '`DAY_BOX`', '`state.dayGift`', '`onDayBox`', 'render cache', 'DOM cache',
+                       'never mutates state', '`node`'):
+            self.assertIn(phrase, bullet, phrase)
+        ids = claude[claude.index('- Do not rename the existing DOM ids'):]
+        ids = ids[:ids.index('without a DECISIONS entry')]
+        for i in ('day-box', 'day-gift'):
+            self.assertIn(f'`{i}`', ids, i)
+        self.assertIn('`addSpare`', claude)
+        self.assertIn('`DAY_SFX`', claude)
+        self.assertNotIn('Nothing shows it yet (the box is B-254)', claude)
+        character = (self.ROOT / 'CHARACTER.md').read_text()
+        self.assertIn('Box ready', character)
+        self.assertIn('Box opened', character)
+        unwired = character[character.index('Pools not wired yet'):]
+        self.assertNotIn('`gear`', unwired[:unwired.index('\n')])
+        progression = (self.ROOT / 'PROGRESSION.md').read_text()
+        coming = progression[progression.index('## Coming back'):]
+        self.assertNotIn('so nothing shows yet', coming)
+        self.assertIn('B-254', coming)
+        design = (self.ROOT / 'DESIGN.md').read_text()
+        other = design[design.index('## Other screens (interim'):design.index('## Boss screen')]
+        self.assertIn('B-254', other)
+        backlog = (self.ROOT / 'BACKLOG.md').read_text()
+        later = backlog[backlog.index('## Later / not now'):]
+        self.assertNotRegex(later, r'(?m)^- .*`gear`')

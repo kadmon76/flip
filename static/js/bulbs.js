@@ -29,7 +29,9 @@
 // state.lives and state.round.bulbs), applies afterCheck and missKind on
 // every wrong check (onCheck), ends the round with roundOver (onNext) and
 // records a finished round once, in onNext's round-end branch (record),
-// so a round left with the back button records nothing.
+// so a round left with the back button records nothing. The day's box
+// (BACKLOG B-254, daybox.js) can give a spare: main.js onDayBox calls
+// addSpare, one more, at most SPARE_MAX.
 
 import { keyOf } from './players.js';
 
@@ -158,4 +160,15 @@ export function record(bulbs, results, size) {
     const out = afterRound(bulbs, results, size);
     if (out.spares !== load()) save(out.spares);
     return out;
+}
+
+// One more spare bulb, at most SPARE_MAX (BACKLOG B-254: the day's box's
+// gift, main.js onDayBox; daily.js giftFor gives a bulb only while the
+// player holds fewer than SPARE_MAX). Returns the spares held after it.
+// Nothing is written when the count does not change.
+export function addSpare() {
+    const before = load();
+    const after = clean(Math.min(before + 1, SPARE_MAX));
+    if (after !== before) save(after);
+    return after;
 }
