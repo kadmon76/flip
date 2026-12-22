@@ -1400,6 +1400,7 @@ Planned by Claude on 2026-12-22 (ROADMAP.md). M9, the music machine, comes first
     - `playable` with `minThemes`.
   - Docs: PROGRESSION.md "Games" gets "**The sorting bins**" (the rules as in M8c above, with `SORT`). CLAUDE.md gets a `sort.js` bullet, and the games.js bullet's `playable` gains `minThemes`.
   - No screen change: screenshots are not needed beyond the checklist's `play-empty.png`, unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/157
 
 ### B-257 Sorting bins on the play screen
 - why: the kid plays it (ROADMAP "Later": M8c; M8's table, stage 4's game).
