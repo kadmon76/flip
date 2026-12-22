@@ -3530,3 +3530,66 @@ Append-only. One entry per choice an agent made without asking (per ask-rule).
 - screenshots (`.agent/screenshots/B-253/`, headless Chromium at device scale 2 against runserver, a throwaway driver built from `tools/shot.mjs` with a prelude seeding localStorage (one player, `flip.gears.v1@p1` 25, `flip.lab.v1@p1` books owned and shown, the goldfish owned), in /tmp/b253, not committed; taps are element clicks): `lab-theme-btn.png` (700 ms after the player's card: the theme screen with the lab button); `lab-shop.png` (700 ms after the lab button: 25 gears, the 12s and 20s lit, the 30s dark and dimmed, the books up in their spot and faded on the bench, the goldfish on a plain plate); `lab-preview.png` (the fern tapped once, 900 ms later: lifted, its plate pulsing, at 0.6 in the books' spot, the books hidden); `lab-buy.png` (the fern tapped again 900 ms after the first; GSAP's global timeline paused 525 ms after the buy tap: the last cog landed at 500 ms, the header's "5" mid-flip, the paid plate dropping, the fern a third of the way up, the books leaving the spot, the preview fading); `lab-bought.png` (2.8 s after the buy: the fern up, faded on the bench on a plain plate, the books back on a plain plate, 5 gears, every price plate dark); `lab-broke.png` (25 gears, the rocket (30) previewed, the second tap 700 ms later; GSAP paused 30 ms after it: the header counter at 0.2, the first of its three flashes, the preview over); `lab-shop-640.png` (360x640, 700 ms after the lab button: rows of 86px, the drawings 53px, the last plate's bottom at y 618, scrollHeight 640).
 - the page's scroll size during a buy, read on every animation frame: the trophy (30 gears, 8 cogs, the gumball coming down) from its buy tap to 2225 ms after it, 134 frames: `document.documentElement` and `body` scrollWidth 360 and scrollHeight 740 on every one, scrollX/scrollY 0; the same at 360x640 (scrollHeight 640 on all 134); a placing and a taking down after it (128 frames): the same. The fern's buy in the screenshot run (188 frames, paused and resumed): scrollWidth 360, scrollHeight 740 at most.
 - reversible: n/a.
+
+## 2026-12-22 — Next milestone: M8c, the sorting bins; M9 still waits for its carousel mock and sounds (planning, M8c)
+- chose: the nightly planner wrote M8c (Sorting bins) as B-256 to B-259. M8a, M8b, M10 and M11 are in the backlog (M11's B-254 and B-255 are still open). M9 (the Animals music machine) still waits: `design/reference/` has no carousel mock, and there are no band loops or animal sounds. Issue #131 already asks for both, so no second issue. The next milestone is the first of ROADMAP's "Later" list, M8c. It names no prerequisite the run can't meet: the bins' pictures are the theme cards' own pictures, the bins, the card and the icon are drawn in code, and the sounds are made in code. ROADMAP.md has no heading for M8c (it is a line in "Later"), so that line now says "(in the backlog: B-256 to B-259)", as a heading would.
+- because: ROADMAP.md "Planning": take the first milestone not in the backlog; a milestone whose mock or sounds are missing waits.
+- considered: moving M8c into "Milestones, in build order" with a heading of its own (the planner changes only the milestone's own line); planning nothing until M9's mock lands (the runs would stop); M8d, the runner's letters mode, first (the roadmap lists M8c first, and stage 4 comes before stage 5).
+- reversible: yes.
+
+## 2026-12-22 — The sorting bins: a card on the rail, bins on the bench, the TV off until the card is sorted (M8c)
+- chose: the play scene stays. A word card (the runner's cream enamel sign, the word in Andika Bold) lies on the rail, with no slots. Two to four open wooden crates stand on the bench, each with its theme's picture on a cream label plate and a lamp on its corner. The TV is off while the card waits. The kid drags the card into a bin, or taps a bin. In the right bin the card stands with its word above the lip and the lamp lights teal. Then the TV tunes in to the word's picture, and at the picture's lock the word is correct: the TV's win, the robot saying the word and the gears, as in every game. A wrong bin springs the card back onto the rail with a red lamp; it is classic's wrong check (a bulb, a miss). The second miss makes the right bin glow amber (the hint), and the third miss or the last bulb flies the card into the right bin (the reveal). The sorted cards stay in their bins for the round. There is no lever, no check press and no boosts.
+- because: M8's table (the human's, 2026-11-27) says "word cards only (no picture), each into its theme's bin (bins are theme pictures, no English)". The picture would answer the card, so the TV waits. Turning it on as the reward links the written word to its picture and then to its sound (he says it), which is what "reading for meaning" trains. The rail and the bench are where a word and its pieces have always been, so the card and the bins take those places, and the robot keeps his place behind the console. Dragging is the game's own gesture (classic's blocks); the tap on a bin is for a kid who taps, as on the runner's lanes. Cards that stay in the bins show the round's progress without numbers. Classic's wrong-check path keeps bulbs, misses, the hint and the reveal the same in every game (B-233).
+- considered: the card on the TV screen (the TV is the picture's place, and the reward needs it); a conveyor that carries the card past the bins on a clock (the runner already trains speed, and M8's order is accuracy before speed); the word's letters flying into slots after the answer, as on the runner (the card in its bin already shows the word, and slots would add nothing to do); several cards at once (one word at a time is how every game's results, the TV and the robot work).
+- reversible: yes.
+
+## 2026-12-22 — Which bins and which cards; the game waits until it can play (M8c)
+- chose: `SORT` (starting values): a theme gets a bin with at least 3 solved words that its data still has (`perTheme`); the game needs 2 such themes (`minThemes`); at most 4 bins (`maxBins`, all four themes); 5 cards a round (`size`, the round's 5). games.js's row: `unlockStage` 4 (M8's table), `words: 'solved'`, `minWords` 6, with `minThemes` and `perTheme`, which games.js `playable` learns to read.
+  - The bins stand in the theme screen's order.
+  - A round's cards are taken one theme at a time in turn, the round's theme first, a random solved word each time; then they are shuffled.
+  - A sorting round whose theme has no bin plays classic, as a screw round whose words don't fit does (B-248).
+  - newgame.js `newGames` and `nextGame` count a game only once it is playable, so its crate, and the sealed crate on the next station (B-244), never promise a game that can't come yet.
+- because: M8's table says "solved words, across themes": the kid reads only words they have spelled. With one theme every card goes in one bin and there is nothing to sort, so the game needs two. Reaching stage 4 takes 15 solved words of one theme but none of a second (a kid may play only Animals), so the unlock alone is not enough. A fixed order lets a kid learn where each bin stands. The round's theme always has a bin, so a round started from a theme still feels like that theme's round. Taking turns spreads the cards, so every bin gets one.
+- considered: a bin for every open theme (a bin that never gets a card is not a real choice); unsolved words of other themes (a word the kid never met can't be read for meaning); the crate at stage 4 whether or not the game can play (the kid would get an icon for a game that doesn't come); a sorting round with no bin for its theme (a Home round sorting only Animals and Food).
+- reversible: yes.
+
+## 2026-12-22 — The word's sound, the robot and the missed words in a sorting round (M8c)
+- chose:
+  - The speaker plays the card's word at any time, as on every stage.
+  - The robot does not read the card by himself; he says the word when the TV's win ends, as on Correct.
+  - His Picture shown moment and its Hebrew guess are left out on a sort word: the Hebrew guess would translate the card before it is sorted. Classic's other moments play where they mean the same. New poses, no new lines: he points at the glowing bin on the hint (`binHint`, B-257), looks down at a new card as if reading it (`cardIn`, B-258) and points at the right bin in the demo (`sortDemo`, B-259).
+  - A word sorted wrong is recorded as missed under its own theme (missed.js by the result's `theme`), so it comes back in a spelling round of that theme. A right sort leaves a missed word missed (B-233).
+  - No struggle swap.
+  - progress.js and keys.js read the round's theme's own data, never the merged one.
+- because:
+  - PROGRESSION.md "Principles" (the human's): "The word is always hearable, on every stage. The speaker always plays the word." Holding it back would drop that decision, which only the human can do (ROADMAP "Planning"). Hearing a word while reading it still ties its sound to its spelling and meaning.
+  - missed.js keeps a list per theme, and a round only draws its own theme's missed words, so a Food word missed in an Animals round would otherwise never come back.
+  - The cards are already solved words, which is what the struggle swap would swap in.
+- considered: the speaker held until the card is sorted, as the boss reads a word card only on a match from stage 3 (it would suit a reading game, but it drops a principle the human set; the human may ask for it on the preview); the robot reading each card aloud as it lands (the card would be heard, not read); the Hebrew guess after the answer (the Correct moment already says the English word).
+- reversible: yes.
+
+## 2026-12-22 — The sorting bins' look, motion and sounds (M8c)
+- chose (starting values):
+  - The card: a cream enamel sign in the runner's sign look, 46px tall, the word in Andika Bold 26px down to 20px.
+  - The bins: open crates of crate.js's wood and brass, about 72x64 at 360 (64x56 allowed at 360x640), 8px apart. Each has a cream label plate with the theme card's picture (40px) and a lamp on its top right corner (teal right, red wrong, amber hint). Each bin's column of the bench is its tap and drop area, 76px wide at least.
+  - Motion:
+    - the card slides in along the rail in 300 ms;
+    - a right drop: 200 ms in, the bin's squash to 0.94 (160 ms), the teal lamp (600 ms), six dust specks;
+    - a wrong drop: the card dips and arcs back in 400 ms with `back.out(1.4)`, the bin rattles ±4° twice (300 ms), the lamp flashes red twice;
+    - a tap on a bin: a 300 ms arc;
+    - the reveal: a 400 ms arc in amber.
+  - Sounds, made in code: a paper slide, a wooden thunk with the lamp's tick, a spring's boing, the runner's whirr; the bulb's fizzle as ever.
+  - The icon: a small bin with a blank card dropping in, three ink dashes on the card.
+- because: DESIGN "Direction" (a homemade 1960s lab machine, a gadget to play with) and "Motion" (calm-tactile, 120–300 ms; `back.out` only for a snap, and the spring-back is a snap back onto the rail). The runner's sign is already the game's look for a word on a sign. The crate's wood is already the lab's crates (B-237, B-254). A lamp per bin uses the lit / dark convention. The sounds are made in code, as every effect since B-214.
+- considered: brass chutes or cans for bins (a crate reads as "a box you put things in" at once); a name or a letter on a bin (no English, DESIGN "Words on screen"); a bin drawn as its theme's own thing (a pen, a fridge, a garage: art the run can't draw well in code, while the theme's picture is what the kid already knows from its card).
+- reversible: yes.
+
+## 2026-12-22 — M8c's items: four, the rules first, then the screen, the feel and the first time (M8c)
+- chose:
+  - B-256: the rules (pure `sort.js`; games.js `playable` learns `minThemes`).
+  - B-257: the play screen (the table's row, the icon, a round across themes, the TV held, `sortview.js`).
+  - B-258: the feel (`sortfx.js`, the sounds, `cardIn`).
+  - B-259: the first time (the ghost-mitten demo, the crate checked).
+  - This is the shape of M8b's B-238 to B-241.
+- because: ROADMAP.md "Planning": small items, one PR and one sitting each; pure logic first, then the screen, then the feel and the first-time moment.
+- reversible: yes.
