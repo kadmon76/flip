@@ -87,13 +87,17 @@ export const state = {
     // matters; counted over the session.
     dayKnocks: 0,
     // The player's lab decorations as lab.js load() reads them ({ owned,
-    // placed }; BACKLOG B-251, B-252): main.js sets it at start-up and when
+    // placed }, and once set its first-time notes seenGears, nudged and
+    // coached, BACKLOG B-255; BACKLOG B-251, B-252): main.js sets it at
+    // start-up and when
     // a player starts (startAs); decorview.js draws the ones `placed` shows
     // round the TV on the play screen (#play-decor) and on the lab screen
     // (#lab-decor, BACKLOG B-253), and to lab.js save()'s return after a
     // buy, a placing or a taking down on the lab screen (main.js
-    // onLabTap). lab.js stays the only reader and writer of the stored
-    // record.
+    // onLabTap), and after the lab screen shows (onLab), the robot's point
+    // at the lab button (armLabNudge) and the kid's first tap under the
+    // bench's mitten (onLabTap; B-255). lab.js stays the only reader and
+    // writer of the stored record.
     lab: { owned: [], placed: {} },
     // The lab screen's preview (BACKLOG B-253, labview.js benchTap): null,
     // or { id, at } after a first tap on a decoration not owned: it lifts

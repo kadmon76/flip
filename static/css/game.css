@@ -903,6 +903,23 @@ body:not([data-screen]) .screen-veil {
     height: 36px;
 }
 
+/* Something new to buy (BACKLOG B-255, lab.js newToBuy; labview.js sets
+   is-new): the lab button glows as a locked theme's card does while a key
+   is held, its amber pulse on the dome's 1.2 s; steady under reduced
+   motion. */
+.lab-btn.is-new {
+    box-shadow:
+        0 0 0 3px var(--amber),
+        0 0 18px 6px var(--amber-glow);
+    animation: key-glow 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lab-btn.is-new {
+        animation: none;
+    }
+}
+
 /* The theme cards centred between the logo and the stickers button,
    which sits at the bottom of the safe area. */
 /* Two to a row (human, 2026-10-24: with theme keys the kid must see
@@ -3265,7 +3282,8 @@ body[data-screen="lab"] .header-gears {
 /* --- The first word's tutorial (coach.js; human, 2026-10-24) --- */
 
 /* The ghost mitten: the robot's pointing mitten over everything, never
-   taking taps; coach.js places it (fixed, by its fingertip) and moves it.
+   taking taps; coach.js places it (fixed, by its fingertip) and moves it
+   (also on the theme and lab screens the first time, BACKLOG B-255).
    Starts hidden. */
 .coach-hand {
     position: fixed;

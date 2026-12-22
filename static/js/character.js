@@ -37,6 +37,7 @@ import { WIN_MS } from './picture.js';
 import { HINT_AT } from './bulbs.js';
 import { ENTRANCE } from './boss.js';
 import { boxState } from './daily.js';
+import { newToBuy, clean as cleanLab } from './lab.js';
 
 // --- The puppet (design/reference/robot-puppet.html) ---
 
@@ -105,9 +106,19 @@ export const MIRROR_HANDS = {
 // (the point shape's finger runs about 3° above its own horizontal, so it
 // aims about 69° up), his left mitten at rest. It stays left of the
 // sticker book button and under the theme cards at 360x640 too.
+//
+// His point across at the lab button (BACKLOG B-255, labNudge): from the
+// same spot the lab button is to his right, level with his mittens (its
+// centre about 3° under his fingertip at 360x740 and 360x640, measured in
+// Chromium), where `point` (r 32) aims about 29° down, at the bench under
+// the buttons; his right mitten a little over its rest point, turned 4°
+// (the finger then runs about 1.4° down: 1.5° off the button's centre),
+// his left mitten at rest. It stays left of the sticker book button, also
+// with its wag.
 export const MENU_HANDS = {
     pump2Up: { L: { x: HANDS.rest.L.x, y: HANDS.pump2.L.y, r: HANDS.pump2.L.r, s: 'ball' }, R: { x: HANDS.rest.R.x, y: HANDS.pump2.R.y, r: HANDS.pump2.R.r, s: 'ball' } },
     pointHigh: { L: { ...HANDS.rest.L }, R: { x: 400, y: 210, r: -66, s: 'point' } },
+    pointAcross: { L: { ...HANDS.rest.L }, R: { x: 400, y: 300, r: 4, s: 'point' } },
 };
 
 // The mitten shapes (static/images/ui/robot/hand-<file>.png, 2x density,
@@ -596,6 +607,21 @@ export const MOMENTS = {
         sound: null,
         lines: { by: 'gift', gears: ['gear'] },
         sayAt: 1.7,
+    },
+    // The lab button glows for the first time for this player (BACKLOG
+    // B-255: lab.js newToBuy, something new to buy; once per player, lab.js
+    // nudged; after greet and boxReady when they come): on the theme screen
+    // happy eyes, eyebrows up, a pop and his point across at the lab button
+    // (MENU_HANDS pointAcross, his eyes and head turned to it), his finger
+    // wagging, held 2.4 s; then rest, his eyes still on it. No line, no
+    // sound.
+    labNudge: {
+        steps: [
+            { at: 0, sink: 0, head: 4, look: [26, 8], eyes: 'happy', brows: 'up', hands: 'pointAcross', pop: 1 },
+            { at: 0.3, fx: 'wag' },
+            { at: 2.4, hands: 'rest', eyes: 'idle', brows: 'calm', head: 4, look: [26, 8] },
+        ],
+        sound: null,
     },
     // The stage map shows (BACKLOG B-243; menurobot.js draws him beside the
     // station the kid plays next, menuMoments): happy eyes, eyebrows up, a
@@ -1395,6 +1421,16 @@ function streakOf(results, index) {
     return n;
 }
 
+// Whether his point at the lab button is due (BACKLOG B-255; pure): on the
+// theme screen, no day's box opening, the lab button glowing (lab.js
+// newToBuy of the player's record and gears) and he has not pointed at it
+// for this player yet (lab.js `nudged`). main.js armLabNudge notes it
+// (lab.js afterNudge) once the render that played it is done.
+export function labNudgeDue(state) {
+    if (!state || state.screen !== 'theme' || state.dayGift || !state.lab || typeof state.lab !== 'object') return false;
+    return !cleanLab(state.lab).nudged && newToBuy(state.lab, state.gears);
+}
+
 // What the robot reacts to, read from state.
 export function snapshot(state) {
     const { screen, current, round, lives } = state;
@@ -1474,6 +1510,9 @@ export function snapshot(state) {
         // of its opening now playing (one new: boxOpen), else null, and its
         // gift's kind ('gears', 'bulb', 'decor'; his line), else null
         boxReady: screen === 'theme' && !state.dayGift && boxState(state.daily, null) === 'ready',
+        // the lab button glows for the first time for this player (BACKLOG
+        // B-255, labNudgeDue; his point at it: labNudge)
+        labNudge: labNudgeDue(state),
         dayGift: screen === 'theme' && state.dayGift ? state.dayGift.run : null,
         gift: screen === 'theme' && state.dayGift && state.dayGift.gift ? state.dayGift.gift.kind : null,
         // the boss (BACKLOG B-232): its run, and its beat (one more: a
@@ -1522,15 +1561,21 @@ export function momentsFor(prev, now) {
     if (now.screen === 'boss') return now.bossRun === null ? [] : bossMoments(prev, now);
     if (now.screen === 'theme') {
         // The start screen's player tap (main.js onPlayer): he greets the
-        // kid (and then points at a ready day's box, BACKLOG B-254).
-        if (prev.screen === 'start') return now.boxReady ? ['greet', 'boxReady'] : ['greet'];
+        // kid (and then points at a ready day's box, BACKLOG B-254, and at
+        // the lab button glowing for the first time, B-255).
+        if (prev.screen === 'start') return ['greet', ...(now.boxReady ? ['boxReady'] : []), ...(now.labNudge ? ['labNudge'] : [])];
         // a key opened a theme (main.js onTheme)
         if (prev.screen === 'theme' && now.opened > prev.opened) return ['themeOpen'];
         // the day's box (BACKLOG B-254): opened (main.js onDayBox), or
         // shown ready as the theme screen comes
         if (now.dayGift !== null && now.dayGift !== prev.dayGift) return ['boxOpen'];
-        if (now.boxReady && (prev.screen !== 'theme' || !prev.boxReady)) return ['boxReady'];
-        return [];
+        const out = [];
+        if (now.boxReady && (prev.screen !== 'theme' || !prev.boxReady)) out.push('boxReady');
+        // the lab button glowing for the first time (BACKLOG B-255): as the
+        // theme screen comes, or as it starts glowing there (the box's gift
+        // of gears); after boxReady when both come
+        if (now.labNudge && (prev.screen !== 'theme' || !prev.labNudge)) out.push('labNudge');
+        return out;
     }
     if (now.screen === 'round-end') {
         if (prev.screen === 'round-end') return [];
@@ -1864,7 +1909,7 @@ export function pressDue(state, armed) {
 
 // The snapshot before any state was seen: where renderRobot and audio.js's
 // renderSound start comparing from.
-export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, held: 0, snaps: 0, gateHint: 0, gateDir: null, lane: null, bump: 0, demoTap: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, boxReady: false, dayGift: null, gift: null, bossRun: null, bossSeq: 0, bossKind: null };
+export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, held: 0, snaps: 0, gateHint: 0, gateDir: null, lane: null, bump: 0, demoTap: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, boxReady: false, labNudge: false, dayGift: null, gift: null, bossRun: null, bossSeq: 0, bossKind: null };
 
 // --- Render ---
 

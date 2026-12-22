@@ -51,6 +51,11 @@
 // tap during its opening skips it (onDayGiftSkip).
 // The lab's decorations (BACKLOG B-252, lab.js): the player's record in
 // state.lab, which decorview.js draws around the TV on the play screen.
+// The first time (BACKLOG B-255): the gears the kid had as the lab screen
+// showed (onLab, lab.js afterSeen: the lab button glows for something new
+// to buy), the robot's point at the glowing lab button noted once
+// (armLabNudge) and the bench's ghost mitten ended by the kid's first tap
+// on a decoration (onLabTap, coach.js labCoach).
 
 import { state, setState, subscribe } from './state.js';
 import { renderScreens } from './screens.js';
@@ -72,13 +77,13 @@ import { renderBoost } from './boosttray.js';
 import { renderGallery } from './gallery.js';
 import { renderStageMap, nextCrate } from './stagemap.js';
 import { renderFlaps } from './flaps.js';
-import { renderRobot, renderTalk, idleWait, nudgeWait, pressWait, pressDue, wordKey, IDLE_MS } from './character.js';
+import { renderRobot, renderTalk, idleWait, nudgeWait, pressWait, pressDue, wordKey, IDLE_MS, labNudgeDue } from './character.js';
 import { stagesOf } from './stage.js';
 import { pickRound, makeWord, swapForStruggle } from './round.js';
 import { wordsFor as missedWords, record as recordMissed } from './missed.js';
 import { forTheme as progressFor, currentStage, record as recordProgress, load as loadProgress, stations, recordBoss, bossLossesOf } from './progress.js';
 import { load as loadPlayers, add as addPlayer, select as selectPlayer, markTutored } from './players.js';
-import { renderCoach, resetCoach, demoCoach } from './coach.js';
+import { renderCoach, resetCoach, followCoach, demoCoach, labCoach } from './coach.js';
 import { load as loadKeys, open as openTheme, record as recordKeys, isOpen, held as keysHeld } from './keys.js';
 import { load as loadSpares, record as recordBulbs, startBulbs, afterCheck, missKind, roundOver, BULBS } from './bulbs.js';
 import { renderLocks, padlock } from './locks.js';
@@ -106,6 +111,9 @@ import { save as saveLab, afterBuy, afterPlace, afterTakeDown, decorOf } from '.
 // the day's box (BACKLOG B-254): its gift, saved at the tap (onDayBox)
 import { open as openDay, boxState, giftFor, boxRand } from './daily.js';
 import { afterGive, notOwned } from './lab.js';
+// the first time (BACKLOG B-255): the gears seen in the lab, the robot's
+// point at the glowing lab button, the bench's mitten
+import { afterSeen, afterNudge, afterCoach } from './lab.js';
 import { addSpare } from './bulbs.js';
 import { renderDayBox, DAY_BOX } from './daybox.js';
 import { renderLab, benchTap, spotTarget } from './labview.js';
@@ -1786,10 +1794,12 @@ function onGalleryBack() {
 // --- The lab screen, the shop (BACKLOG B-253, labview.js) ---
 
 // Opened from the theme screen only (#lab-btn); Back returns there. The
-// preview ends with the screen.
+// preview ends with the screen. The gears the kid has now are seen (lab.js
+// afterSeen, BACKLOG B-255): the lab button glows again only when they
+// reach a decoration dearer than these.
 function onLab() {
     if (state.screen !== 'theme') return;
-    setState({ screen: 'lab', labPreview: null });
+    setState({ screen: 'lab', labPreview: null, lab: saveLab(afterSeen(state.lab, state.gears)) });
 }
 
 function onLabBack() {
@@ -1804,23 +1814,29 @@ function onLabBack() {
 // too few gears (labBroke one more: the dud latch and the counter's
 // flicker); an owned one put up or taken down (lab.js afterPlace,
 // afterTakeDown). Each but a preview ends the preview; a fast second tap
-// ('none') changes nothing.
+// ('none') changes nothing. While the bench's ghost mitten shows (coach.js
+// labCoach, BACKLOG B-255) the tap also ends it for good (lab.js
+// afterCoach), in the same setState.
 function onLabTap(id) {
     if (state.screen !== 'lab') return;
     const now = performance.now();
     const { kind } = benchTap(state.lab, state.gears, state.labPreview, id, now);
+    const lab = labCoach(state) ? afterCoach(state.lab) : state.lab;
+    const coached = lab !== state.lab ? { lab: saveLab(lab) } : {};
     if (kind === 'preview') {
-        setState({ labPreview: { id, at: now } });
+        setState({ ...coached, labPreview: { id, at: now } });
     } else if (kind === 'buy') {
         const gears = spendGears(decorOf(id).price);
-        if (gears === null) setState({ labPreview: null, labBroke: state.labBroke + 1 });
-        else setState({ labPreview: null, gears, lab: saveLab(afterBuy(state.lab, id)) });
+        if (gears === null) setState({ ...coached, labPreview: null, labBroke: state.labBroke + 1 });
+        else setState({ labPreview: null, gears, lab: saveLab(afterBuy(lab, id)) });
     } else if (kind === 'broke') {
-        setState({ labPreview: null, labBroke: state.labBroke + 1 });
+        setState({ ...coached, labPreview: null, labBroke: state.labBroke + 1 });
     } else if (kind === 'place') {
-        setState({ labPreview: null, lab: saveLab(afterPlace(state.lab, id)) });
+        setState({ labPreview: null, lab: saveLab(afterPlace(lab, id)) });
     } else if (kind === 'down') {
-        setState({ labPreview: null, lab: saveLab(afterTakeDown(state.lab, decorOf(id).spot)) });
+        setState({ labPreview: null, lab: saveLab(afterTakeDown(lab, decorOf(id).spot)) });
+    } else if (lab !== state.lab) {
+        setState(coached);
     }
 }
 
@@ -1876,6 +1892,19 @@ function armDayGift(s) {
     });
 }
 
+// --- The first time (BACKLOG B-255) ---
+
+// The robot's point at the lab button glowing for the first time
+// (character.js labNudgeDue, his labNudge moment): once per player, noted
+// (lab.js afterNudge) after the render that decided it (a microtask), so
+// his moment is played first and does not come again.
+function armLabNudge(s) {
+    if (!labNudgeDue(s)) return;
+    queueMicrotask(() => {
+        if (labNudgeDue(state)) setState({ lab: saveLab(afterNudge(state.lab)) });
+    });
+}
+
 // --- Wiring ---
 
 // The taps the boost tray hands back (boosttray.js), for the round's
@@ -1914,7 +1943,7 @@ subscribe(renderFeedback);    // after the card render: keys off its DOM (and th
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture
 subscribe((s) => renderPicture(s, winSound));   // after the TV: the picture's life once it has locked (BACKLOG B-221), its win (B-222; a word's own, B-228) and the win's sounds
 subscribe(renderControls);
-subscribe((s) => renderCoach(s, onDemoTap));   // after the card, the controls and the track: the ghost mitten finds the tiles, slots and dome (and a new game's demo: its bolts, B-237; the right gate's sign, B-241)
+subscribe((s) => renderCoach(s, onDemoTap));   // after the card, the controls and the track: the ghost mitten finds the tiles, slots and dome (and a new game's demo: its bolts, B-237; the right gate's sign, B-241; the first time, the day's box and the lab's bench, found 200 ms after their screen shows, B-255)
 subscribe((s) => renderRobot(s, peekLine));   // his idle peeks whisper (audio.js, B-224)
 subscribe(armPress);          // his press nudge, a while after every slot is filled (B-226)
 subscribe(armRun);            // the runner's rows: each one's pass and the next one (B-239)
@@ -1934,6 +1963,7 @@ subscribe(renderCelebrate);   // after the card and round-end renders: keys off 
 subscribe(renderCrate);       // after the stage map and the round end: a new game's crate over them (B-237)
 subscribe(armCrate);          // a game just unlocked: its crate starts
 subscribe(renderMenuRobot);   // after the theme cards, the stage map, the round end and the crate: the robot on the menu screens, placed by them (B-243)
+subscribe(armLabNudge);       // his point at the lab button glowing for the first time, noted once he has it (B-255)
 subscribe(renderMute);
 subscribe(renderMusic);
 subscribe(renderSound);       // the robot's clips (character.js's table) and the mute
@@ -2045,6 +2075,9 @@ window.addEventListener('resize', () => {
 // BACKLOG B-243): on a phone short enough that a menu screen scrolls, he
 // moves with what he stands by.
 window.addEventListener('scroll', () => renderMenuRobot(state), { passive: true, capture: true });
+// So does the first time's ghost mitten on the day's box or the lab's
+// bench (coach.js followCoach, BACKLOG B-255), its tap loop running on.
+window.addEventListener('scroll', followCoach, { passive: true, capture: true });
 
 // The picture's life (picture.js, BACKLOG B-221) and its win (B-222,
 // B-228) stop while the page is hidden; the life starts again when it

@@ -41,11 +41,15 @@
 // state, its sounds stopped). Reduced motion: no cogs and no flights, what
 // changed fades in (LAB_FX.fade), the same sounds, no reaction.
 //
+// It also lights the theme screen's lab button (#lab-btn, `is-new`: the
+// can-open card's amber pulse, game.css) while there is something new to
+// buy (lab.js newToBuy; BACKLOG B-255), on every render.
+//
 // It never mutates state. The pure part: RETAP_MS, LAB_FX, benchTap,
 // spotTarget, cogsFor, standsOf, changeOf, planOf and drawnBox; a Django
 // test runs them, and the subscriber with a stand-in DOM, through node.
 
-import { DECOR, SPOTS, decorOf, canBuy, clean } from './lab.js';
+import { DECOR, SPOTS, decorOf, canBuy, clean, newToBuy } from './lab.js';
 import { decorSvg } from './decor.js';
 import { renderDecor, spotStyle, cheerOf } from './decorview.js';
 import { cog, countText, showCount } from './cogs.js';
@@ -338,6 +342,8 @@ function draw(dom, state) {
 }
 
 export function renderLab(state, taps) {
+    const btn = document.getElementById('lab-btn');
+    if (btn) toggle(btn, 'is-new', newToBuy(state.lab, state.gears));
     const prev = last;
     const now = viewOf(state);
     last = now;
