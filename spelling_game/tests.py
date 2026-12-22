@@ -25391,3 +25391,430 @@ class FirstTimeTests(TestCase):
         row = row[:row.index('\n')]
         for phrase in ('lab button', 'happy eyes', 'a pop', '2.4 s', 'once per player'):
             self.assertIn(phrase, row, phrase)
+
+
+class SortTests(TestCase):
+    """The sorting bins' pure part (BACKLOG B-256, M8c; PROGRESSION.md
+    "Games"): static/js/sort.js. The numbers (SORT); no word in two themes'
+    data (a sorting round merges them, B-257); the bins (binThemes: fewer
+    than perTheme, words no longer in the data, the themes' order, maxBins);
+    the round (sortRound over 50 seeds on stand-in progress: null below
+    minThemes and when the round's theme has no bin, else 5 different solved
+    words, every bin a card, the round's theme first in turn, the same seed
+    the same round; a theme with none left skipped); the word (sortWord:
+    classic's shape plus its bin's fields); the transitions (drop per kind,
+    hintBin, revealSort), all through node; no transition changes the word
+    it is given; purity, nothing imports it yet; games.js playable with
+    minThemes on a stand-in table; and the docs."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    PRELUDE = """
+        const out = (v) => console.log(JSON.stringify(v));
+        // a seeded random (mulberry32), so the runs are the same every time
+        const seeded = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        let seq = 0;
+        const newId = () => `t${++seq}`;
+        const freeze = (o) => { Object.values(o).forEach((v) => { if (v && typeof v === 'object') freeze(v); }); return Object.freeze(o); };
+        // the words of THEMES' theme `name`, the first `n` (in its data's order)
+        const first = (name, n) => THEMES.find((t) => t.name === name).words.slice(0, n).map((w) => w.word);
+        const prog = (solved) => Object.fromEntries(Object.entries(solved).map(([name, words]) => [name, { solved: words, cleared: [], bosses: [], bossLosses: {} }]));
+        const count = (words) => words.reduce((n, w) => ({ ...n, [w.theme]: (n[w.theme] || 0) + 1 }), {});
+    """
+
+    def themes(self):
+        # state.themes as main.js loadThemes builds it: themes.json's order,
+        # each theme's words in its data file's order
+        index = json.loads((self.ROOT / 'static' / 'config' / 'themes.json').read_text())
+        out = []
+        for name, url in index.items():
+            data = json.loads((self.ROOT / url.lstrip('/')).read_text())
+            out.append({'name': name, 'words': [{'word': w, 'image': data[w].get('image')} for w in data], 'stages': []})
+        return out
+
+    def run_node(self, body, timeout=60):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            f"const S = await import('{(self.JS / 'sort.js').as_uri()}');"
+            f"const Rd = await import('{(self.JS / 'round.js').as_uri()}');"
+            f"const G = await import('{(self.JS / 'games.js').as_uri()}');"
+            f"const THEMES = {json.dumps(self.themes())};"
+            + self.PRELUDE + body
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=timeout)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    # A word on the rail for the transitions: cat (animals), the round's
+    # bins animals, transportation and food.
+    CAT = """
+        const BINS = ['animals', 'transportation', 'food'];
+        const catWord = () => S.sortWord({ word: 'cat', image: 'cat.webp', audio: 'cat.mp3' }, 'animals', BINS, newId);
+    """
+
+    # --- the table ---
+
+    def test_the_sort_table(self):
+        self.assertEqual(self.run_node("out(S.SORT);"), {'size': 5, 'perTheme': 3, 'minThemes': 2, 'maxBins': 4})
+
+    def test_no_word_is_in_two_themes_data(self):
+        # a sorting round merges the bin themes' data into state.data
+        # (BACKLOG B-257), so a word must name one entry and one bin
+        seen = {}
+        for theme in self.themes():
+            for entry in theme['words']:
+                self.assertNotIn(entry['word'], seen, f"{entry['word']}: {seen.get(entry['word'])} and {theme['name']}")
+                seen[entry['word']] = theme['name']
+        self.assertGreater(len(seen), 100)
+        self.assertEqual(len({t['name'] for t in self.themes()}), 4)
+
+    # --- the bins ---
+
+    def test_bin_themes(self):
+        res = self.run_node(
+            "const five = THEMES.map((t) => ({ name: t.name, words: t.words.map((w) => w.word) })).concat([{ name: 'toys', words: ['ball', 'kite', 'yoyo'] }]);"
+            "const all5 = { animals: first('animals', 3), transportation: first('transportation', 3), food: first('food', 3), home: first('home', 3), toys: ['ball', 'kite', 'yoyo'] };"
+            "out(["
+            # fewer than perTheme: food's 2 are not enough
+            "  S.binThemes(prog({ animals: first('animals', 3), food: first('food', 2) }), THEMES),"
+            # words the data no longer has do not count, nor a word twice
+            "  S.binThemes(prog({ animals: [...first('animals', 2), 'unicorn'], food: [...first('food', 2), first('food', 1)[0]], home: first('home', 4) }), THEMES),"
+            # the themes' order (the theme screen's), not the progress's
+            "  S.binThemes(prog({ home: first('home', 3), food: first('food', 5), transportation: first('transportation', 3), animals: first('animals', 9) }), THEMES),"
+            # at most maxBins: the first four in the themes' order
+            "  S.binThemes(prog(all5), five), S.binThemes(prog(all5), [five[4], ...five.slice(0, 4)]),"
+            # a theme's words as names or as state.themes' { word, image }
+            "  S.binThemes(prog({ toys: ['ball', 'kite', 'yoyo'] }), [five[4]]),"
+            # a word of another theme in a theme's solved does not count there
+            "  S.binThemes(prog({ animals: [...first('animals', 2), first('food', 1)[0]] }), THEMES),"
+            # nothing to read: no bins
+            "  S.binThemes(null, THEMES), S.binThemes({}, THEMES), S.binThemes(prog({ animals: first('animals', 5) }), null),"
+            "  S.binThemes({ animals: null, food: { solved: 'jam' } }, THEMES),"
+            # a broken theme entry is skipped; a name twice counts once
+            "  S.binThemes(prog({ animals: first('animals', 3), food: first('food', 3) }), [null, { words: [] }, THEMES[0], THEMES[0], THEMES[2]]),"
+            "]);")
+        (few, gone, order, max5, max5_moved, names, other, none1, none2, none3, junk, broken) = res
+        self.assertEqual(few, ['animals'])
+        self.assertEqual(gone, ['home'])
+        self.assertEqual(order, ['animals', 'transportation', 'food', 'home'])
+        self.assertEqual(max5, ['animals', 'transportation', 'food', 'home'])
+        self.assertEqual(max5_moved, ['toys', 'animals', 'transportation', 'food'])
+        self.assertEqual(names, ['toys'])
+        self.assertEqual(other, [])
+        self.assertEqual([none1, none2, none3, junk], [[], [], [], []])
+        self.assertEqual(broken, ['animals', 'food'])
+
+    # --- the round ---
+
+    def test_sort_round_is_null_below_min_themes_or_without_the_rounds_bin(self):
+        res = self.run_node(
+            "const two = prog({ animals: first('animals', 3), food: first('food', 3), home: first('home', 2) });"
+            "const fails = [];"
+            "for (let s = 1; s <= 50; s++) {"
+            "  const r = () => { throw new Error('no draw expected'); };"
+            "  for (const [p, theme] of [[prog({}), 'animals'], [prog({ animals: first('animals', 9) }), 'animals'],"
+            "      [prog({ animals: first('animals', 9), food: first('food', 2) }), 'animals'], [two, 'home'], [two, 'transportation'], [two, 'nope'], [two, null]]) {"
+            "    if (S.sortRound(p, THEMES, theme, r) !== null) fails.push([s, theme]);"
+            "  }"
+            "}"
+            "out([fails, S.sortRound(two, THEMES, 'animals', seeded(1)) !== null, S.sortRound(two, null, 'animals', seeded(1))]);")
+        fails, ok, no_themes = res
+        self.assertEqual(fails, [])
+        self.assertTrue(ok)
+        self.assertIsNone(no_themes)
+
+    def test_sort_round_over_50_seeds(self):
+        # 2 bins (the least case: 6 words), 3 bins, 4 bins, each with each
+        # bin as the round's theme: 5 different solved words of the bin
+        # themes, each with its own theme, every bin a card, the round's
+        # theme first in turn (2 bins: 3 and 2; 3 bins: 2, 2 and 1; 4 bins:
+        # 2, 1, 1 and 1), the same seed the same round
+        res = self.run_node(
+            "const cases = {"
+            "  two: prog({ animals: first('animals', 3), food: first('food', 3), home: first('home', 2) }),"
+            "  three: prog({ animals: first('animals', 12), transportation: first('transportation', 4), food: first('food', 3) }),"
+            "  four: prog({ animals: first('animals', 5), transportation: first('transportation', 3), food: first('food', 8), home: first('home', 30) }),"
+            "};"
+            "const bad = []; const shapes = {}; const words = {}; const seconds = {}; const leads = new Set(); let rounds = 0;"
+            "for (const [label, p] of Object.entries(cases)) {"
+            "  const bins = S.binThemes(p, THEMES);"
+            "  for (const theme of bins) for (let s = 1; s <= 50; s++) {"
+            "    const r = S.sortRound(p, THEMES, theme, seeded(s * 7 + theme.length));"
+            "    const f = [];"
+            "    if (JSON.stringify(r) !== JSON.stringify(S.sortRound(p, THEMES, theme, seeded(s * 7 + theme.length)))) f.push('seed');"
+            "    if (JSON.stringify(r.bins) !== JSON.stringify(bins)) f.push('bins');"
+            "    if (r.words.length !== 5) f.push('size ' + r.words.length);"
+            "    if (new Set(r.words.map((w) => w.word)).size !== r.words.length) f.push('twice');"
+            "    for (const w of r.words) {"
+            "      const t = THEMES.find((x) => x.name === w.theme);"
+            "      if (!bins.includes(w.theme) || !p[w.theme].solved.includes(w.word) || !t.words.some((x) => x.word === w.word)) f.push('word ' + w.word);"
+            "      if (Object.keys(w).sort().join() !== 'theme,word') f.push('keys');"
+            "    }"
+            "    const n = count(r.words);"
+            "    if (bins.some((b) => !n[b])) f.push('a bin with no card');"
+            "    const others = bins.filter((b) => b !== theme).map((b) => n[b] || 0);"
+            "    shapes[label + ':' + theme] = shapes[label + ':' + theme] || new Set();"
+            "    shapes[label + ':' + theme].add([n[theme], ...others.sort((a, b) => b - a)].join(' '));"
+            "    if (label === 'three') seconds[theme] = (seconds[theme] || new Set()).add(bins.find((b) => b !== theme && n[b] === 2));"
+            "    r.words.forEach((w) => { words[w.theme] = (words[w.theme] || new Set()).add(w.word); });"
+            "    leads.add(r.words[0].theme);"
+            "    if (f.length) bad.push([label, theme, s, f]);"
+            "    rounds += 1;"
+            "  }"
+            "}"
+            "out([rounds, bad.slice(0, 10), Object.fromEntries(Object.entries(shapes).map(([k, v]) => [k, [...v]])),"
+            " Object.fromEntries(Object.entries(words).map(([k, v]) => [k, v.size])),"
+            " Object.fromEntries(Object.entries(seconds).map(([k, v]) => [k, [...v].sort()])), [...leads].sort()]);", timeout=120)
+        rounds, bad, shapes, words, seconds, leads = res
+        self.assertEqual(rounds, (2 + 3 + 4) * 50)
+        self.assertEqual(bad, [])
+        # the round's theme first, then the others in turn
+        self.assertEqual(shapes, {
+            'two:animals': ['3 2'], 'two:food': ['3 2'],
+            'three:animals': ['2 2 1'], 'three:transportation': ['2 2 1'], 'three:food': ['2 2 1'],
+            'four:animals': ['2 1 1 1'], 'four:transportation': ['2 1 1 1'], 'four:food': ['2 1 1 1'], 'four:home': ['2 1 1 1'],
+        })
+        # the others' turn order is random: either other theme of three gets the second card
+        self.assertEqual(seconds, {'animals': ['food', 'transportation'], 'transportation': ['animals', 'food'],
+                                   'food': ['animals', 'transportation']})
+        # each turn a random word of the theme: every solved word comes over the seeds
+        self.assertEqual(words, {'animals': 12, 'transportation': 4, 'food': 8, 'home': 30})
+        # the words shuffled: any theme's card may come first
+        self.assertEqual(leads, ['animals', 'food', 'home', 'transportation'])
+
+    def test_a_theme_with_none_left_is_skipped(self):
+        # with more cards than the round's theme has words (SORT.size raised
+        # for the test), its turns are skipped and the others go on; with
+        # more than all of them have, the round has them all
+        res = self.run_node(
+            "const p = prog({ animals: first('animals', 3), food: first('food', 6) });"
+            "const size = S.SORT.size;"
+            "S.SORT.size = 8; const eight = S.sortRound(p, THEMES, 'animals', seeded(2));"
+            "S.SORT.size = 20; const all = S.sortRound(p, THEMES, 'animals', seeded(2));"
+            "S.SORT.size = size;"
+            "out([count(eight.words), eight.words.length, new Set(eight.words.map((w) => w.word)).size, count(all.words), all.words.length, S.SORT.size]);")
+        self.assertEqual(res, [{'animals': 3, 'food': 5}, 8, 8, {'animals': 3, 'food': 6}, 9, 5])
+
+    # --- the word ---
+
+    def test_the_word_keeps_classics_shape(self):
+        res = self.run_node(
+            "const entry = { word: 'helicopter', image: 'h.webp', audio: 'h.mp3', break: 4 };"
+            "const bins = ['animals', 'transportation'];"
+            "const w = S.sortWord(entry, 'transportation', bins, newId);"
+            "const c = Rd.makeWord(entry, 'long', newId, seeded(1));"
+            "const v = S.sortWord(entry, 'transportation', bins, newId);"
+            "out([Object.keys(c).filter((k) => !(k in w)), Object.keys(w).filter((k) => !(k in c)),"
+            " [w.word, w.image, w.audio, w.break, w.tray, w.placed, w.status, w.rightAtCheck, w.justPulled, w.filledOnce, w.boosts, w.misses],"
+            " [w.sort, w.theme, w.bins, w.bin, w.held, w.hint, w.tried],"
+            " [w.bins !== bins, typeof w.card, w.card !== v.card],"
+            " S.sortWord({ word: 'kangaroo' }, 'animals', bins, newId).break, S.sortWord({ word: 'cat', break: 2 }, 'animals', null, newId).bins]);")
+        missing, added, fields, own, ids, brk, no_bins = res
+        self.assertEqual(missing, [])
+        self.assertEqual(sorted(added), ['bin', 'bins', 'card', 'held', 'hint', 'misses', 'sort', 'theme', 'tried'])
+        # no bench and slots that never fill: nothing reads it as spelled
+        self.assertEqual(fields, ['helicopter', 'h.webp', 'h.mp3', 4, [], [None] * 10, 'playing', None, False, [False] * 10, 0, 0])
+        self.assertEqual(own, [True, 'transportation', ['animals', 'transportation'], None, True, False, []])
+        self.assertEqual(ids, [True, 'string', True])        # its own copy of the bins; a fresh card id per word
+        self.assertIsNone(brk)
+        self.assertEqual(no_bins, [])
+
+    # --- the transitions ---
+
+    def test_drop_per_kind(self):
+        res = self.run_node(
+            self.CAT +
+            "const w = catWord();"
+            "const right = S.drop(w, 'animals');"
+            "const wrong = S.drop(w, 'food');"
+            "const again = S.drop(wrong.current, 'transportation');"
+            "const late = S.drop(again.current, 'animals');"
+            "const view = (x) => [x.kind, x.current.status, x.current.bin, x.current.held, x.current.tried, x.current.misses, x.current.hint];"
+            "out(["
+            "  view(right), right.current.placed, right.current.card === w.card,"
+            "  view(wrong), view(again), view(late),"
+            # a bin that is not one of the round's (home has no bin here), or none
+            "  ['home', 'nope', null, undefined, 0].map((b) => { const n = S.drop(w, b); return [n.kind, n.current === w]; }),"
+            # a second drop after the answer is none: a right drop not settled yet, correct, revealed
+            "  [right.current, { ...right.current, status: 'correct' }, late.current, S.revealSort(wrong.current), { ...w, status: 'stuck' }]"
+            "   .map((c) => ['animals', 'food'].map((b) => { const n = S.drop(c, b); return [n.kind, n.current === c]; })),"
+            # not a sorting word: a classic word, nothing
+            "  [Rd.makeWord({ word: 'cat' }, 1, newId), null].map((c) => { const n = S.drop(c, 'animals'); return [n.kind, n.current === c]; }),"
+            "]);")
+        right, placed, card, wrong, again, late, outside, answered, classic = res
+        # right: in its bin, the picture no longer held; the status left to main.js
+        self.assertEqual(right, ['right', 'playing', 'animals', False, [], 0, False])
+        self.assertEqual(placed, [None] * 3)
+        self.assertTrue(card)
+        # wrong: back on the rail, the bin noted; main.js counts the miss and the bulb
+        self.assertEqual(wrong, ['wrong', 'wrong', None, True, ['food'], 0, False])
+        # a drop is taken while 'wrong' too
+        self.assertEqual(again, ['wrong', 'wrong', None, True, ['food', 'transportation'], 0, False])
+        # a right drop after a wrong one: the status stays as main.js left it
+        self.assertEqual(late, ['right', 'wrong', 'animals', False, ['food', 'transportation'], 0, False])
+        self.assertEqual(outside, [['none', True]] * 5)
+        self.assertEqual(answered, [[['none', True], ['none', True]]] * 5)
+        self.assertEqual(classic, [['none', True], ['none', True]])
+
+    def test_hint_bin(self):
+        res = self.run_node(
+            self.CAT +
+            "const w = catWord();"
+            "const wrong = S.drop(w, 'food').current;"
+            "const h = S.hintBin(wrong);"
+            "const right = S.drop(h, 'animals').current;"
+            "out([[wrong.hint, h.hint, h.status, h.bin, h.held, h.tried], S.hintBin(h) === h, S.drop(h, 'transportation').current.hint,"
+            " [right.hint, right.bin], S.hintBin(S.drop(w, 'animals').current).hint, S.hintBin({ ...w, status: 'revealed' }).hint, S.hintBin(w).hint]);")
+        self.assertEqual(res, [[False, True, 'wrong', None, True, ['food']], True, True, [True, 'animals'], False, False, True])
+
+    def test_reveal_sort(self):
+        res = self.run_node(
+            self.CAT +
+            "const w = catWord();"
+            "const wrong = { ...S.hintBin(S.drop(w, 'food').current), misses: 3 };"
+            "const r = S.revealSort(wrong);"
+            "const right = S.drop(w, 'animals').current;"
+            "out(["
+            "  [r.status, r.bin, r.held, r.hint, r.tried, r.misses, r.placed, r.card === w.card],"
+            "  [S.drop(r, 'animals').kind, S.drop(r, 'food').kind, S.hintBin(r) === r, S.revealSort(r) === r],"
+            "  [S.revealSort(right) === right, S.revealSort({ ...w, status: 'correct' }).status, S.revealSort({ ...w, status: 'correct' }).bin],"
+            # the last bulb gone before the word's third miss: the same reveal; and straight from the rail
+            "  S.revealSort(S.drop(w, 'transportation').current).bin, [S.revealSort(w).status, S.revealSort(w).bin, S.revealSort(w).held],"
+            "]);")
+        revealed, after, answered, last_bulb, plain = res
+        self.assertEqual(revealed, ['revealed', 'animals', False, True, ['food'], 3, [None] * 3, True])
+        self.assertEqual(after, ['none', 'none', True, True])
+        self.assertEqual(answered, [True, 'correct', None])
+        self.assertEqual(last_bulb, 'animals')
+        self.assertEqual(plain, ['revealed', 'animals', False])
+
+    def test_the_transitions_never_change_the_word_they_are_given(self):
+        res = self.run_node(
+            self.CAT +
+            "const words = [];"
+            "let cur = freeze(catWord()); words.push(cur);"
+            "cur = freeze(S.drop(cur, 'food').current); words.push(cur);"
+            "cur = freeze(S.hintBin(cur)); words.push(cur);"
+            "cur = freeze(S.drop(cur, 'transportation').current); words.push(cur);"
+            "words.push(freeze(S.drop(cur, 'animals').current));"
+            "words.push(freeze(S.revealSort(cur)));"
+            "const before = words.map((w) => JSON.stringify(w));"
+            "for (const w of words) {"
+            "  ['animals', 'transportation', 'food', 'home', null].forEach((b) => S.drop(w, b));"
+            "  S.hintBin(w); S.revealSort(w); S.hintBin(S.drop(w, 'food').current); S.revealSort(S.drop(w, 'food').current);"
+            "}"
+            # sortRound and binThemes leave the progress and the themes as they are
+            "const p = freeze(prog({ animals: first('animals', 4), food: first('food', 3) }));"
+            "const themes = freeze(JSON.parse(JSON.stringify(THEMES)));"
+            "const pBefore = JSON.stringify(p), tBefore = JSON.stringify(themes);"
+            "S.binThemes(p, themes); S.sortRound(p, themes, 'animals', seeded(1)); S.sortRound(p, themes, 'food', seeded(2));"
+            "const bins = freeze(['animals', 'food']); S.sortWord({ word: 'cat' }, 'animals', bins, newId);"
+            "out([words.every((w, i) => JSON.stringify(w) === before[i]), JSON.stringify(p) === pBefore, JSON.stringify(themes) === tBefore,"
+            " Object.isFrozen(words[1].tried), words.length]);")
+        self.assertEqual(res, [True, True, True, True, 6])
+
+    def test_sort_js_is_pure_and_nothing_imports_it_yet(self):
+        code = self.code('sort.js')
+        for word in ('document', 'window', 'localStorage', 'setState', 'state.', 'Math.random()', 'gsap', 'console.',
+                     'performance', 'Date', 'setTimeout', 'requestAnimationFrame', 'fetch'):
+            self.assertNotIn(word, code, word)
+        self.assertNotRegex(code, r'\n(let|var) ')
+        self.assertEqual(re.findall(r'^import .*$', code, flags=re.M), [
+            "import { shuffle } from './round.js';",
+            "import { isBreak } from './layout.js';",
+        ])
+        for name in ('SORT', 'binThemes', 'sortRound', 'sortWord', 'drop', 'hintBin', 'revealSort'):
+            self.assertRegex(code, rf'export (const|function) {name}\b', name)
+        # BACKLOG B-257 wires it (main.js PLAYS.sort, sortview.js); nothing
+        # imports it before then, and the page does not load it
+        users = sorted(p.name for p in self.JS.glob('*.js') if re.search(r"sort\.js'", p.read_text()))
+        self.assertEqual(users, [])
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        self.assertNotIn('sort.js', html)
+        # and no game plays it yet: the sorting bins' row comes with B-257
+        self.assertEqual(self.run_node("out(G.GAMES.map((g) => g.id));"), ['classic', 'runner', 'screw'])
+
+    # --- games.js: playable with minThemes ---
+
+    def test_playable_with_min_themes(self):
+        # a stand-in table: the sorting bins' numbers (B-257 adds the real
+        # row), a 'solved' game with minThemes and no perTheme (1), a
+        # 'solved' game with minWords only, a 'round' game with a minThemes
+        # it does not read
+        res = self.run_node(
+            "const TABLE = ["
+            "  { id: 'classic', unlockStage: 1, spelling: true, words: 'round' },"
+            "  { id: 'bins', unlockStage: 4, spelling: false, words: 'solved', minWords: 6, minThemes: 2, perTheme: 3 },"
+            "  { id: 'pairs', unlockStage: 4, spelling: false, words: 'solved', minWords: 2, minThemes: 2 },"
+            "  { id: 'merge', unlockStage: 6, spelling: false, words: 'solved', minWords: 6 },"
+            "  { id: 'gates', unlockStage: 2, spelling: false, words: 'round', minThemes: 9 },"
+            "];"
+            "const ALL = TABLE.map((g) => g.id);"
+            "const pl = (solved, themes) => G.playable(ALL, prog(solved), TABLE, themes);"
+            "out(["
+            "  pl({}), pl({}, THEMES),"
+            # one theme with 6: minWords met, one theme only
+            "  pl({ animals: first('animals', 6) }), pl({ animals: first('animals', 6) }, THEMES),"
+            # two themes of 3: the bins play
+            "  pl({ animals: first('animals', 3), food: first('food', 3) }), pl({ animals: first('animals', 3), food: first('food', 3) }, THEMES),"
+            # 4 and 2: six words but one theme of 3
+            "  pl({ animals: first('animals', 4), food: first('food', 2) }, THEMES),"
+            # a word the data no longer has counts only without `themes`
+            "  pl({ animals: [...first('animals', 2), 'unicorn'], food: first('food', 3) }),"
+            "  pl({ animals: [...first('animals', 2), 'unicorn'], food: first('food', 3) }, THEMES),"
+            # a theme of the progress that is not in `themes` counts nothing with `themes`
+            "  pl({ animals: first('animals', 3), toys: ['ball', 'kite', 'yoyo'] }),"
+            "  pl({ animals: first('animals', 3), toys: ['ball', 'kite', 'yoyo'] }, THEMES),"
+            # a word twice counts once
+            "  pl({ animals: first('animals', 3), food: [...first('food', 2), first('food', 1)[0]] }),"
+            # minWords still holds: two themes of 3 but fewer than 20 words
+            "  G.playable(['bins'], prog({ animals: first('animals', 3), food: first('food', 3) }), [{ ...TABLE[1], minWords: 20 }], THEMES),"
+            # every caller from before: the third and fourth arguments optional
+            "  G.playable(['classic', 'runner', 'screw', 'nope'], prog({ animals: first('animals', 3) })),"
+            "  G.playable(ALL, prog({ animals: first('animals', 3), food: first('food', 3) }), TABLE),"
+            "  G.playable(ALL, prog({ animals: first('animals', 3), food: first('food', 3) }), TABLE, null),"
+            "]);")
+        (none, none_t, one, one_t, two, two_t, four_two, gone, gone_t, other, other_t, twice, few_words, old, three_args,
+         null_themes) = res
+        self.assertEqual(none, ['classic', 'gates'])
+        self.assertEqual(none_t, ['classic', 'gates'])
+        self.assertEqual(one, ['classic', 'merge', 'gates'])
+        self.assertEqual(one_t, ['classic', 'merge', 'gates'])
+        self.assertEqual(two, ['classic', 'bins', 'pairs', 'merge', 'gates'])
+        self.assertEqual(two_t, ['classic', 'bins', 'pairs', 'merge', 'gates'])
+        self.assertEqual(four_two, ['classic', 'pairs', 'merge', 'gates'])
+        self.assertEqual(gone, ['classic', 'bins', 'pairs', 'merge', 'gates'])
+        self.assertEqual(gone_t, ['classic', 'pairs', 'merge', 'gates'])
+        self.assertEqual(other, ['classic', 'bins', 'pairs', 'merge', 'gates'])
+        self.assertEqual(other_t, ['classic', 'merge', 'gates'])
+        self.assertEqual(twice, ['classic', 'pairs', 'gates'])
+        self.assertEqual(few_words, [])
+        self.assertEqual(old, ['classic', 'runner', 'screw'])
+        self.assertEqual(three_args, ['classic', 'bins', 'pairs', 'merge', 'gates'])
+        self.assertEqual(null_themes, three_args)
+
+    # --- the docs ---
+
+    def test_docs(self):
+        progression = (self.ROOT / 'PROGRESSION.md').read_text()
+        games = ' '.join(progression[progression.index('## Games'):progression.index('## Repetition and stickers')].split())
+        for phrase in ('**The sorting bins** (M8c, B-256', 'a recognition game', 'no picture', 'the TV is off',
+                       "its theme's bin", 'solved at least 3 of its words that its data still has', 'at least 2 such themes',
+                       'one theme at a time in turn', "starting with the round's theme", 'every bin gets at least one card',
+                       'a wrong check, as in classic', 'glows amber', 'the card flies into the right bin by itself',
+                       'no lever, no check press and no boosts', 'a miss of its own theme', 'no struggle swap',
+                       "the round's theme has none, that round is classic", '(`SORT`)', '`size` 5', '`perTheme` 3',
+                       '`minThemes` 2', '`maxBins` 4'):
+            self.assertIn(phrase, games, phrase)
+        claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
+        for phrase in ("- `sort.js` is the sorting bins' pure part (B-256", '`SORT`', '`binThemes(progress, themes)`',
+                       '`sortRound(progress, themes, theme, rand)`', '`sortWord(entry, theme, bins, newId)`', '`drop(current, bin)`',
+                       '`hintBin(current)`', '`revealSort(current)`', 'nothing imports it until B-257', '50 seeds',
+                       '`playable(ids, progress, games, themes)`', '`minThemes`', '`perTheme`'):
+            self.assertIn(phrase, claude, phrase)
