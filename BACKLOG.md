@@ -1309,6 +1309,7 @@ Planned by Claude on 2026-12-19 (ROADMAP.md). This is ROADMAP's M11. The block a
     - `box-ready-640.png` at 360x640;
     - the page's scroll size during the moment, read on every frame, stated.
     - Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/155
 
 ### B-255 The first time: the box, the lab button and the bench show themselves
 - why: the kids can't read, so the first box, the first decoration they can afford and the lab's two taps to buy must show themselves without words, as a new game's demo does (B-237, B-241; ROADMAP M11).
