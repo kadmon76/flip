@@ -25,7 +25,9 @@ import { stations } from './progress.js';
 // (unlocked); `spelling`: its words count toward clearing a stage;
 // `words`: 'round', the round's words (round.js pickRound), or 'solved',
 // the player's solved words across themes, played only with `minWords` of
-// them at least (playable).
+// them at least and, when the row has `minThemes`, with `minThemes`
+// themes of `perTheme` solved words each at least (playable; BACKLOG
+// B-256, the sorting bins' row comes with B-257).
 // With the runner built (BACKLOG B-239) the screw puzzle opens at stage 3,
 // as M8's table has it; a player who already has it keeps it (unlocked's
 // `had`).
@@ -99,16 +101,46 @@ function solvedCount(progress) {
     return Object.values(all).reduce((n, t) => n + (t && Array.isArray(t.solved) ? new Set(t.solved).size : 0), 0);
 }
 
+// A theme's word name from its `words` entry (state.themes' `{ word,
+// image }`, or a name), else null.
+const nameOf = (w) => (typeof w === 'string' ? w : w && typeof w.word === 'string' ? w.word : null);
+
+// The themes with at least `perTheme` solved words (progress.js `solved`,
+// each word once): with `themes` (state.themes, [{ name, words }]) given,
+// only the themes of `themes`, counting only the words a theme's `words`
+// still has; without it, every theme of `progress`, counting all its
+// solved words (BACKLOG B-256; sort.js binThemes, without its maxBins).
+function themesWith(progress, perTheme, themes) {
+    const all = progress && typeof progress === 'object' ? progress : {};
+    const solvedOf = (name) => [...new Set(all[name] && Array.isArray(all[name].solved) ? all[name].solved : [])];
+    if (!Array.isArray(themes)) return Object.keys(all).filter((name) => solvedOf(name).length >= perTheme).length;
+    const seen = new Set();
+    return themes.filter((t) => {
+        if (!t || typeof t.name !== 'string' || seen.has(t.name)) return false;
+        seen.add(t.name);
+        const words = new Set((Array.isArray(t.words) ? t.words : []).map(nameOf));
+        return solvedOf(t.name).filter((w) => words.has(w)).length >= perTheme;
+    }).length;
+}
+
 // The unlocked games of `ids` that can play now: a game whose words are
 // the solved words ('solved') is left out while the player has fewer than
 // its `minWords` solved words across themes (that round is another game,
-// classic at least). Unknown ids are left out.
-export function playable(ids, progress, games = GAMES) {
+// classic at least), and, when its row has `minThemes` (BACKLOG B-256, the
+// sorting bins), while fewer than `minThemes` themes have its `perTheme`
+// solved words each (1 when the row has none), counting only the words a
+// theme still has when `themes` (state.themes, [{ name, words }]) is given.
+// Unknown ids are left out.
+export function playable(ids, progress, games = GAMES, themes = null) {
     const solved = solvedCount(progress);
     return (Array.isArray(ids) ? ids : []).filter((id) => {
         const game = gameOf(id, games);
         if (!game) return false;
-        return game.words !== 'solved' || solved >= (Number.isFinite(game.minWords) ? game.minWords : Infinity);
+        if (game.words !== 'solved') return true;
+        if (solved < (Number.isFinite(game.minWords) ? game.minWords : Infinity)) return false;
+        if (!Number.isFinite(game.minThemes)) return true;
+        const perTheme = Number.isFinite(game.perTheme) ? game.perTheme : 1;
+        return themesWith(progress, perTheme, themes) >= game.minThemes;
     });
 }
 

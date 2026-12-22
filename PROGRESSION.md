@@ -181,7 +181,9 @@ and build order is not unlock order):
   random, never the same one as the round before (with only that one,
   the round is classic). With only classic unlocked, every round is
   classic. A game playing the solved words is left out while the player
-  has fewer than its `minWords` solved words. The first word's tutorial
+  has fewer than its `minWords` solved words, and one with `minThemes`
+  (the sorting bins, B-256) while fewer than that many themes have its
+  `perTheme` solved words each. The first word's tutorial
   is always classic. The last round's game is kept per player
   (`lastgame.js`), so the rules hold across reloads. Both shares are
   starting values to tune in play.
@@ -270,6 +272,45 @@ and build order is not unlock order):
   picture's lock to the word's first row, `gapMs` 900 from a row passing
   him to the next, `slideMs` 180 for his slide between lanes, and
   `runnerX` 0.22, his place across the track.
+- **The sorting bins** (M8c, B-256; `sort.js`, its rules; its play screen
+  is B-257's, and no round plays it until then; it opens at stage 4). It
+  is a recognition game: a word card comes with no picture, and the kid
+  reads it and puts it in its theme's bin. While a card waits the TV is
+  off (the picture would give the answer away). The card slides onto the
+  rail (there are no slots), and the bins stand in one row in the bench's
+  place, each with its theme's picture on its label and a lamp: 2 to 4
+  bins, in the theme screen's order, so each bin keeps its place from
+  round to round. A theme gets a bin when the player has solved at least 3
+  of its words that its data still has; the game plays only with at least
+  2 such themes (`games.js` `playable`, `minThemes`), and its crate comes
+  only once it is both unlocked and playable. A sorting round needs a bin
+  for the round's theme: when the round's theme has none, that round is
+  classic. The round's 5 cards are solved words of the bin themes, taken
+  one theme at a time in turn, starting with the round's theme (the others
+  in a random order): a random solved word from each, then shuffled, so
+  every bin gets at least one card (2 bins: 3 and 2; 4 bins: 2, 1, 1 and
+  1). The kid drags the card into a bin, or taps a bin and the card flies
+  there; let go outside a bin, it slides back onto the rail, which counts
+  as nothing. The right bin answers the word: the card stands in the bin
+  and its lamp lights teal, the TV tunes in to the word's picture, and at
+  its lock the word is correct (the TV's win, the robot's Correct moment,
+  the gears) and the dome goes on to the next word; the cards sorted stay
+  in their bins for the rest of the round. Another bin is a wrong check,
+  as in classic: the card springs back onto the rail and the bin's lamp
+  flashes red, a bulb off and one of the word's own misses. On the word's
+  second miss the right bin's label glows amber (his hint) and the robot
+  points at it; on its third, or when the round's last bulb goes off, the
+  card flies into the right bin by itself, the TV tunes in, and the word
+  is revealed (missed). The speaker plays the word, as ever. It has no
+  lever, no check press and no boosts, and the robot's Picture shown and
+  its Hebrew guess are left out (the guess would say what the card
+  means). A word sorted wrong is a miss of its own theme (it comes back in
+  a spelling round of that theme); a word sorted right stays missed if it
+  was. There is no struggle swap: the cards are words the kid has already
+  spelled. Its numbers are starting values to tune in play (`SORT`):
+  `size` 5, the round's cards; `perTheme` 3, the solved words a theme
+  needs for a bin; `minThemes` 2, the bins a round needs at least; and
+  `maxBins` 4, the bins at most.
 - **A new game** (B-237; `newgame.js`). When a game unlocks (a boss won, or a round's end), the next stage map or round end the kid sees opens with its crate: about 2 s, the robot excited, the game's icon flying to the shelf of game icons under the stage map's picture; a tap skips it. The player's first round of a game with a demo (the screw puzzle; the runner, B-241) shows it on its first word with the ghost mitten (on the screw puzzle, B-248, its round serves first a word with 4 or more letters to place, and the mitten taps a plain bolt, the word's first letter, a later letter of the word, which goes to the tray, and then the next letter, which goes in as the tray's letter snaps in after it, then lets the kid go on; no tap of the mitten fills the word's last slot, so on a word with fewer letters to place it stops sooner and the kid's tap finishes it; on the runner the first row waits at the track's right edge while it taps the right gate's sign, until the kid taps a lane, and the robot points at that gate), and that word's first wrong pass costs no bulb (on the screw puzzle its first letter in the tray does not cost the word its sticker). Each is kept once per player (`flip.newgame.v1`); a player who had the game before B-237 gets both once, and one who played the runner before B-241 gets its demo once.
 
 ## Repetition and stickers

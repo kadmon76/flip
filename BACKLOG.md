@@ -1408,6 +1408,7 @@ Planned by Claude on 2026-12-22 (ROADMAP.md). M9, the music machine, comes first
   - **The table.**
     - games.js `GAMES` gets `{ id: 'sort', unlockStage: 4, spelling: false, words: 'solved', minWords: 6, minThemes: 2, perTheme: 3 }` (the numbers are sort.js `SORT`'s), and `NO_BOOSTS` gets `'sort'`.
     - newgame.js `newGames` and `nextGame` count a game only once it is playable (games.js `playable`; for `nextGame`, with the progress after the boss). So the sort crate, and the sealed crate on the next station's bulb (B-244), wait until the kid can play it.
+    - main.js `startRound` and newgame.js `newGames`/`nextGame` pass `state.themes` to games.js `playable`, and a test checks that `playable(['sort'], p, GAMES, themes)` agrees with sort.js `binThemes(p, themes).length >= SORT.minThemes` over stand-in progress (B-256 counts the bins in both modules).
     - The sort icon for the shelf and the crate, drawn in code (gameicons.js `ICONS.sort`): a small wooden bin with brass corners and a blank cream card dropping into it, three ink dashes on the card, no letters.
   - **The round.** main.js `startRound`, on `'sort'`:
     - calls sort.js `sortRound(state.progress, state.themes, name, Math.random)`; null plays classic (as the screw puzzle's `fitRound`);
