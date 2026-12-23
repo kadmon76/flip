@@ -3831,3 +3831,127 @@ Append-only. One entry per choice an agent made without asking (per ask-rule).
 ## 2026-12-23 — The B-257 review's housekeeping lines applied (B-257)
 - chose: the reviewer passed B-257 and gave two [housekeeping] lines, applied verbatim by the orchestrator to CLAUDE.md: the feedback.js bullet's "which runnerview.js draws from state (on a runner word feedback.js plays only the bulb flicker and the TV static)" now reads "(on a runner word, and on a sorting word (B-257), feedback.js plays only the bulb flicker and the TV static)"; the sortview.js bullet's "The TV is off while the card waits (card.js `tv-off` from the word's `held`; tv.js holds its tune-in)." gains ", and card.js shows no slots on a sorting word." before its full stop. No [judgment] suggestions. `manage.py test`: 994 tests, OK.
 - reversible: yes.
+
+## 2026-12-23 — The sorting bins' feel: copies, holds and the bin's lip (B-258)
+- chose: new `sortfx.js`, a subscriber right after sortview.js in main.js, with the render cache `last` (its `fxView`: the round, the word's key `<roundsStarted>:<index>:<card>`, its bin, its status, how many wrong drops, the hint) and a DOM cache `armed` (the card whose press it listens to). Everything that moves is a copy of the card (`span.sort-sign.sort-temp.sort-fly` in `#screen-play`), never `#sort-card` itself: GSAP's Draggable owns that card's transform, and CLAUDE.md forbids Web Animations' individual transforms on an element GSAP tweens. The card on the rail only gets an opacity hold (`sort-hold`) while its copy is away, and the card standing in its bin (sortview.js draws it at once) is held hidden until the copy lands exactly on it: the copy's last place and scale are read from that card's box (measured at 360x740: within 0.02 px), so when a motion ends or is cut, the render of state is what stays.
+- chose: the copy's path is baked into keyframes every 1/60 s (`pathFrames`). Each segment keeps its own ease (CSS's ease-out, ease-in and ease-in-out as quadratics, and GSAP's back.out(1.4) formula for the spring), its arc (4·arc·e·(1−e) up) and the lip of the bin it sinks under: a `clip-path: inset()` whose bottom follows the lip, so the card goes into the open crate behind its front plank, not over it. Tap or drag: the card's inline transform (GSAP's, read with `DOMMatrix`) more than 2 px from its place means a drag was let go over the column, so the copy glides 120 ms from there to the bin's mouth. Otherwise it was a tap, and the copy flies a 300 ms arc from the rail.
+- chose: the bins' lamps (which sortview.js draws lit at once) are held dark with a `filter` (`saturate(0) brightness(0.4)`, `sort-lamp`) until the card reaches them. A `.sort-glint` over the lamp, in its column, plays the light: a teal or amber flare, or the red flash. So the light reads as the card's doing. On the reveal, the wrong lamp's flash ends dark, because sortview.js shows that lamp unlit once the word is revealed.
+- chose: a press on the card while its copy is on its way settles it: the copy goes and the card shows under the finger (a capture `pointerdown` listener on `#sort-card`, added once). A new card or leaving the round clears everything and calls audio.js `stopSortSound`. The jostle uses `fill: 'backwards'` on purpose: the cards already in the bin must keep their old spot during its delay, until the new card lands (CLAUDE.md's rule on delayed animations is for elements that must not show before they start).
+- left as B-257 had it: the bulb's fizzle and his Wrong check look come at the tap. When the kid taps a wrong bin, that is 420 ms before the card dips in (after a drag, 120 ms). Delaying them belongs to character.js's and feedback.js's timing, outside this item.
+- considered: moving `#sort-card` with GSAP (a GSAP mover in a Web Animations module, fighting the Draggable); a wrapper round `#sort-card` (a template change the item does not need); dropping the card over the bin's front (it would look stuck on the plank).
+- reversible: yes.
+
+## 2026-12-23 — The motion's numbers: starting values (B-258)
+- chose (`SORTFX`, the human tunes):
+  - slide: 300 ms ease-out from the rail's right end (half the card past it), 4 px past its place, back in 120 ms.
+  - glide: 120 ms ease-out.
+  - fly: 300 ms ease-in-out, its arc 36 px up.
+  - drop: 200 ms ease-in, 26 px from the bin's mouth into its spot, scaling to the bin's inside (sortview.js `inBinScale`).
+  - squash: 0.94 tall and 1.03 wide about the bin's bottom middle (game.css `.sort-bin { transform-origin: 50% 100% }`), deepest at 40%, 160 ms ease-out.
+  - lamp: 600 ms, its flare 1.8 times the lamp.
+  - dust: 6 cream specks (6 and 5 px) along the middle 80% of the lip. They drift out 6, 10 and 14 px (the outer ones furthest) and up 10 or 16 px, 420 ms ease-out, fading.
+  - jostle: 240 ms with a small overshoot (`cubic-bezier(0.3, 1.4, 0.6, 1)`), each older card moving from its spot among n−1 to its spot among n (sortview.js `stackTransform`, now exported for it and used by its own `placeStack`).
+  - dip: 120 ms ease-in.
+  - spring: 400 ms `back.out(1.4)`, its arc 30 px up.
+  - rattle: ±4° twice in 300 ms ease-in-out, about the bin's bottom.
+  - flash: red twice in 400 ms.
+  - lift: 14 px up and 1.08, 200 ms ease-out.
+  - reveal: an arc of 400 ms ease-in-out, 48 px up.
+  - hint: 1200 ms, the dome's ready glow. It is set on `#sort-bins` as `--sort-hint`; game.css's two sort-hint animations read `var(--sort-hint, 1.2s)`.
+  - fade: 200 ms.
+- timeline (tap):
+  - a right drop lands at 500 ms (after a drag, 320 ms);
+  - a wrong drop dips at 420 ms and is back on the rail at 820 ms (after a drag, 240 and 640 ms);
+  - the reveal plays the wrong drop, lifts the card at 820 ms, flies it from 1020 to 1420 ms and lands it at 1620 ms (after a drag, 1440 ms); its plan lasts 2220 ms.
+- because: BACKLOG B-258's starting values; the rest follows DESIGN "Motion" (120–300 ms, ease-out, `back.out(1.4)` only where something springs) and the runner's sizes (B-240).
+- reversible: yes.
+
+## 2026-12-23 — Reduced motion: fades only (B-258)
+- chose:
+  - a new card fades in on the rail (200 ms, `sort-fade`);
+  - a card going into a bin: its copy fades out where the card is (200 ms), and the card in the bin fades in (200 ms) as its lamp lights, with no flare growth;
+  - a wrong drop dims the card on the rail to 0.35 and back (400 ms, `sort-dim`) as the lamp flashes red;
+  - the reveal, after that dim, glows the card amber on the rail (200 ms), then fades it out and in at its bin (landing at 800 ms).
+- No arc, bump, squash, rattle, dust or jostle. The hint's glow stays steady (B-257's game.css). The sounds are the same, at the fades' times.
+- because: BACKLOG B-258 "Reduced motion"; the runner's reduced motion (B-240) as the model.
+- reversible: yes.
+
+## 2026-12-23 — The sorting bins' sounds (B-258)
+- chose: audio.js `SORT_SFX`, made in code, through one gain of `SORT_GAIN` 0.35 (the runner's, under `SFX_GAIN` 0.55). Each source is kept in `live` as 'sort' (`CHANNEL` 'fx'), so the mute stops it; `sortSound(schedule)` plays them and `stopSortSound()` stops them (a new card, the round left). The sounds:
+  - `slide`: 6 grains of band-passed noise falling from 3 to 1.5 kHz, swelling and fading over the slide's 0.3 s, then a soft low tap as it stops.
+  - `thunk`: a sine falling 210→120 Hz over 0.14 s, a triangle 420→300 Hz, a narrow band of noise about 520 Hz for the crate's hollow ring, and a low-passed knock; on a wrong bin's dip it plays at 0.6.
+  - `tick`: a 12 ms tick of bright noise and a short 2.6 kHz triangle, 30 ms after the thunk, as the lamp comes on.
+  - `boing`: a triangle gliding 220→400 Hz over 0.32 s, wobbling at 16 Hz, the wobble dying from 60 Hz deep to 4 Hz deep.
+  - `whirr`: the runner's (the word wins'), over the reveal's lift and flight, 0.6 s.
+- the schedule per kind:
+  - slide: `[['slide', 0, 0.3]]`;
+  - a right drop (tap): `thunk` at 0.5 s, `tick` at 0.53 s;
+  - a wrong drop: `thunk` at 0.42 s (0.6), `boing` at 0.42 s, `tick` at 0.45 s;
+  - the reveal adds `whirr` at 0.82 s (0.6 s long), `thunk` at 1.62 s and `tick` at 1.65 s.
+  - Under reduced motion the same sounds play, at the fades' times. The win's chime stays the TV's.
+- because: BACKLOG B-258 "audio.js".
+- considered: the wrong bin's thunk at full strength (it sounded like a right drop); a buzz on a wrong drop (B-246 dropped the runner's buzz: the bulb's fizzle already says it).
+- reversible: yes.
+
+## 2026-12-23 — The robot's Card in (B-258)
+- chose: character.js `MOMENTS.cardIn` (no sound, no line, not in `CHATTER`):
+  - at 0 s: eyebrows up, eyes idle, hands at rest, no sink, head 6°, his look `[7, -17]`;
+  - at 0.5 s: his look `[14, -16]`;
+  - at 1 s: rest (eyes idle, brows calm, head 0, looking ahead).
+- `sortMoments` adds it whenever the snapshot's `key` changes on a sorting word (a new card). On the round's first card it comes after `roundStart`: it starts as his wave ends, at 0.6 s; the card has slid in by 420 ms.
+- deviation: the item says "his eyes down at it", but the card on the rail is above him (he stands behind the console's left third, under the bins), so his eyes go up at it. Measured in Chromium:
+  - his puppet's canvas box: x 26.8, y 569.9, 121.2 px at 360x740 (y 511.4 at 360x640);
+  - aiming from AIM's eye point to the card's centre (180, 378) at 360x740, `aimAt` gives `[10.6, -16.8]` (`[13.4, -16.1]` at 360x640);
+  - the card's left end gives `[6.7, -17.5]`, its right end `[13.9, -15.9]`.
+  - So his look moves along the word from its left end to its right, as if reading.
+- considered: one fixed look at the card's centre (it does not read as reading); a head turn toward the card (a 6° side turn reads as "no"; a tilt reads as curious).
+- reversible: yes.
+
+## 2026-12-23 — Doc lines, files, tests and screenshots (B-258)
+- docs (the item's acceptance; like every .md edit, they await the human's approval on the PR):
+  - DESIGN.md "Sorting bins", now "(BACKLOG B-257, B-258)": the look, a new card, into a bin, right, wrong, hint, reveal, reduced motion and sound; "The feel ... is B-258's" removed.
+  - DESIGN.md "Sound": the sorting bins' sounds added to the effects list.
+  - CHARACTER.md: Card in in the sorting paragraph, and a Card in row in the moment map.
+  - CLAUDE.md: the feedback.js bullet gains sortfx.js; a new sortfx.js bullet; the sortview.js bullet's motion and `stackTransform`; audio.js's `live`, `sortSound`, `SORT_SFX`, `SORT_GAIN` and `stopSortSound`; character.js's `cardIn`.
+- code comments (a grep for B-257's "plain motion" and for "B-258"): sortview.js (its header and `placeStack`), game.css (the bin's origin, the hint's period), index.html (the sort comment), main.js, audio.js, character.js.
+- files touched: static/js/sortfx.js (new), static/js/sortview.js, static/js/audio.js, static/js/character.js, static/js/main.js, static/css/game.css, templates/spelling_game/index.html (game.css `?v=61`), spelling_game/tests.py, DESIGN.md, CHARACTER.md, CLAUDE.md, DECISIONS.md, .agent/screenshots/B-258/.
+- tests: 1006 (was 994), all passing; `manage.py check` clean.
+  - New `SortFeelTests` (12, through node):
+    - the numbers (`SORTFX`);
+    - the plan and its sounds for each transition: a new card, a new round, a right drop by tap and by drag, a wrong drop by tap and by drag, the hint, the reveal by tap and by drag, the lock, a re-render, off the play screen;
+    - the plans under reduced motion;
+    - the keyframes: `pathFrames` (arc, ease, the lip's clip), `dustSpecs`, `flashFrames`, `rattleFrames`, `squashFrames`, `jostleOf`;
+    - the subscriber with a stand-in DOM: each one-shot once per transition and nothing on a re-render, the hint or the lock; what it adds goes when it ends, on a new card and off the screen; the drag's glide starts where the card was let go; a press settles; the jostle; fades only under reduced motion;
+    - audio.js `SORT_SFX` made in code, quiet, kept as 'sort', with the muted guard;
+    - `cardIn`; the wiring; game.css; the docs.
+  - Updated: the moment tables (`cardIn`), `CHANNEL` (`sort`), and SortPlayTests (the round start's moments are now `['roundStart', 'cardIn']`, the hint's `var(--sort-hint, 1.2s)`, the DESIGN heading).
+- screenshots, how they were taken: 360x740 at 2x unless named; headless Chromium against runserver with B-257's harness (a tutored player with animals stages 1–3 cleared and 15 animals, 5 food and 4 transportation words solved, muted; `Math.random` seeded and `pickGame`'s draw 0.2, which gives a sorting round of jet, bat, bus, fish and strawberry into the bins animals, transportation and food); fonts loaded first; each frame taken by pausing GSAP's timeline and every Web Animation, with sortfx.js's animations (id `sort-...`) set to the named time after their transition.
+- screenshots, the frames:
+  - `sort-slide`: bat's card 150 ms into its slide.
+  - `sort-drop`: jet tapped into transportation, at 560 ms: landed in the bin under its lip, the squash, the dust, the teal flare.
+  - `sort-bounce`: jet tapped into animals, at 470 ms: 50 ms into its spring back on its arc, the bin rattling, the lamp red, a bulb off.
+  - `sort-reveal-fly`: bat's third miss (food tapped), at 1300 ms: glowing amber on its arc to animals.
+  - `sort-reduced`: reduced motion, duck tapped into animals, at 300 ms: fading in at its bin, the lamp teal.
+  - `sort-reduced-reveal`: reduced motion, at 500 ms: glowing amber on the rail.
+  - `sort-jostle`: bus into transportation over jet, at 600 ms.
+  - `sort-rest`: 2.5 s after jet's drop: the end state, no copy, nothing of sortfx.js running.
+  - `sort-drop-640`: 360x640, at 560 ms.
+  - `play-empty`: classic (snake, stage 4).
+- the page's scroll size, read on every animation frame:
+  - 360x740: a wrong drop by tap (1000 ms, 61 frames) and by drag (68), the reveal by tap (2400 ms, 109) and by drag (122), a right drop by drag (57) and by tap (47), the slide (51): `scrollWidth` 360 and `scrollHeight` 740 on every frame.
+  - 360x640: two wrong drops (60 and 61 frames) and the reveal (114): 360 and 681 on every frame, the page's height at rest (since B-257 it pans 41 px).
+  - reduced motion at 360x740: two wrong drops (60 frames each) and the reveal (145): 360 and 740.
+  - After each, no `sort-temp` or `sort-glint` was left.
+- unchanged: the classic play screen and a sorting round at rest, each shot on this branch and on the item base (c50ec50, a second runserver on a `git archive` copy with a throwaway secret key), with every Web Animation paused at 0, GSAP's timeline paused and the TV's canvas hidden. Both are identical outside the robot:
+  - classic differs only in his box (x 47–126, y 580–671 at 1x), and two runs of the base differ there as much (18769 px);
+  - the sorting round differs only in his eyes (x 78–104, y 606–622: Card in).
+- reversible: n/a.
+
+## 2026-12-23 — B-258 review: findings and rule suggestions (orchestrator)
+- reviewer verdict: PASS, with three minor findings.
+- correction (finding 1): the `sort-bounce` line above says the frame shows "a bulb off"; it does not. The harness paused GSAP's timeline at the tap and moved only sortfx.js's `sort-` Web Animations to 470 ms, so feedback.js's 300 ms bulb flicker had not run and all three TV bulbs show lit. The frame shows what the item lists for it (the card mid-arc back, the bin rattling, the lamp red); `sort-reveal-fly.png` and `sort-reduced-reveal.png` show bulbs off. The frame is kept; DESIGN "Screenshots" gains a line so later frames advance GSAP's timeline too.
+- fixed (finding 2): static/js/feedback.js's header and the comment over its runner/sort early return still said the sorting bins' card and lamps move in sortview.js; they now say the card and bins are drawn in sortview.js (B-257) and their one-shots play in sortfx.js (B-258). Comment only.
+- kept, starting value (finding 3): the flying copy (game.css `.sort-fly`) keeps the lifted shadow (`6px 12px 16px var(--shadow-lift)`) for every flight, also a new card's slide along the rail and the last of a wrong drop's spring back, so the shadow steps down to the rail card's contact shadow when the copy hands over (at 420 ms after the slide, at the end of a spring back). It reads as the card settling onto the rail; the human reacts on the preview. Not changed after the review, to keep the reviewed motion as it was.
+- housekeeping applied verbatim: DESIGN.md "Motion", `a block snapping into a slot and for star pops. Block pick-up: scale 1.08,` -> `a block snapping into a slot, for star pops and for a sorting card springing out of a wrong bin (B-258). Block pick-up: scale 1.08,`.
+- judgment, applied: DESIGN.md "Screenshots" gains "A frame taken by pausing motion puts every running motion (GSAP's global timeline as well as every Web Animation) at the same time after the transition, so the frame shows the whole screen at that moment (B-258's sort-bounce showed the bulb its wrong drop cost still lit)." Why: it says how to meet the existing rule that a timed frame shows everything its name lists; it agrees with DESIGN and drops no decision of the human's.
+- judgment, applied: BACKLOG.md "Later / not now" gains "Sorting bins: a wrong tap's bulb fizzle and the robot's Wrong check look come at the tap, 420 ms before the card dips into the bin (B-258 kept B-257's timing); time them to the dip." Why: the reviewer accepted the timing as outside this item; the line keeps it in view, one line, no acceptance criteria, as CLAUDE.md allows.

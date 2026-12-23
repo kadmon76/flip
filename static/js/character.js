@@ -901,6 +901,20 @@ export const MOMENTS = {
         },
         sound: null,
     },
+    // The sorting bins' feel (BACKLOG B-258; sortMoments): a new card lands
+    // on the rail (sortfx.js slides it in from the rail's right end): his
+    // eyes on it (the rail is over him, up and to his right: aimAt from his
+    // place, measured, DECISIONS 2026-12-23), eyebrows up, a small head tilt
+    // as if reading it, his eyes running along its word; then rest at 1 s.
+    // Poses only: no line, no sound (the slide is sortfx.js's).
+    cardIn: {
+        steps: [
+            { at: 0, sink: 0, head: 6, look: [7, -17], eyes: 'idle', brows: 'up', hands: 'rest' },
+            { at: 0.5, look: [14, -16] },
+            { at: 1, eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+        ],
+        sound: null,
+    },
     // The runner's feel (BACKLOG B-240; runnerMoments; runnerfx.js moves
     // him on the track): runnerBump, a row's sign hit (a wrong pass, or
     // nobody steered): dot eyes, worried, a wobble as he bounces back, then
@@ -1792,15 +1806,17 @@ function runnerMoments(prev, now) {
 // nudge and the TV's lock left out: the card waits with the TV off, so no
 // Picture shown (nor its Hebrew guess), and the lock after an answer comes
 // with the correct moment (main.js settles a right drop at it), not the
-// picture's look; no Block placed, no All slots filled. The word's second
-// miss: his peek, then his point at the right bin's glowing label
-// (binHint, the snapshot's `binHint`, aimed by its `binDir`). No lines of
-// their own.
+// picture's look; no Block placed, no All slots filled. A new card on the
+// rail (BACKLOG B-258): he reads it (cardIn; after his round-start wave on
+// the round's first). The word's second miss: his peek, then his point at
+// the right bin's glowing label (binHint, the snapshot's `binHint`, aimed
+// by its `binDir`). No lines of their own.
 function sortMoments(prev, now) {
     const shared = classicMoments({ ...prev, placed: now.placed, filledNudged: now.filledNudged, tuned: now.tuned }, now)
         .filter((m) => m !== 'picture');
+    const card = now.key !== prev.key ? ['cardIn'] : [];
     const hint = now.binHint && !prev.binHint && now.key === prev.key ? ['binHint'] : [];
-    return [...shared, ...hint];
+    return [...shared, ...card, ...hint];
 }
 
 // The robot's moments on the play screen per game of games.js GAMES

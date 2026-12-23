@@ -89,6 +89,16 @@
 //     transition's at the times its motion has (runnerSound, its schedule:
 //     fxPlan's `sounds`). The win's chime still comes with the TV's win
 //     (winSound);
+//   - the sorting bins' sounds (BACKLOG B-258): effects made in code
+//     (SORT_SFX: a soft paper slide as a card comes onto the rail, a
+//     hollow wooden thunk as it drops into a bin with the lamp's tick, a
+//     spring's boing as it springs out of a wrong bin (the bulb it costs
+//     fizzles, LAB_SFX), the runner's whirr as the reveal flies it),
+//     through one gain of SORT_GAIN, quieter than his voice; sortfx.js
+//     plays each transition's at the times its motion has (sortSound, its
+//     schedule: fxPlan's `sounds`) and stops them when the word or the
+//     round is left (stopSortSound). The win's chime still comes with the
+//     TV's win (winSound);
 //   - a stage cleared (BACKLOG B-244): effects made in code (STAGE_SFX: a
 //     rising power-up, a triangle sweeping up an octave over 0.3 s into a
 //     bright ding, as the cleared stage's bulb flares on the round end, and
@@ -173,18 +183,18 @@ export const MANIFEST_URL = `${VOICE_BASE}manifest.json`;
 // (B-214), the win's chime (B-227), a word's own win's sounds (B-228,
 // `sfx`), the round end's fanfare (B-230; before his end line, not under
 // it), the boss's (B-232), the screw puzzle's (B-236), a new game's crate
-// (B-237), the runner's (B-240), a stage cleared's power-up and the
-// thief's cackle (B-244), and the lab's (B-246, `lab`: the clack of a
-// block into a slot, the dud latch, a bulb's fizzle; `cogs`: the clinks of
-// the cogs landing in the gear counter; `shop`: the lab screen's bell,
-// clack, whoosh and latch, B-253), and the day's box's (B-254, `day`: its
-// knocks, its lamps' pings, its lid's burst, its gift's clinks, power-up
-// or sparkle). `clack`, `latch` and `fanfare`
-// are also the moments' sounds (MOMENTS[moment].sound), all of them
+// (B-237), the runner's (B-240), the sorting bins' (B-258), a stage
+// cleared's power-up and the thief's cackle (B-244), and the lab's (B-246,
+// `lab`: the clack of a block into a slot, the dud latch, a bulb's fizzle;
+// `cogs`: the clinks of the cogs landing in the gear counter; `shop`: the
+// lab screen's bell, clack, whoosh and latch, B-253), and the day's box's
+// (B-254, `day`: its knocks, its lamps' pings, its lid's burst, its gift's
+// clinks, power-up or sparkle). `clack`, `latch` and `fanfare` are also
+// the moments' sounds (MOMENTS[moment].sound), all of them
 // effects since B-246 (the prototype clips are gone). The music (B-245;
 // made in code) is no voice either: it plays under everything, ducking
 // under his voice and the word.
-export const CHANNEL = { hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', stage: 'fx', music: 'fx', lab: 'fx', cogs: 'fx', shop: 'fx', day: 'fx', clack: 'fx', latch: 'fx', word: 'voice', line: 'voice' };
+export const CHANNEL = { hiss: 'fx', chime: 'fx', sfx: 'fx', fanfare: 'fx', boss: 'fx', screw: 'fx', crate: 'fx', runner: 'fx', sort: 'fx', stage: 'fx', music: 'fx', lab: 'fx', cogs: 'fx', shop: 'fx', day: 'fx', clack: 'fx', latch: 'fx', word: 'voice', line: 'voice' };
 
 // The TV's tune-in hiss (BACKLOG B-214, design/reference/tv-motion.html
 // hiss()): white noise `tail` s longer than the hiss, its first samples
@@ -664,6 +674,68 @@ export const RUNNER_SFX = {
         k.noise(t, { dur: 0.05, peak: 0.12, type: 'lowpass', f: 500 });
     },
     whirr(k, t, dur = 0.3) { SFX.whirr(k, t, dur); },
+};
+
+// --- The sorting bins' sounds (BACKLOG B-258) ---
+
+// The sorting bins' sounds, made in code: name -> (kit, t, ...args),
+// started at context time `t` with sfxKit's tone and noise, through one
+// gain of SORT_GAIN (starting values, DECISIONS 2026-12-23):
+//   slide  a card sliding onto the rail, `dur` s: soft paper, a train of
+//          short grains of band-passed noise (about 3 kHz falling to
+//          1.5 kHz) swelling and fading, and a soft tap as it stops
+//   thunk  the card dropping into a bin: a hollow wooden thunk, a sine
+//          falling from 210 to 120 Hz, the box's hollow ring (a narrow band
+//          of noise about 520 Hz and a short triangle 420 to 300 Hz) and a
+//          knock of low-passed noise; `soft` scales it (a wrong drop's
+//          dip, 0.6)
+//   tick   the bin's lamp coming on: a tick of bright noise and a short
+//          high triangle
+//   boing  the card springing out of a wrong bin: a spring's boing, a
+//          triangle gliding up from 220 to 400 Hz, wobbling at 16 Hz, the
+//          wobble dying away, `dur` s
+//   whirr  the reveal flying it: the runner's whirr (the word wins'),
+//          `dur` s
+// SORT_GAIN is under SFX_GAIN (0.55), as the runner's, so the bins stay
+// quiet next to his voice.
+export const SORT_GAIN = 0.35;
+export const SORT_SFX = {
+    slide(k, t, dur = 0.3) {
+        const n = 6;
+        const peaks = [0.05, 0.09, 0.12, 0.12, 0.09, 0.05];
+        for (let i = 0; i < n; i++) {
+            const at = t + (i * dur) / (n + 1);
+            const f = 3000 - (1500 * i) / (n - 1);
+            k.noise(at, { dur: (dur / (n + 1)) * 1.8, peak: peaks[i], type: 'bandpass', f, f1: f * 0.85, q: 0.7 });
+        }
+        k.noise(t + dur, { dur: 0.03, peak: 0.08, type: 'lowpass', f: 1200 });
+    },
+    thunk(k, t, soft = 1) {
+        const g = Math.max(0.1, Math.min(1, soft));
+        k.tone(t, { type: 'sine', f0: 210, f1: 120, dur: 0.14, peak: 0.5 * g, a: 0.003 });
+        k.tone(t, { type: 'triangle', f0: 420, f1: 300, dur: 0.09, peak: 0.14 * g, a: 0.002 });
+        k.noise(t, { dur: 0.12, peak: 0.12 * g, type: 'bandpass', f: 520, q: 6 });
+        k.noise(t, { dur: 0.04, peak: 0.3 * g, type: 'lowpass', f: 900 });
+    },
+    tick(k, t) {
+        k.noise(t, { dur: 0.012, peak: 0.18, type: 'highpass', f: 4200 });
+        k.tone(t, { type: 'triangle', f0: 2600, dur: 0.03, peak: 0.06, a: 0.002 });
+    },
+    boing(k, t, dur = 0.32) {
+        const c = k.ctx;
+        const o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), g = c.createGain();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(220, t);
+        o.frequency.exponentialRampToValueAtTime(400, t + dur);
+        lfo.frequency.setValueAtTime(16, t);
+        lg.gain.setValueAtTime(60, t);
+        lg.gain.exponentialRampToValueAtTime(4, t + dur);
+        env(g, t, 0.006, 0.3, dur);
+        lfo.connect(lg); lg.connect(o.frequency); o.connect(g); g.connect(k.out);
+        o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+        k.keep(o, lfo);
+    },
+    whirr(k, t, dur = 0.6) { RUNNER_SFX.whirr(k, t, dur); },
 };
 
 // --- A stage cleared (BACKLOG B-244) ---
@@ -2344,6 +2416,55 @@ export function runnerSound(schedule) {
         }
     } catch (e) {
         // no sound here; the runner still plays
+    }
+}
+
+// --- The sorting bins (BACKLOG B-258) ---
+
+// Each source of the sorting bins' sounds joins the playing ones as 'sort'
+// until it ends, so the mute stops it, and so does leaving the word.
+function keepSort(...sources) {
+    for (const src of sources) {
+        const entry = { src, kind: 'sort' };
+        live.add(entry);
+        src.onended = () => live.delete(entry);
+    }
+}
+
+// The sorting bins' sounds of one transition (sortfx.js calls it as its
+// motion starts): `schedule` ([[name, at s from now, ...args]], sortfx.js
+// fxPlan's `sounds`), each of SORT_SFX at its time through one gain of
+// SORT_GAIN. Effects: they may overlap anything. Muted or before the first
+// gesture: nothing (the motion shows every outcome without them).
+export function sortSound(schedule) {
+    if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;
+    try {
+        if (ctx.state !== 'running') {
+            const p = ctx.resume();
+            if (p && p.catch) p.catch(() => {});
+        }
+        const t0 = ctx.currentTime || 0;
+        let kit = null;
+        for (const [name, at, ...args] of schedule) {
+            if (!hasOwn(SORT_SFX, name) || typeof at !== 'number') continue;
+            if (!kit) {
+                const out = ctx.createGain();
+                out.gain.value = SORT_GAIN;
+                out.connect(ctx.destination);
+                kit = sfxKit(ctx, out, keepSort);
+            }
+            SORT_SFX[name](kit, t0 + at, ...args);
+        }
+    } catch (e) {
+        // no sound here; the bins still play
+    }
+}
+
+// The sorting bins' sounds still playing or due stop (the word or the round
+// left: a drop's thunk due after a new card would be out of place).
+export function stopSortSound() {
+    for (const entry of [...live]) {
+        if (entry.kind === 'sort') stopSource(entry);
     }
 }
 

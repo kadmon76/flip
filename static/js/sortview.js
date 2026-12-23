@@ -31,8 +31,10 @@
 // inside (never up), its word over the front's lip; the ones before it
 // stand behind, each a little higher, turned a little this way or that. No
 // text but the words on the cards (DESIGN "Words on screen"); labels are
-// aria only. Its motion is plain (the pick-up, the slide back); the feel's
-// one-shots are BACKLOG B-258's.
+// aria only. Its own motion is plain (the pick-up, the slide back); the
+// feel's one-shots (a new card's slide in, the drops into a bin, a wrong
+// bin's spring back, the reveal's flight, the lamps' light, the dust) are
+// sortfx.js's (BACKLOG B-258).
 
 import { followBlock } from './character.js';
 import { motionFor } from './motion.js';
@@ -193,6 +195,18 @@ export function stackSpot(k, n) {
 export function inBinScale(width, inside) {
     if (!(width > 0) || !(inside > 0)) return 1;
     return Math.min(1, inside / width);
+}
+
+// The transform of the card `k` of `n` standing in a bin at `scale` (pure;
+// inBinScale's): centred on the bin's inside (its box's left at the
+// middle), its bottom SORTVIEW.sink of its height under the lip, the ones
+// behind the newest higher and turned (stackSpot). placeStack writes it,
+// sortfx.js jostles a bin's cards from their spot before a card landed to
+// their spot after (BACKLOG B-258).
+export function stackTransform(k, n, scale) {
+    const spot = stackSpot(k, n);
+    const down = SORTVIEW.sink * SORTVIEW.card * scale - spot.rise;
+    return `translate(-50%, ${down.toFixed(1)}px) rotate(${spot.turn}deg) scale(${scale.toFixed(3)})`;
 }
 
 // The lamp of bin `bin` (a theme name) for the word `current` (pure): ''
@@ -413,11 +427,8 @@ function placeStack(b, words, parts) {
             b.stack.set(word, entry);
         }
         if (!entry.w) entry.w = entry.el.offsetWidth || 0;
-        const s = inBinScale(entry.w, parts.inWidth);
-        const spot = stackSpot(k, words.length);
-        const down = SORTVIEW.sink * SORTVIEW.card * s - spot.rise;
         entry.el.style.zIndex = String(k + 1);
-        entry.el.style.transform = `translate(-50%, ${down.toFixed(1)}px) rotate(${spot.turn}deg) scale(${s.toFixed(3)})`;
+        entry.el.style.transform = stackTransform(k, words.length, inBinScale(entry.w, parts.inWidth));
     });
 }
 
