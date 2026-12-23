@@ -1512,6 +1512,7 @@ Planned by Claude on 2026-12-22 (ROADMAP.md). M9, the music machine, comes first
     - `sort-reduced.png`;
     - the page's scroll size during a bounce and during the reveal, read on every frame, stated.
     - Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/159
 
 ### B-259 The sorting bins' first time
 - why: the kids can't read instructions, so the first sorting round must show what to do without words, as the screw puzzle's and the runner's do (B-237, B-241).
