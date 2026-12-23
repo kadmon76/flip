@@ -19,7 +19,9 @@
 // BACKLOG B-233, games.js resultOf): recognizing a word is not spelling
 // it, so a word on the list stays there, in its place, and comes back in
 // a spelling game. A round left with the back button (B-201) keeps no
-// results, so it records nothing.
+// results, so it records nothing. A sorting round's cards come from more
+// than one theme (BACKLOG B-257): each result carries its word's `theme`
+// and goes on that theme's list (byTheme).
 
 import { keyOf } from './players.js';
 
@@ -97,17 +99,37 @@ export function afterRound(words, results) {
     return list;
 }
 
-// Record a finished round of `theme` (afterRound) and return the theme's
-// new list. Nothing is written when the list does not change; a theme
-// left empty is dropped.
+// A round's results by theme (pure; BACKLOG B-257): [[theme, results]],
+// each result under its own `theme` when it has one (a sorting round's
+// cards come from more than one theme), else under `theme`, the round's;
+// the round's theme first, then the others in the order they come.
+export function byTheme(theme, results) {
+    const groups = new Map([[theme, []]]);
+    for (const r of Array.isArray(results) ? results : []) {
+        const own = r && typeof r.theme === 'string' && r.theme ? r.theme : theme;
+        if (!groups.has(own)) groups.set(own, []);
+        groups.get(own).push(r);
+    }
+    return [...groups.entries()];
+}
+
+// Record a finished round of `theme` (afterRound, each result on its own
+// theme's list, byTheme) and return the round's theme's new list. Nothing
+// is written when no list changes; a theme left empty is dropped.
 export function record(theme, results) {
     if (typeof theme !== 'string' || !theme) return [];
     const lists = load();
-    const before = lists[theme] || [];
-    const words = afterRound(before, results);
-    if (words.length === before.length && words.every((w, i) => w === before[i])) return words;
-    if (words.length) lists[theme] = words;
-    else delete lists[theme];
-    save(lists);
-    return words;
+    let changed = false;
+    let own = [];
+    for (const [name, list] of byTheme(theme, results)) {
+        const before = lists[name] || [];
+        const words = afterRound(before, list);
+        if (name === theme) own = words;
+        if (words.length === before.length && words.every((w, i) => w === before[i])) continue;
+        changed = true;
+        if (words.length) lists[name] = words;
+        else delete lists[name];
+    }
+    if (changed) save(lists);
+    return own;
 }

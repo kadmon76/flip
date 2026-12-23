@@ -9,9 +9,10 @@
 // settle), and which keeps a word on the missed list even when right
 // (missed.js afterRound). Built: classic (today's spelling game), the
 // runner's gates mode (BACKLOG B-239, M8b; runner.js, runnerview.js), a
-// recognition game, and the screw puzzle (BACKLOG B-236, M8a; one board
-// per round since B-248; screw.js);
-// each later game adds its row when it is built.
+// recognition game, the screw puzzle (BACKLOG B-236, M8a; one board
+// per round since B-248; screw.js) and the sorting bins (BACKLOG B-257,
+// M8c; sort.js, sortview.js), a recognition game on the solved words of
+// more than one theme; each later game adds its row when it is built.
 //
 // Pure: no DOM, no storage, no module state; a Django test runs it through
 // node. The last game played is kept per player by lastgame.js, the slot
@@ -27,7 +28,7 @@ import { stations } from './progress.js';
 // the player's solved words across themes, played only with `minWords` of
 // them at least and, when the row has `minThemes`, with `minThemes`
 // themes of `perTheme` solved words each at least (playable; BACKLOG
-// B-256, the sorting bins' row comes with B-257).
+// B-256; the sorting bins' row, BACKLOG B-257, its numbers sort.js SORT's).
 // With the runner built (BACKLOG B-239) the screw puzzle opens at stage 3,
 // as M8's table has it; a player who already has it keeps it (unlocked's
 // `had`).
@@ -35,6 +36,7 @@ export const GAMES = [
     { id: 'classic', unlockStage: 1, spelling: true, words: 'round' },
     { id: 'runner', unlockStage: 2, spelling: false, words: 'round' },
     { id: 'screw', unlockStage: 3, spelling: true, words: 'round' },
+    { id: 'sort', unlockStage: 4, spelling: false, words: 'solved', minWords: 6, minThemes: 2, perTheme: 3 },
 ];
 
 // The game every round falls back to: always unlocked, the tutorial
@@ -43,9 +45,9 @@ export const CLASSIC = 'classic';
 
 // The games whose words take no boost (BACKLOG B-236, B-248: the screw
 // puzzle has no help, its tray is the round's bulbs; B-239: the runner's words have no letters to
-// boost): boosttray.js keeps the boost button off while a round of one
-// plays.
-export const NO_BOOSTS = ['screw', 'runner'];
+// boost; B-257: nor the sorting bins' cards): boosttray.js keeps the boost
+// button off while a round of one plays.
+export const NO_BOOSTS = ['screw', 'runner', 'sort'];
 
 // Whether a round of game `id` plays without boosts (NO_BOOSTS).
 export function boostsOff(id) {

@@ -14,13 +14,14 @@
 // back onto the rail.
 //
 // This module is the pure part: the numbers (SORT), the bins (binThemes),
-// the round's cards (sortRound), the word as the play screen keeps it
-// (sortWord: classic's `current` plus its theme, the round's bins and where
-// the card is) and the transitions (drop, hintBin, revealSort). No DOM, no
-// storage and no module state; every transition returns a new word and
-// never changes the one it is given (the same word comes back when nothing
+// the round's cards (sortRound) and their data and wins files in one
+// (mergeData, mergeWins), the word as the play screen keeps it (sortWord:
+// classic's `current` plus its theme, the round's bins and where the card
+// is) and the transitions (drop, hintBin, revealSort). No DOM, no storage
+// and no module state; every transition returns a new word and never
+// changes the one it is given (the same word comes back when nothing
 // changes). A Django test runs it through node. Its play screen is BACKLOG
-// B-257's; nothing imports it before then.
+// B-257's: main.js (PLAYS.sort) and sortview.js.
 
 import { shuffle } from './round.js';
 import { isBreak } from './layout.js';
@@ -111,6 +112,31 @@ export function sortRound(progress, themes, theme, rand = Math.random) {
         }
     }
     return { bins, words: shuffle(words, rand) };
+}
+
+// The data of a sorting round (BACKLOG B-257; pure): every card's entry in
+// one data object (state.data: the TV, the picture's life and his voice
+// read a word's entry there), from the round's theme's `data` and the
+// other bin themes' data files (`others`); the round's theme's entry kept
+// where a word is in two (never so in the data). A new object.
+export function mergeData(data, others) {
+    const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    return Object.assign({}, ...(Array.isArray(others) ? others : []).filter(isObj), isObj(data) ? data : {});
+}
+
+// The wins of a sorting round (BACKLOG B-257; pure): one wins file
+// (state.wins) holding every card's word's own win, from the round's
+// theme's wins file `wins` and the other bin themes' (`others`; each a
+// file or null: a theme with none plays the shared win), the round's
+// theme's win kept where a word is in two; its other fields (the shared
+// `ms`) the round's theme's file's, else the first other's. Null when none
+// of them has a file. A new object.
+export function mergeWins(wins, others) {
+    const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    const files = [wins, ...(Array.isArray(others) ? others : [])].filter(isObj);
+    if (!files.length) return null;
+    const words = Object.assign({}, ...files.slice(1).reverse().map((f) => (isObj(f.words) ? f.words : {})), isObj(files[0].words) ? files[0].words : {});
+    return { ...files[0], words };
 }
 
 // --- The word ---

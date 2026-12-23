@@ -1164,21 +1164,35 @@ export function firstFetches(files, rand = Math.random, moments = MOMENTS, peek 
 // as it starts: its Hebrew guess (said at the TV's lock), its clip
 // `audio` (said at its correct check), its gags (after the word) and the
 // names of its letters (after his letter lands), the ones `files` lists.
-export function wordFetches(files, theme, word, audio) {
+// Without `hebrew` (a sorting word, BACKLOG B-257: its picture shows only
+// once it is answered, with no Picture shown moment) no Hebrew guess.
+export function wordFetches(files, theme, word, audio, { hebrew = true } = {}) {
     const urls = (list) => list.map((file) => voiceUrl(file));
     const letters = typeof word === 'string' ? [...new Set(word)].map((letter) => letterClip(files, letter)).filter(Boolean) : [];
-    return [...urls(hebrewClips(files, theme, word)), audio, ...urls(gagClips(files, theme, word)), ...urls(letters)].filter(Boolean);
+    const guess = hebrew ? urls(hebrewClips(files, theme, word)) : [];
+    return [...guess, audio, ...urls(gagClips(files, theme, word)), ...urls(letters)].filter(Boolean);
+}
+
+// The theme of the word now showing (state `s`), for its own clips' paths:
+// a sorting word's own theme (BACKLOG B-257: a round's cards come from more
+// than one theme), else the round's.
+export function wordTheme(s) {
+    if (!s) return null;
+    const { current } = s;
+    return (current && current.sort && typeof current.theme === 'string' && current.theme) || s.theme || null;
 }
 
 // Whether the pools' clips wait (state `s`): while a round is starting
 // (its data on its way) and while a new word's picture tunes in (not
 // locked yet), so its picture, its life layers and win drawings and the
 // next word's are fetched first. A word's own clips never wait (they go
-// one at a time then, FETCH_AT_ONCE.held).
+// one at a time then, FETCH_AT_ONCE.held). Not while a word's picture is
+// held back (a sorting word's card waiting, BACKLOG B-257, `held`): no
+// tune-in runs then, and the kid may take a while to sort it.
 export function holdsPools(s) {
     if (!s) return false;
     if (s.startingRound) return true;
-    return s.screen === 'play' && !!(s.current && s.current.word) && !s.tuned;
+    return s.screen === 'play' && !!(s.current && s.current.word) && !s.tuned && !s.current.held;
 }
 
 // The download to start next from `waiting` ([{ rank, seq }]: the queue,
@@ -1706,7 +1720,7 @@ function loadWord(s) {
     const { current } = s;
     const onWord = s.screen === 'play' && current && current.word;
     const onBoss = s.screen === 'boss' && s.boss;
-    const want = onWord ? wordFetches(listed, s.theme, current.word, current.audio) : onBoss ? bossFetches(s.boss) : [];
+    const want = onWord ? wordFetches(listed, wordTheme(s), current.word, current.audio, { hebrew: !current.sort }) : onBoss ? bossFetches(s.boss) : [];
     for (const url of [...wordClips.keys()]) {
         if (want.includes(url)) continue;
         wordClips.delete(url);
@@ -1929,8 +1943,8 @@ function clipsFor(s, letter = null) {
     const name = letter && letterClip(listed, letter);
     return {
         word: (current && current.audio) || null,
-        gags: urls(gagClips(listed, s.theme, current && current.word)),
-        hebrew: urls(hebrewClips(listed, s.theme, current && current.word)),
+        gags: urls(gagClips(listed, wordTheme(s), current && current.word)),
+        hebrew: urls(hebrewClips(listed, wordTheme(s), current && current.word)),
         pools: Object.fromEntries(linePools().map((pool) => [pool, urls(poolClips(listed, pool))])),
         letter: name ? voiceUrl(name) : null,
     };

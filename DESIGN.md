@@ -55,6 +55,8 @@ Exception (a new game, BACKLOG B-237): the crate that brings a new game (a box a
 
 Exception (the runner, BACKLOG B-239): its test track in the bench's place (three lanes of the bench's wood, darker, with cream dashes that scroll at the rows' speed, two brass guide rails with rivets between them), its gates (two hazard-striped posts in `--amber-deep` and `--charcoal`, a brass bar and a cream enamel sign with a brass border and rivets carrying a word in `--ink`, Andika 700, 24px, down to 18px for a long word; the right sign flips up teal, a wrong one flashes `--error` red and flips up, the hinted one glows amber) and the runner's icon on the shelf (a gate: brass frame, hazard-striped posts, a cream sign with three ink dashes, no letters) are new scene objects drawn in code (CSS and inline SVG, runnerview.js and gameicons.js, lit from the upper left, in the palette) until a design pass replaces them. The lever is hidden in its rounds and the robot is lifted out of the console onto the track (both his layers, at his size for a lane, about 72px tall), in his lane, at `RUN.runnerX` across; he never covers the rail or a console control.
 
+Exception (the sorting bins, BACKLOG B-257): its bins in one row on the bench, under the rail (open wooden bins of the bench's wood, a shade lighter, their dark inside showing over the front's lip, brass corner brackets and rivets, 72 x 64px, 8px apart, centred; 64 x 56 on a bench too short for them, as at 360x640), each with a cream label plate in a 2px brass rim on its front holding its theme's picture (the theme card's, 40px; 34 small) and a round lamp at its top right (dark as an unlit bulb; teal with the card in it; `--error` red on a wrong drop into it, until the next drop; amber, pulsing on the dome's 1.2 s with the label's glow, on the right bin from the word's second miss; amber, still, on the reveal), the word's card on the rail (a cream enamel sign, 46px tall, with a brass border and two rivets, its word in `--ink`, Andika 700, 26px, down to 20px for a 10-letter word), the cards sorted standing in their bins (the card scaled to the bin's inside, its word over the lip, the ones before it behind, each 5px higher and turned 3° one way then the other) and its icon on the shelf (a wooden bin with brass corners and a blank cream card with three ink dashes dropping into it, no letters) are new scene objects drawn in code (inline SVG and CSS, sortview.js and gameicons.js, lit from the upper left, in the palette) until a design pass replaces them. The lever and the bench's blocks are hidden in its rounds; the rail shows no slots. The bins stand 82px over the bench's bottom, clear of the robot's head at rest, and are drawn over him; each bin's tap and drop area is its column of the bench, from the rail's bottom to the console's top, 76px wide at least.
+
 ## Assets (`static/images/ui/`)
 | File | What | Shown at (CSS px, 360 wide) |
 |---|---|---|
@@ -97,7 +99,10 @@ contact shadow (dark, blurred, offset down-right, ~40% opacity).
   with a channel click, made in code (Web Audio, `audio.js`), plays with
   it; silent when muted. A picture still loading keeps the snow going (2s
   at most). Input is never blocked. The robot's "Picture shown" comes at
-  the lock.
+  the lock. A sorting word (B-257) holds its picture back: while its card
+  waits on the rail the TV is off (its screen dark, no picture, no
+  tune-in), and it tunes in once the card is in its bin (a right drop or
+  the reveal), with no "Picture shown".
 - **TV after the lock:** alive but quiet: a faint cream bar (22% of the
   screen tall, opacity 0.07) rolls down the screen in 1.7s every 6–11s,
   and with half of them the screen dims to 0.92 for 90ms. Nothing while
@@ -149,7 +154,7 @@ contact shadow (dark, blurred, offset down-right, ~40% opacity).
 - **Robot:** behind the console's left third, head and shoulders visible
   (~75px); the console, the rail and the bench blocks are drawn above him (on 9–10 letter words his pop-up passes under the second block row; BACKLOG B-115, B-213).
 - **Header:** split-flap logo "flip" top-left, mute toggle top-right, the music toggle just left of it on every screen but the play screen and the boss screen (B-245), and between them on the play screen and the boss screen only the back arrow (24px left of the mute toggle's tap area; B-201; on the boss screen to the stage map, B-232) and on the theme screen and the lab screen (B-253, whose header is the theme screen's) only the gear counter (a brass cog and the kid's gears in split-flaps, centred between the logo and the music toggle's tap area and never under it; B-218, B-245; at 360 wide the counter is at most 60px: two digits at 16px, three at 10px, four at 7px), inside the safe area over the shelf.
-- **The lab's decorations** (BACKLOG B-251, B-252; lab.js `SPOTS`, decorview.js): the ones the player shows stand in four spots round the TV, placed like the TV in % of the background and scaled with the scene: on the bench left of the TV's base, under the desk lamp (x 5–19%, standing on y 41.5%, 52px tall at 360 wide), on the TV cabinet's top left of the antenna (x 30.5–41.5%, on y 15%, 40px) and right of it (x 57–68%, on y 15%, 40px), and on the bench right of the TV's base (x 82–95%, on y 41.5%, 52px); each drawing stands on its box's bottom, centred. They lie over the lab picture and under everything else on the play screen (the TV's picture and a win's subject out of its screen, the plate, the rail, the bench, the console, the robot), take no taps, and never overlap the TV's screen, the plate, the rail, a bench block's rest place, a console control, a header control's or the back arrow's tap area, or the safe area's edges (at 360x740, 360x640 and in a 480 wide column). In every game (classic, the screw puzzle, the runner); not on the boss screen.
+- **The lab's decorations** (BACKLOG B-251, B-252; lab.js `SPOTS`, decorview.js): the ones the player shows stand in four spots round the TV, placed like the TV in % of the background and scaled with the scene: on the bench left of the TV's base, under the desk lamp (x 5–19%, standing on y 41.5%, 52px tall at 360 wide), on the TV cabinet's top left of the antenna (x 30.5–41.5%, on y 15%, 40px) and right of it (x 57–68%, on y 15%, 40px), and on the bench right of the TV's base (x 82–95%, on y 41.5%, 52px); each drawing stands on its box's bottom, centred. They lie over the lab picture and under everything else on the play screen (the TV's picture and a win's subject out of its screen, the plate, the rail, the bench, the console, the robot), take no taps, and never overlap the TV's screen, the plate, the rail, a bench block's rest place, a console control, a header control's or the back arrow's tap area, or the safe area's edges (at 360x740, 360x640 and in a 480 wide column). In every game (classic, the screw puzzle, the runner, the sorting bins); not on the boss screen.
 
 ## Palette (sampled from v5; use as CSS variables)
 ```
@@ -177,7 +182,9 @@ under their card on the start screen and beside their picture on the
 theme screen; human, 2026-10-24). Numbers are allowed. In a runner
 round (B-239) the gates' other words show too: real words of the theme,
 never misspelt, as the boss's word cards are (B-232), since telling the
-word among them is the game. Every other label, message and button
+word among them is the game. In a sorting round (B-257) the word on the
+card and the words of the cards sorted into the bins show: the player's
+solved words, of more than one theme, never misspelt. Every other label, message and button
 is an icon, a light, a sound, motion or the robot. No result-line text.
 
 ## Controls and states
@@ -187,7 +194,7 @@ is an icon, a light, a sound, motion or the robot. No result-line text.
   taken out. Press: `pressed` for 120ms, then the result. After a correct
   answer or a reveal it is `next`: the lit dome blinks on and off (1.2s a blink: lit 480ms, an ember at 0.2 for 408ms, 156ms changes) and, while lit, its glass shines and an amber halo spills past its rim onto the console and the bench, under the blocks (B-212); pressing it goes to
   the next word (the dome is both check and next). After a wrong check it
-  stays `off` until a block moves (drag, tap or the reset lever), or until the robot's second-miss letter completes the word (a stage with extra letters, B-207, B-215), when it is `ready` at once. On the screw puzzle (B-236, B-248) the dome never checks: it stays `off` until the word is answered (only the next letter goes into a slot, and the word settles once its last letter lands) or a letter finds the tray full, then it is `next`. So does the runner (B-239): `off` until the gate he runs through answers the word, or the reveal, then `next`.
+  stays `off` until a block moves (drag, tap or the reset lever), or until the robot's second-miss letter completes the word (a stage with extra letters, B-207, B-215), when it is `ready` at once. On the screw puzzle (B-236, B-248) the dome never checks: it stays `off` until the word is answered (only the next letter goes into a slot, and the word settles once its last letter lands) or a letter finds the tray full, then it is `next`. So does the runner (B-239): `off` until the gate he runs through answers the word, or the reveal, then `next`. And the sorting bins (B-257): `off` until the right bin answers the word (at the TV's lock), or the reveal, then `next`.
 - **Reset lever** (`#reset-btn`): tap → `lever-down` for 250ms, rail shakes
   ±4px for 200ms, the blocks it sends back hop to their starting spots (300ms,
   30ms stagger) and the letters it keeps stay in their slots; lever springs back. Tap area 48x48. Which letters it keeps, the same on every stage (PROGRESSION.md "Lever rule", B-215b): after a wrong check a pull keeps the letters that check found right that are still in their own slot, and they lock with the locked look; every other letter goes back, also one moved or placed since the check, even a right one (the lever never judges a letter the check didn't, so it is never a free check). A pull again right after a pull (no block dragged, tapped or placed by the robot since) starts the word over: every letter goes back, the ones a pull locked too, and the check is forgotten. Before the word's first wrong check a pull sends every letter back. The given first letter (stage 1, B-204, B-215), the robot's second-miss letter (B-206) and a boost's letter (B-219) stay through every pull.
@@ -319,6 +326,16 @@ The track fills the bench's box: three lanes of the bench's wood, darker, split 
 - **Reveal:** after the bump he slides himself into the right lane, waits 300 ms, then passes as on a right pass, in amber.
 - **Reduced motion:** he fades in instead of rising; no puffs, lean, bounce, zip or sparks; the flash stays, flips and flying letters become fades and the hint's glow is steady; the rows still roll and he changes lanes without sliding.
 - **Sound** (made in code, effects the mute stops, quieter than his voice): a whoosh on a lane change, a click as a right sign flips up, a clang on a wrong bump (the bulb it costs fizzles, B-246), a thud on a bump nobody steered, a rising whirr as the reveal steers him. Without sound every outcome shows: the teal flip and the letters landing, the red sign, the bump and the bulb, the amber glow, his own steering.
+
+## Sorting bins (BACKLOG B-257)
+The bins stand in one row on the bench, under the rail, their bottoms 82 px over the bench's bottom; the card waits on the rail's middle with the TV off.
+- **Drag:** the card lifts 1.08 with the pick-up's shadow (120 ms, a block's), and the robot's eyes follow it. Let go with its centre over a bin's column (the bench from the rail's bottom to the console's top), it goes into that bin; anywhere else it slides back onto the rail (200 ms, ease-out). A tap on a bin's column does the same as a drop there.
+- **Right bin:** the card stands in the bin (scaled to its inside), the bin's lamp lights teal, the TV tunes in to the word's picture and at the lock the word is correct: the TV's win, the cogs, the robot's Correct moment; the dome is `next`.
+- **Wrong bin:** the card stays on the rail, the bin's lamp turns red until the next drop, a bulb goes off (it fizzles, B-246).
+- **Hint** (the word's second miss): the right bin's lamp and label glow amber, pulsing on the dome's 1.2 s, and the robot points at it.
+- **Reveal** (the third miss, or the round's last bulb): the card goes into the right bin by itself, its lamp amber and still, and the TV tunes in.
+- **Reduced motion:** no lift (the card keeps its size, as a block does), no slide back (the card is back at once), the hint's glow steady.
+- The feel (the card's flight into a bin, its sounds) is B-258's.
 
 ## Screenshots (implementer produces, reviewer checks)
 - `tools/shot.mjs`, viewport 360x740, device scale 2, saved under

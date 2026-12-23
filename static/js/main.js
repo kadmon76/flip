@@ -33,9 +33,13 @@
 // game writes a word's result through settle and ends the round through
 // onNext. Built: classic, the screw puzzle (BACKLOG B-248, screw.js: one
 // board for the round, round.board, its bolts' taps onBolt; its board
-// screwview.js's, its motion screwfx.js's) and the runner's gates mode (BACKLOG B-239, runner.js: its
+// screwview.js's, its motion screwfx.js's), the runner's gates mode (BACKLOG B-239, runner.js: its
 // lanes' taps are onLane and onSwipe, its rows' timers armRun's; its track
-// runnerview.js's, its feel runnerfx.js's, B-240). A new game opens
+// runnerview.js's, its feel runnerfx.js's, B-240) and the sorting bins
+// (BACKLOG B-257, sort.js: its cards from more than one theme's solved
+// words, their data merged in state.data; a bin's tap or the card let go
+// over it, onBin; a right drop settled at the TV's lock, onTuned; its bins
+// and card sortview.js's). A new game opens
 // (BACKLOG B-237, newgame.js): its new-game moment, the crate, on the next
 // stage map or round end
 // (armCrate, startCrate; crate.js), and its first-time demo on the first
@@ -101,6 +105,8 @@ import { renderScrewFx, fxView, fxPlan } from './screwfx.js';
 import { runnerWord, startRow, steer, pass, nextRow, hintGate, revealRun, passAt, holdRow, resumeRow, RUN } from './runner.js';
 import { renderRunner, renderRunClock } from './runnerview.js';
 import { renderRunnerFx } from './runnerfx.js';
+import { sortRound, sortWord, drop, hintBin, revealSort, mergeData, mergeWins } from './sort.js';
+import { renderSort } from './sortview.js';
 import { load as loadLastGame, record as recordGame } from './lastgame.js';
 import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss, nextGame } from './newgame.js';
 import { renderCrate, crateScreen, CRATE } from './crate.js';
@@ -334,6 +340,22 @@ function loadWins(dataUrl) {
     }
 }
 
+// The data and wins files of a sorting round's bins (BACKLOG B-257):
+// `data` and `wins` the round's theme's, the other bins' fetched (their
+// themes' dataUrl, state.themes), each wins file or none (loadWins):
+// { data, wins }, every card's entry in one (sort.js mergeData,
+// mergeWins), or null when a data file cannot be fetched.
+async function sortFiles(bins, name, data, wins) {
+    const others = bins.filter((t) => t !== name).map((t) => (state.themes || []).find((r) => r.name === t));
+    if (others.some((t) => !t || !t.dataUrl)) return null;
+    try {
+        const files = await Promise.all(others.map((t) => Promise.all([fetch(t.dataUrl).then((r) => r.json()), loadWins(t.dataUrl)])));
+        return { data: mergeData(data, files.map((f) => f[0])), wins: mergeWins(wins, files.map((f) => f[1])) };
+    } catch (e) {
+        return null;
+    }
+}
+
 // `chosen`: the stage picked on the stage map (BACKLOG B-217); none for
 // play again, which plays the theme's current stage.
 async function startRound({ name, dataUrl }, chosen = null) {
@@ -395,13 +417,14 @@ async function startRound({ name, dataUrl }, chosen = null) {
     // and recorded now); a game whose new-game moment the player has had
     // stays theirs whatever stage it opens at now (newgame.js moments,
     // BACKLOG B-239). The tutorial word's round is always classic. The
-    // game's first word starts through the slot (PLAYS); a game whose words
-    // are the solved words ('solved') brings its own words with its item:
-    // the games built (classic, the runner, the screw puzzle) are 'round'
-    // games.
+    // game's first word starts through the slot (PLAYS). A game whose words
+    // are the solved words ('solved') plays only once the player has enough
+    // of them (games.js playable, with state.themes: the sorting bins, BACKLOG
+    // B-257, want two themes of 3 solved words each) and brings its own
+    // words: the sorting bins' below.
     const tutorial = needsTutorial();
     const had = state.newgame ? state.newgame.moments : [];
-    let game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes, GAMES, had), state.progress), loadLastGame());
+    let game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes, GAMES, had), state.progress, GAMES, state.themes), loadLastGame());
     const pick = (size) => pickRound(data, size, stage, missedWords(name), progress.solved);
     // The screw puzzle's round (BACKLOG B-248): its words all go on one
     // board, so it has as many as fit (screw.js fitRound: 5, else 4, down
@@ -409,6 +432,25 @@ async function startRound({ name, dataUrl }, chosen = null) {
     // most on no board plays classic instead.
     const fitted = game === 'screw' ? fitRound(pick, stage) : null;
     if (game === 'screw' && !fitted) game = CLASSIC;
+    // The sorting bins' round (BACKLOG B-257, sort.js sortRound): its bins
+    // (the themes with 3 solved words, in the theme screen's order) and its
+    // cards, the player's solved words of those themes, the round's theme's
+    // first; none when the round's theme has no bin (classic then). The
+    // other bins' data and wins files are fetched now (sortFiles), so
+    // state.data and state.wins hold every card's entry (mergeData,
+    // mergeWins; the TV, the picture's life and his voice read a word
+    // there); progress.js and keys.js read the round's theme's own data
+    // (round.themeData). A file that cannot be fetched plays classic.
+    const sorting = game === 'sort' ? sortRound(state.progress, state.themes, name, Math.random) : null;
+    let files = null;
+    if (sorting) {
+        files = await sortFiles(sorting.bins, name, data, wins);
+        if (state.screen !== from || state.theme !== name) {
+            setState({ startingRound: false });
+            return;
+        }
+    }
+    if (game === 'sort' && !files) game = CLASSIC;
     recordGame(game);
     // The player's first round of a new game with a demo (BACKLOG B-237,
     // B-241; newgame.js needsDemo: the screw puzzle, the runner): its first
@@ -419,8 +461,10 @@ async function startRound({ name, dataUrl }, chosen = null) {
     // demoFirst), so the demo's taps leave the kid letters to place; the
     // board below is made for the words in the order they are served.
     const served = game === 'screw' && demo ? demoFirst(fitted, stage) : fitted;
-    const words = (served || pick(ROUND_SIZE))
-        .map((word) => ({ word, image: data[word].image, audio: data[word].audio, break: data[word].break }));
+    // a sorting round's words are its cards, each with its theme (its bin)
+    const words = files
+        ? sorting.words.map(({ word, theme }) => ({ word, theme, image: files.data[word].image, audio: files.data[word].audio, break: files.data[word].break }))
+        : (served || pick(ROUND_SIZE)).map((word) => ({ word, image: data[word].image, audio: data[word].audio, break: data[word].break }));
     // The round's bulbs (BACKLOG B-231, bulbs.js startBulbs): 3 and the
     // player's spare bulbs, for the whole round (state.lives, the ones
     // still lit; round.bulbs, how many the TV shows). In the screw puzzle
@@ -438,17 +482,22 @@ async function startRound({ name, dataUrl }, chosen = null) {
         console.debug('flip: screw board', { ways: board.ways, layers: board.layers, tries: board.tries, words: board.words, seed });
     }
     const round = { index: 0, size: words.length, stage, bulbs, results: [], cleared: [], justCleared: false, keyEarned: false, spareEarned: false, game };
+    // a sorting round's bins (BACKLOG B-257)
+    const bins = files ? sorting.bins : null;
     stopWord();
     setState({
         theme: name,
-        data,
-        wins,
+        // a sorting round's: every card's entry (BACKLOG B-257), its
+        // theme's own data kept in round.themeData
+        data: files ? files.data : data,
+        wins: files ? files.wins : wins,
         words,
         screen: 'play',
-        round: board ? { ...round, board } : round,
+        round: board ? { ...round, board } : files ? { ...round, bins, themeData: data } : round,
         // the runner's words (BACKLOG B-239) take their gates' words from
-        // the theme's data, and he starts a round in the middle lane
-        current: playOf(game).word(words[0], stage, { data, lane: 1 }),
+        // the theme's data, and he starts a round in the middle lane; the
+        // sorting bins' (BACKLOG B-257) the round's bins
+        current: playOf(game).word(words[0], stage, { data, lane: 1, bins }),
         tutorial,
         demo,
         lives: bulbs,
@@ -488,7 +537,13 @@ async function startRound({ name, dataUrl }, chosen = null) {
 // random (runNext), his lane carried from the word before; its taps a lane's (onLane: a tap on a lane, onSwipe: a swipe or
 // an arrow key, a lane up or down), the speaker and the dome as "next"
 // only (a word is answered by the gate he runs through); no lever and no
-// boosts. Every game of GAMES has an entry; a later game adds its own.
+// boosts. The sorting bins (BACKLOG B-257): its words are sort.js
+// sortWord's, each with the round's bins (round.bins); its taps a bin's
+// (onBin: a tap on a bin's column, or the card let go over one), the
+// speaker and the dome as "next" only (a word is answered by the bin its
+// card goes into); no lever and no boosts; it keeps its words (`keepsWords`:
+// no struggle swap, its cards are the player's solved words already).
+// Every game of GAMES has an entry; a later game adds its own.
 const PLAYS = {
     classic: {
         word: (entry, stage) => makeWord(entry, stage, newTileId),
@@ -515,6 +570,13 @@ const PLAYS = {
         swipe: onSwipe,
         speak: onSpeak,
         dome: onRunnerDome,
+    },
+    sort: {
+        word: sortPlayWord,
+        bin: onBin,
+        speak: onSpeak,
+        dome: onSortDome,
+        keepsWords: true,
     },
 };
 
@@ -548,10 +610,12 @@ function tap(name, ...args) {
 // round with its results and, on a correct word, the gear count after
 // them (celebrate.js flies cogs to it). Every game then ends the word
 // with onNext, which ends the round as it always did (bulbs.js roundOver).
-function settle({ word, correct, clean = false, boosted = false }) {
+// A sorting word's result also carries its `theme` (BACKLOG B-257: its
+// card's, which missed.js records it under).
+function settle({ word, correct, clean = false, boosted = false, theme = null }) {
     const { round } = state;
     const results = [...round.results];
-    const result = resultOf(round.game, { word, correct, clean, boosted });
+    const result = resultOf(round.game, theme ? { word, correct, clean, boosted, theme } : { word, correct, clean, boosted });
     results[round.index] = result;
     if (!result.correct) return { round: { ...round, results } };
     result.newSticker = result.clean && result.counts !== false && addSticker(state.theme, result.word);
@@ -775,6 +839,77 @@ function onRunAway(hidden) {
     if (row !== current.row) setState({ current: { ...current, row } });
 }
 
+// --- The sorting bins (BACKLOG B-257, sort.js; PROGRESSION.md "Games") ---
+
+// A sorting word: sort.js sortWord with its theme (its bin, on the round's
+// word entry) and the round's bins (`bins`, as the round starts; else
+// round.bins).
+function sortPlayWord(entry, stage, { bins } = {}) {
+    return sortWord(entry, entry.theme, bins || state.round.bins || [], newTileId);
+}
+
+// The dome on the sorting bins: "next" only, once the word is answered
+// (its bin answers it; controls.js domeAction has no 'check' for a
+// sorting word), as the runner's.
+function onSortDome() {
+    if (domeAction(state.current) === 'next') onDome();
+}
+
+// The card goes into bin `index` of the round's (a tap on its column, or the
+// card let go over it; sortview.js): sort.js drop. Its own bin: the card
+// stays in it and the TV tunes in to its picture (no longer held); the word
+// is settled at the lock (onTuned). Another bin is classic's wrong check:
+// one of the round's bulbs off (bulbs.js afterCheck; none on the tutorial
+// word, nor on a demo word's first, newgame.js freeMiss), the word's own
+// misses one more, its result written as not correct (settle, with its
+// theme), the card back on the rail; its second miss brings his hint, the
+// right bin's label glowing (sort.js hintBin, in the same setState), its
+// third, or the round's last bulb gone, reveals it (sort.js revealSort:
+// the card goes into its bin by itself, the TV tunes in; the round then
+// ends after it, onNext). Nothing while the word is answered or off the
+// play screen.
+function onBin(index) {
+    const { current, lives } = state;
+    if (state.screen !== 'play' || state.pressed || !current.sort) return;
+    const { kind, current: dropped } = drop(current, current.bins[index]);
+    if (kind === 'none') return;
+    if (kind === 'right') {
+        setState({ current: dropped });
+        return;
+    }
+    const misses = (current.misses || 0) + 1;
+    const left = afterCheck(lives, false, state.tutorial || freeMiss(state.demo, current.misses));
+    const miss = missKind(misses, left);
+    const settled = settle({ word: current.word, correct: false, theme: current.theme });
+    const word = { ...dropped, misses };
+    if (miss === 'reveal') {
+        setState({ lives: left, ...settled, current: revealSort(word) });
+        tutorialSeen();
+        demoSeen();
+        armNudge();
+        return;
+    }
+    setState({ lives: left, ...settled, current: miss === 'hint' ? hintBin(word) : word });
+}
+
+// The TV has tuned in to a sorting word's picture after a right drop: the
+// word is settled as classic's correct check (its result through settle:
+// clean when it had no miss of its own, gears.js isClean; no boosts on this
+// game; a recognition game's result, counts: false, so its gears but no
+// sticker and not solved; its theme), in the same setState as `tuned`, so
+// the TV's win, the cogs and the robot's correct moment come with the
+// picture. Returns whether it settled one.
+function sortLock() {
+    const { current } = state;
+    if (!current.sort || current.bin === null || current.status === 'correct' || current.status === 'revealed') return false;
+    const settled = settle({ word: current.word, correct: true, clean: isClean(true, current.misses || 0, false), boosted: false, theme: current.theme });
+    setState({ ...settled, tuned: true, current: { ...current, status: 'correct' } });
+    tutorialSeen();
+    demoSeen();
+    armNudge();
+    return true;
+}
+
 // --- Play screen: the console (DESIGN "Controls and states") ---
 
 // Check dome, also "next": it shows `dome-pressed` for 120ms, then the
@@ -933,8 +1068,12 @@ function onNext(extra = {}) {
         if (play.over) state.words.forEach((w, i) => {
             if (!results[i]) results[i] = resultOf(round.game, { word: w.word, correct: false, clean: false });
         });
+        // (each result on its own theme's list: a sorting round's cards come
+        // from more than one theme, BACKLOG B-257, missed.js byTheme)
         recordMissed(state.theme, results);
-        const { progress, justCleared } = recordProgress(state.theme, state.data, round.stage, results);
+        // (the round's theme's own data: a sorting round's state.data holds
+        // every card's entry, BACKLOG B-257, round.themeData)
+        const { progress, justCleared } = recordProgress(state.theme, round.themeData || state.data, round.stage, results);
         // theme keys (keys.js; human, 2026-10-24): a first stage cleared,
         // or the safety key after rounds with none
         const all = loadProgress();
@@ -1127,11 +1266,16 @@ function pay(kind, next) {
 
 // tv.js tells when a new word's picture has locked at the end of its
 // tune-in (or of its fade in under reduced motion): the robot's "Picture
-// shown" moment plays on the change (character.js). tv.js stops a tune-in
+// shown" moment plays on the change (character.js; not on a sorting word,
+// BACKLOG B-257, whose picture shows only once it is answered, at the
+// lock its right drop is settled at, sortLock). tv.js stops a tune-in
 // when the word or the screen changes, so the call is always about the
 // word now showing.
 function onTuned() {
     if (state.screen !== 'play' || state.tuned) return;
+    // a sorting word's picture (BACKLOG B-257) tunes in only once it is
+    // answered: a right drop is settled now
+    if (state.current.sort && sortLock()) return;
     // a runner word's first row (BACKLOG B-239, runner.js startRow): it
     // shows at the right edge now and rolls RUN.leadMs later; on a new
     // game's demo word (BACKLOG B-241, state.demo) it waits there until the
@@ -1203,7 +1347,7 @@ function renderRoundEnd(state) {
     const bossBtn = $('boss-btn');
     bossBtn.hidden = !(state.round.justCleared && bossWaits(state, state.theme, state.round.stage));
     if (!bossBtn.hidden && !bossBtn.firstElementChild) bossBtn.appendChild(thiefFace());
-    const stages = stagesOf(state.data);
+    const stages = stagesOf(state.round.themeData || state.data);
     renderStageBulbs($('round-stages'), stages, state.round.cleared || []);
     // what comes next (BACKLOG B-244): while the round's stage's boss
     // waits and beating him opens a stage that brings a new game, a sealed
@@ -1916,6 +2060,8 @@ const BOSS_TAPS = { onCard: onBossCard };
 const SCREW_TAPS = { onBolt: (id) => tap('bolt', id) };
 // The runner's lane taps and swipes (runnerview.js), for the round's game.
 const RUNNER_TAPS = { onLane: (lane) => tap('lane', lane), onSwipe: (dir) => tap('swipe', dir) };
+// The sorting bins' taps and drops (sortview.js), for the round's game.
+const SORT_TAPS = { onBin: (index) => tap('bin', index) };
 // The lab screen's taps (labview.js, BACKLOG B-253): a stand on the bench,
 // a decoration up in its spot (the one there, or the preview), anywhere
 // else.
@@ -1938,6 +2084,7 @@ subscribe((s) => renderScrew(s, SCREW_TAPS));   // the screw puzzle's board and 
 subscribe(renderScrewFx);     // after the card and the board: moves their bolts, plates and letters, to the slots and the tray
 subscribe((s) => renderRunner(s, RUNNER_TAPS));   // the runner's track, its row of gates and the robot on it (BACKLOG B-239), after the card (its rail)
 subscribe(renderRunnerFx);    // after the track: its feel, his rise, lean, bumps and passes, the letters flying to the slots (B-240)
+subscribe((s) => renderSort(s, SORT_TAPS));   // the sorting bins and the card on the rail (BACKLOG B-257), after the card (its rail)
 subscribe((s) => renderBoost(s, BOOST_TAPS));   // after the card render: places the boost tray and the glowing slots on it
 subscribe(renderFeedback);    // after the card render: keys off its DOM (and the boost tray's)
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture
@@ -2066,6 +2213,7 @@ window.addEventListener('resize', () => {
     renderCard(state);
     renderScrew(state, SCREW_TAPS);
     renderRunner(state, RUNNER_TAPS);
+    renderSort(state, SORT_TAPS);
     resetCoach();
     renderCoach(state, onDemoTap);
     renderBoost(state, BOOST_TAPS);

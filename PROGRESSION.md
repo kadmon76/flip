@@ -154,9 +154,9 @@ A round plays one game for all of its words (B-233, M8; human
 2026-11-26/27), on the same words, bulbs, gears, missed words, stage
 progress and bosses. The games and the stage each opens with (`games.js`
 `GAMES`; classic and the screw puzzle are built (B-236; one board per
-round since B-248), and the runner is
-built (B-239), gates mode; each game joins the table when it is built,
-and build order is not unlock order):
+round since B-248), the runner is
+built (B-239), gates mode, and the sorting bins (B-257); each game joins
+the table when it is built, and build order is not unlock order):
 
 | Opens with stage | Game | Kind | Counts toward clearing | Words |
 | --- | --- | --- | --- | --- |
@@ -272,8 +272,8 @@ and build order is not unlock order):
   picture's lock to the word's first row, `gapMs` 900 from a row passing
   him to the next, `slideMs` 180 for his slide between lanes, and
   `runnerX` 0.22, his place across the track.
-- **The sorting bins** (M8c, B-256; `sort.js`, its rules; its play screen
-  is B-257's, and no round plays it until then; it opens at stage 4). It
+- **The sorting bins** (M8c, B-256; `sort.js`, its rules; on the play
+  screen, built (B-257): `sortview.js`; it opens at stage 4). It
   is a recognition game: a word card comes with no picture, and the kid
   reads it and puts it in its theme's bin. While a card waits the TV is
   off (the picture would give the answer away). The card slides onto the
@@ -289,9 +289,14 @@ and build order is not unlock order):
   one theme at a time in turn, starting with the round's theme (the others
   in a random order): a random solved word from each, then shuffled, so
   every bin gets at least one card (2 bins: 3 and 2; 4 bins: 2, 1, 1 and
-  1). The kid drags the card into a bin, or taps a bin and the card flies
-  there; let go outside a bin, it slides back onto the rail, which counts
-  as nothing. The right bin answers the word: the card stands in the bin
+  1). The kid drags the card into a bin, or taps a bin and the card goes
+  there (each bin's column of the bench, from the rail to the console, is
+  its tap and drop area); let go outside a bin, it slides back onto the
+  rail, which counts as nothing. A sorting round's other bins' data come
+  with it, so a card of any bin's theme shows its own picture, says its
+  own clip and plays its own win; its stage progress is the round's
+  theme's, as in any round, and its words count for none (a recognition
+  game's). The right bin answers the word: the card stands in the bin
   and its lamp lights teal, the TV tunes in to the word's picture, and at
   its lock the word is correct (the TV's win, the robot's Correct moment,
   the gears) and the dome goes on to the next word; the cards sorted stay
