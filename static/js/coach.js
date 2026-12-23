@@ -7,7 +7,7 @@
 // tutorialDrag, tutorialPress, tutorialDone). After the word the tutorial
 // never comes back for that player (players.js markTutored).
 //
-// A new game's first-time demo (BACKLOG B-237, B-241; newgame.js
+// A new game's first-time demo (BACKLOG B-237, B-241, B-259; newgame.js
 // needsDemo): on a player's first round of a game with a demo
 // (newgame.js DEMOS), its first word (`state.demo`, main.js), the same
 // ghost mitten shows the game. Its step is the round's game's (demoCoach,
@@ -25,7 +25,16 @@
 // taps a lane; then the row runs. Its taps only show the kid where to tap
 // (they are no taps of the game), so the kid's own tap is the one that
 // moves him and starts the row; the robot points at the right gate
-// meanwhile (character.js runnerDemo).
+// meanwhile (character.js runnerDemo). The sorting bins' (sortCoach,
+// BACKLOG B-259): once the card has slid onto the rail, the mitten picks
+// up a ghost of it (the card at 0.6) and carries it down into the right
+// bin, lets go, and the ghost sinks into the bin and fades; the mitten
+// fades and comes back to the card, over and over, until the kid's first
+// drop into a bin or tap on one. Its moves only show (one move would
+// answer the word): the kid's own drop is the one that sorts the card;
+// while the kid holds the card the mitten and the ghost hide (game.css,
+// on the card's `is-moving`); the robot points at the right bin
+// meanwhile (character.js sortDemo).
 //
 // The first time on the menu screens (BACKLOG B-255): the first time a
 // player's day's box is ready (daily.js `boxes` 0), on the theme screen,
@@ -36,16 +45,18 @@
 // onLabTap then notes it, lab.js afterCoach). Their taps only show: the
 // gears and the choice are the kid's.
 //
-// coachStep, dragTarget, screwCoach, runnerCoach, demoCoach, boxCoach,
-// labCoach and menuCoach are pure (no DOM), so character.js reads the same
-// step for the robot and a Django test runs them through node.
+// coachStep, dragTarget, screwCoach, runnerCoach, sortCoach, demoCoach,
+// boxCoach, labCoach, menuCoach and carryFrames are pure (no DOM), so
+// character.js reads the same step for the robot and a Django test runs
+// them through node.
 // renderCoach is a subscriber; it
 // never mutates state. Its DOM cache is the mitten (one fixed image on
-// <body>) and its render cache the step and target it last showed (and
-// where the screw demo's mitten last pressed, and where the menu mitten
-// was placed, so it follows a scroll: followCoach), so a re-render in the
-// same step does not restart the motion; neither is read to decide game
-// logic.
+// <body>) and the sorting demo's ghost card (one fixed sign on <body>,
+// BACKLOG B-259), and its render cache the step and target it last showed
+// (and where the screw demo's mitten last pressed, and where the menu
+// mitten was placed and the card the sorting demo's mitten was placed on,
+// so they follow a scroll: followCoach), so a re-render in the same step
+// does not restart the motion; neither is read to decide game logic.
 
 import { free, spelled } from './screw.js';
 import { boxState, clean as cleanDay } from './daily.js';
@@ -90,6 +101,23 @@ import { firstToBuy, clean as cleanLab } from './lab.js';
 // the first, more than labview.js RETAP_MS, so it reads as two taps and
 // not a double tap), then rests. Reduced motion: still on its target, fading in
 // and out on the tutorial's `loop.drag`.
+// The sorting bins' demo (BACKLOG B-259, starting values, DECISIONS
+// 2026-12-23): once the card has slid onto the rail (sortfx.js's slide,
+// its `sort-` animations on #sort-card), each loop of `loop` ms: the
+// mitten fades in (`fade` ms) with its fingertip `inset` px inside the
+// card's left end, at its middle (pointing at the word from before it, the
+// word left readable), turned `turn`, lifted (`demo.lift`); it presses
+// (`demo.press`, to `demo.scale`) and a ghost of the card (`ghost`, the
+// card at 0.6) lifts off it to `lift` (the pick-up's 1.08); both go down to
+// the right bin's mouth (`carry` ms, ease-in-out: the ghost centred over
+// the bin, shrinking on the way to the bin's inside as a sorted card is,
+// `fall` px over its place in the bin, as sortfx.js's card flies); the
+// mitten lets go (`demo.release`, lifted again) as the ghost drops in
+// (`drop` ms, ease-in: its bottom `sink` px under the lip, the part under
+// the lip clipped, fading out); the mitten fades (`demo.out`) and
+// rests until the loop comes round, back at the card. Reduced motion
+// (`loop.drag`): the mitten still on the card, fading in and out, then
+// still at the bin with the ghost standing in it, fading in and out.
 export const COACH = {
     src: '/static/images/ui/robot/hand-point.png',
     width: 72,
@@ -98,6 +126,7 @@ export const COACH = {
     loop: { drag: 2200, press: 1400 },
     demo: { lead: 450, from: [34, 46], move: 520, press: 170, release: 160, rest: 520, out: 260, lift: 10, scale: 0.88, turn: 30 },
     run: { inset: 6, turn: 12, loop: 1400 },
+    sort: { inset: 14, turn: 30, fade: 300, carry: 900, drop: 300, loop: 2600, ghost: 0.6, lift: 1.08, sink: 8, fall: 26 },
     box: { wait: 200, turn: -40, from: [34, 46], loop: 1400 },
     lab: { wait: 200, turn: 90, from: [24, -40], down: 0.6, loop: 2600, taps: [320, 1220] },
 };
@@ -191,9 +220,26 @@ export function runnerCoach(state) {
     return { kind: 'tap', lane: row.right };
 }
 
-// Each game's demo step (newgame.js DEMOS has their ids): the runner's
-// and the screw puzzle's.
-export const DEMO_STEPS = { runner: runnerCoach, screw: screwCoach };
+// The sorting bins' demo step for `state` (BACKLOG B-259): `{ kind:
+// 'carry', bin }`, the right bin (the card's theme, sort.js: a bin is a
+// theme's name) the mitten carries the card's ghost into, while the demo
+// word's card waits on the rail with no drop and no bin tapped yet; else
+// null (no demo, not on the play screen, not a sorting word, the card in a
+// bin (a right drop, or the reveal), a wrong drop or tap made (`tried`:
+// the demo is over at the kid's first), the word answered, or a right bin
+// that is not one of the word's bins).
+export function sortCoach(state) {
+    const current = state && state.current;
+    if (!state || !state.demo || state.screen !== 'play' || !current || !current.sort) return null;
+    if (current.status !== 'playing' || (current.bin !== null && current.bin !== undefined)) return null;
+    if (Array.isArray(current.tried) && current.tried.length) return null;
+    if (!Array.isArray(current.bins) || !current.bins.includes(current.theme)) return null;
+    return { kind: 'carry', bin: current.theme };
+}
+
+// Each game's demo step (newgame.js DEMOS has their ids): the runner's,
+// the screw puzzle's and the sorting bins'.
+export const DEMO_STEPS = { runner: runnerCoach, screw: screwCoach, sort: sortCoach };
 
 // The demo's step for `state`, by the round's game (`state.round.game`,
 // DEMO_STEPS; BACKLOG B-241): null for a game with no demo, or with no
@@ -232,14 +278,19 @@ export function menuCoach(state) {
     return boxCoach(state) || labCoach(state);
 }
 
-// DOM cache: the mitten image. Render cache: the step and target it
-// shows, and the point the demo's mitten last pressed (null when it is
-// not showing), and the point the menu mitten was placed on with its step
-// (null while it is not placed; BACKLOG B-255, followCoach).
+// DOM cache: the mitten image, and the sorting demo's ghost card (BACKLOG
+// B-259). Render cache: the step and target it shows, and the point the
+// demo's mitten last pressed (null when it is not showing), and the point
+// the menu mitten was placed on with its step (null while it is not
+// placed; BACKLOG B-255, followCoach), and the card's place on the rail
+// the sorting demo's loop was placed from (null while it is not placed;
+// B-259, followCoach).
 let hand = null;
+let ghost = null;
 let shown = null;
 let pressedAt = null;
 let menuAt = null;
+let carryAt = null;
 
 function reducedMotion() {
     try {
@@ -277,6 +328,12 @@ function frame(at, turn, extra = '') {
 
 function stop() {
     menuAt = null;
+    carryAt = null;
+    if (ghost) {
+        ghost.getAnimations().forEach((a) => a.cancel());
+        ghost.style.opacity = '0';
+        ghost.style.translate = '';
+    }
     if (!hand) return;
     hand.getAnimations().forEach((a) => a.cancel());
     hand.style.opacity = '0';
@@ -392,6 +449,95 @@ function laneTap(step, key) {
     });
 }
 
+// The sorting demo's ghost card (BACKLOG B-259): the card's sign (game.css
+// .sort-sign) with `word` at the card's font, fixed on <body> under the
+// mitten (game.css .coach-card), no taps; made once.
+function ghostCard(word, font) {
+    if (!ghost) {
+        ghost = document.createElement('span');
+        ghost.className = 'sort-sign coach-card';
+        ghost.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(ghost);
+    }
+    ghost.textContent = word;
+    if (font) ghost.style.setProperty('--card-font', font);
+    return ghost;
+}
+
+// The card's place on the rail and its size, in screen px (BACKLOG B-259):
+// its box without GSAP's drag (the translate and scale of its inline
+// transform, as sortfx.js reads them), so a card the kid holds or lets go
+// still gives its place; null when it is not on the rail.
+function cardRest(el) {
+    if (!el || el.hidden) return null;
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0)) return null;
+    let m = { x: 0, y: 0, k: 1 };
+    const t = el.style ? el.style.transform : '';
+    if (t && t !== 'none' && typeof DOMMatrix !== 'undefined') {
+        try {
+            const d = new DOMMatrix(t);
+            m = { x: d.e || 0, y: d.f || 0, k: Math.hypot(d.a, d.b) || 1 };
+        } catch (e) {
+            // not a transform it can read: as it is
+        }
+    }
+    return { x: r.left + r.width / 2 - m.x, y: r.top + r.height / 2 - m.y, w: r.width / m.k, h: r.height / m.k };
+}
+
+// Where the sorting demo carries the card (BACKLOG B-259; carryFrames'
+// `spot`): the card on the rail and bin `step.bin` (its inside's box,
+// sortview.js's `.bin-cards`: its bottom is the front's lip), or null.
+function carrySpot(step) {
+    const card = cardRest(document.getElementById('sort-card'));
+    const col = document.querySelector(`#sort-bins .sort-col[data-bin="${step.bin}"]`);
+    const inside = col ? col.querySelector('.bin-cards') : null;
+    if (!card || !inside) return null;
+    const b = inside.getBoundingClientRect();
+    return { card, bin: { x: b.left + b.width / 2, lip: b.top + b.height, inside: b.width } };
+}
+
+// The sorting demo's mitten (BACKLOG B-259) carrying the card of `word`
+// into bin `step.bin`: once the card has slid onto the rail (sortfx.js's
+// `sort-` animations on #sort-card), it and the card's ghost play
+// carryFrames, over and over, until the step is gone (the kid's first drop
+// or bin tap: demoOut). It calls nothing: it only shows the kid where the
+// card goes. While the kid holds the card both hide (game.css). Reduced
+// motion: still on the card, then still at the bin, fading in and out.
+function carry(step, key, word) {
+    pressedAt = null;
+    carryAt = null;
+    const el = mitten();
+    const cardEl = document.getElementById('sort-card');
+    const font = cardEl && cardEl.style && cardEl.style.getPropertyValue ? cardEl.style.getPropertyValue('--card-font') : '';
+    const copy = ghostCard(word, font);
+    [el, copy].forEach((x) => {
+        x.getAnimations().forEach((a) => a.cancel());
+        x.style.opacity = '0';
+        x.style.translate = '';
+    });
+    copy.style.clipPath = '';
+    if (!cardEl) return;
+    const slid = cardEl.getAnimations()
+        .filter((a) => typeof a.id === 'string' && a.id.startsWith('sort-'))
+        .map((a) => a.finished.catch(() => {}));
+    Promise.all(slid).then(() => {
+        if (shown !== key) return;
+        const spot = carrySpot(step);
+        if (!spot) return;
+        carryAt = { x: spot.card.x, y: spot.card.y };
+        const plan = carryFrames(spot, reducedMotion());
+        el.style.transformOrigin = `${COACH.tip[0] * 100}% ${COACH.tip[1] * 100}%`;
+        el.style.transform = plan.hand[0].transform;
+        copy.style.left = `${(spot.card.x - spot.card.w / 2).toFixed(1)}px`;
+        copy.style.top = `${(spot.card.y - spot.card.h / 2).toFixed(1)}px`;
+        copy.style.width = `${spot.card.w.toFixed(1)}px`;
+        copy.style.transform = plan.ghost[0].transform;
+        el.animate(plan.hand, { duration: plan.duration, iterations: Infinity });
+        copy.animate(plan.ghost, { duration: plan.duration, iterations: Infinity });
+    });
+}
+
 // The first time's mitten on a menu screen (BACKLOG B-255): once its
 // screen is clear (COACH[kind].wait), it fades in near its target (the
 // day's box, or the drawing of decoration `step.id` on the lab's bench),
@@ -459,8 +605,18 @@ function menuPoint(step) {
 // the target has moved since the mitten was placed on it (`translate`, on
 // top of its animated `transform`), so its loop runs on, never restarted;
 // nothing while it is not placed yet (it reads the target's box when it
-// comes) or the target is gone.
+// comes) or the target is gone. The sorting demo's mitten and its ghost
+// card (BACKLOG B-259; the play screen pans on a short phone) move the same
+// way with the card on the rail, which the bins move with.
 export function followCoach() {
+    if (carryAt && hand && ghost && shown && shown.startsWith('demo:')) {
+        const card = cardRest(document.getElementById('sort-card'));
+        if (!card) return;
+        const shift = `${card.x - carryAt.x}px ${card.y - carryAt.y}px`;
+        hand.style.translate = shift;
+        ghost.style.translate = shift;
+        return;
+    }
     if (!menuAt || !hand || !shown || !shown.startsWith('menu:')) return;
     const at = menuPoint(menuAt.step);
     if (!at) return;
@@ -494,24 +650,123 @@ export function tapFrames(kind, up, down) {
 }
 
 const round4 = (n) => Math.round(n * 10000) / 10000;
+const px = (n) => `${Math.round(n * 10) / 10}px`;
+
+// The sorting demo's loop (BACKLOG B-259; pure): its keyframes for the
+// mitten (`hand`, its fingertip's place through `frame`) and the card's
+// ghost (`ghost`: a translate from the card's place and a scale, its
+// opacity and its clip), and the loop's `duration`, from `spot`, measured
+// on screen: `card` the card on the rail ({ x, y } its centre, { w, h }
+// its size) and `bin` the right bin ({ x } its middle, `lip` the y of its
+// front's top edge, `inside` its inside's width). `at` gives the
+// fingertip's three places: on the card (`grab`), over the bin's mouth
+// (`mouth`, the ghost there COACH.sort.fall px over its place in the bin,
+// as sortfx.js's SORTFX.drop.fall) and on the ghost standing in the bin
+// (`in`). The ghost at the mouth and in the bin is shrunk to the inside's
+// width (never grown), as sortfx.js's card is on its way to the mouth; in
+// the bin its bottom is COACH.sort.sink px under the lip and the part under
+// it clipped, as a sorted card stands. `reduced`:
+// still at each place, fading in and out (COACH.loop.drag).
+export function carryFrames(spot, reduced = false) {
+    const s = COACH.sort;
+    const d = COACH.demo;
+    const { card, bin } = spot;
+    const L = s.lift;
+    const k = Math.min(1, bin.inside > 0 && card.w > 0 ? bin.inside / card.w : 1);
+    const yIn = bin.lip + s.sink - (k * card.h) / 2;
+    const yMouth = yIn - s.fall;
+    const xIn = bin.x - (k * card.w) / 2 + s.inset * k;
+    const at = {
+        grab: { x: card.x - card.w / 2 + s.inset, y: card.y },
+        mouth: { x: xIn, y: yMouth },
+        in: { x: xIn, y: yIn },
+    };
+    const move = (x, y, scale) => `translate(${px(x - card.x)}, ${px(y - card.y)}) scale(${Math.round(scale * 1000) / 1000})`;
+    const open = 'inset(-24px -24px -24px -24px)';
+    const lip = 'inset(-24px -24px 0px -24px)';
+    const sunk = `inset(-24px -24px ${px(s.sink / k)} -24px)`;
+    const t = s.turn;
+    if (reduced) {
+        const g = at.grab;
+        const m = at.in;
+        const hand = [
+            { transform: frame(g, t), opacity: 0, offset: 0 },
+            { transform: frame(g, t), opacity: 0.95, offset: 0.15 },
+            { transform: frame(g, t), opacity: 0.95, offset: 0.35 },
+            { transform: frame(g, t), opacity: 0, offset: 0.5 },
+            { transform: frame(m, t), opacity: 0, offset: 0.5 },
+            { transform: frame(m, t), opacity: 0.95, offset: 0.65 },
+            { transform: frame(m, t), opacity: 0.95, offset: 0.85 },
+            { transform: frame(m, t), opacity: 0, offset: 1 },
+        ];
+        const still = move(bin.x, yIn, k);
+        const ghost = [
+            { transform: still, opacity: 0, clipPath: sunk, offset: 0 },
+            { transform: still, opacity: 0, clipPath: sunk, offset: 0.5 },
+            { transform: still, opacity: s.ghost, clipPath: sunk, offset: 0.65 },
+            { transform: still, opacity: s.ghost, clipPath: sunk, offset: 0.85 },
+            { transform: still, opacity: 0, clipPath: sunk, offset: 1 },
+        ];
+        return { hand, ghost, duration: COACH.loop.drag, at };
+    }
+    const T1 = s.fade;
+    const T2 = T1 + d.press;
+    const T3 = T2 + s.carry;
+    const T4 = T3 + d.release;
+    const T5 = T3 + s.drop;
+    const T6 = T5 + d.out;
+    const o = (ms) => round4(ms / s.loop);
+    const up = `translate(-${d.lift}px, -${d.lift}px)`;
+    const down = `scale(${d.scale})`;
+    const hand = [
+        { transform: frame(at.grab, t, up), opacity: 0, offset: 0 },
+        { transform: frame(at.grab, t, up), opacity: 0.95, offset: o(T1), easing: 'ease-in' },
+        { transform: frame(at.grab, t, down), opacity: 0.95, offset: o(T2), easing: 'ease-in-out' },
+        { transform: frame(at.mouth, t, down), opacity: 0.95, offset: o(T3), easing: 'ease-out' },
+        { transform: frame(at.mouth, t, up), opacity: 0.95, offset: o(T4) },
+        { transform: frame(at.mouth, t, up), opacity: 0.95, offset: o(T5) },
+        { transform: frame(at.mouth, t, up), opacity: 0, offset: o(T6) },
+        { transform: frame(at.mouth, t, up), opacity: 0, offset: 1 },
+    ];
+    const ghost = [
+        { transform: move(card.x, card.y, 1), opacity: 0, clipPath: open, offset: 0 },
+        { transform: move(card.x, card.y, 1), opacity: 0, clipPath: open, offset: o(T1), easing: 'ease-out' },
+        { transform: move(card.x, card.y, L), opacity: s.ghost, clipPath: open, offset: o(T2), easing: 'ease-in-out' },
+        { transform: move(bin.x, yMouth, k), opacity: s.ghost, clipPath: lip, offset: o(T3), easing: 'ease-in' },
+        { transform: move(bin.x, yIn, k), opacity: 0, clipPath: sunk, offset: o(T5) },
+        { transform: move(bin.x, yIn, k), opacity: 0, clipPath: sunk, offset: 1 },
+    ];
+    return { hand, ghost, duration: s.loop, at };
+}
 
 // The demo is over (its letter landed, the kid took over, the word or the
-// screen changed): the mitten fades from where it is.
+// screen changed): the mitten fades from where it is, and so does the
+// sorting demo's ghost card (BACKLOG B-259).
 function demoOut() {
     pressedAt = null;
-    if (!hand) return;
-    const look = getComputedStyle(hand);
+    carryAt = null;
+    fadeFrom(ghost);
+    fadeFrom(hand);
+}
+
+// `el` (the mitten, the ghost card) stops where it is and fades out.
+function fadeFrom(el) {
+    if (!el) return;
+    const look = getComputedStyle(el);
     const transform = look.transform;
     const opacity = Number(look.opacity) || 0;
-    hand.getAnimations().forEach((a) => a.cancel());
-    hand.style.transform = transform === 'none' ? '' : transform;
-    hand.style.opacity = '0';
-    if (opacity > 0 && !reducedMotion()) hand.animate([{ opacity }, { opacity: 0 }], { duration: COACH.demo.out });
+    const clip = look.clipPath;
+    el.getAnimations().forEach((a) => a.cancel());
+    el.style.transform = transform === 'none' ? '' : transform;
+    if (clip && clip !== 'none') el.style.clipPath = clip;
+    el.style.opacity = '0';
+    if (opacity > 0 && !reducedMotion()) el.animate([{ opacity }, { opacity: 0 }], { duration: COACH.demo.out });
 }
 
 // `onTap(step)`: the demo's tap of its step (main.js onDemoTap; BACKLOG
 // B-237, B-248: the screw puzzle's bolt); the runner's mitten calls none
-// (B-241). The demo's step is the round's game's (demoCoach).
+// (B-241), nor does the sorting bins' (B-259). The demo's step is the
+// round's game's (demoCoach).
 export function renderCoach(state, onTap = () => {}) {
     // the first time on the menu screens (BACKLOG B-255): the first box,
     // the lab's bench
@@ -531,14 +786,17 @@ export function renderCoach(state, onTap = () => {}) {
     }
     const demo = demoCoach(state);
     if (demo || (shown && shown.startsWith('demo:'))) {
-        const at = demo ? (demo.kind === 'tap' ? demo.lane : demo.bolt) : null;
-        // a screw word's board has the round's seed (B-248), a runner word its own
-        const seed = state.current.screw && state.round && state.round.board ? state.round.board.seed : state.current.seed;
-        const key = demo ? `demo:${state.current.word}:${seed}:${demo.kind}:${at}` : null;
+        const at = demo ? (demo.kind === 'tap' ? demo.lane : demo.kind === 'carry' ? demo.bin : demo.bolt) : null;
+        // a screw word's board has the round's seed (B-248), a runner word
+        // its own, a sorting word its card's id (B-259)
+        const { current } = state;
+        const seed = current.screw && state.round && state.round.board ? state.round.board.seed : current.sort ? current.card : current.seed;
+        const key = demo ? `demo:${current.word}:${seed}:${demo.kind}:${at}` : null;
         if (key === shown) return;
         shown = key;
         if (!demo) demoOut();
         else if (demo.kind === 'tap') laneTap(demo, key);
+        else if (demo.kind === 'carry') carry(demo, key, current.word);
         else demoStep(demo, key, onTap);
         return;
     }

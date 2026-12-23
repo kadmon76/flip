@@ -16,8 +16,8 @@
 // The pure part: `clean`, `newGames` (the games unlocked whose moment the
 // player has not had: they just unlocked), `shelfOf` (the icons on the
 // stage map's shelf), `needsDemo` and `freeMiss` (the demo word's first
-// wrong tap or pass costs no bulb, bulbs.js afterCheck, as the tutorial
-// word's), and `nextGame` (BACKLOG B-244: the game that beating a stage's
+// wrong tap, pass or drop costs no bulb, bulbs.js afterCheck, as the
+// tutorial word's), and `nextGame` (BACKLOG B-244: the game that beating a stage's
 // boss will bring, for the small sealed crate on the next stage's bulb).
 
 import { keyOf } from './players.js';
@@ -28,10 +28,10 @@ import { stations, afterBoss } from './progress.js';
 export const KEY = 'flip.newgame.v1';
 
 // The games with a first-time demo on their first word (coach.js
-// demoCoach: the runner's runnerCoach, BACKLOG B-241, and the screw
-// puzzle's screwCoach, B-237), in GAMES order; a later game adds its id
-// with its own.
-export const DEMOS = ['runner', 'screw'];
+// demoCoach: the runner's runnerCoach, BACKLOG B-241, the screw puzzle's
+// screwCoach, B-237, and the sorting bins' sortCoach, B-259), in GAMES
+// order; a later game adds its id with its own.
+export const DEMOS = ['runner', 'screw', 'sort'];
 
 const EMPTY = { moments: [], demos: [] };
 
@@ -107,10 +107,10 @@ export function needsDemo(record, game) {
 
 // Whether a wrong tap is free (bulbs.js afterCheck's third argument, as on
 // the tutorial word): on the demo word (`demo`, state.demo), its first
-// wrong tap (the runner's wrong pass, BACKLOG B-241; the screw puzzle's
-// first letter into the tray, which then does not make the word unclean,
-// BACKLOG B-248: main.js passes the word's `trays`), the word's count
-// before it 0.
+// wrong tap (the runner's wrong pass, BACKLOG B-241; the sorting bins'
+// wrong drop or bin tap, B-259; the screw puzzle's first letter into the
+// tray, which then does not make the word unclean, BACKLOG B-248: main.js
+// passes the word's `trays`), the word's count before it 0.
 export function freeMiss(demo, misses) {
     return !!demo && !(misses > 0);
 }

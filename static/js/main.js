@@ -46,7 +46,9 @@
 // word of the player's first round of it (state.demo; coach.js's mitten:
 // on the screw puzzle it taps through onDemoTap, B-248; on the runner the
 // word's first row waits for the kid's first tap while it shows the lane,
-// onTuned, B-241).
+// onTuned, B-241; on the sorting bins it carries a ghost of the card into
+// the right bin until the kid's first drop, whose first wrong one costs no
+// bulb, onBin, B-259).
 // The days played (BACKLOG B-250, daily.js): a round reaching its end or
 // a boss ending (won or lost) marks today played, for the streak and the
 // day's box (state.daily). The day's box on the theme screen (BACKLOG
@@ -454,8 +456,9 @@ async function startRound({ name, dataUrl }, chosen = null) {
     if (game === 'sort' && !files) game = CLASSIC;
     recordGame(game);
     // The player's first round of a new game with a demo (BACKLOG B-237,
-    // B-241; newgame.js needsDemo: the screw puzzle, the runner): its first
-    // word is the game's demo (coach.js demoCoach).
+    // B-241, B-259; newgame.js needsDemo: the screw puzzle, the runner, the
+    // sorting bins): its first word is the game's demo (coach.js
+    // demoCoach).
     const demo = !tutorial && needsDemo(state.newgame, game);
     // The screw puzzle's demo round (BACKLOG B-248, DECISIONS 2026-12-19)
     // serves first a word with at least 4 letters to place (screw.js
@@ -861,7 +864,8 @@ function onSortDome() {
 // stays in it and the TV tunes in to its picture (no longer held); the word
 // is settled at the lock (onTuned). Another bin is classic's wrong check:
 // one of the round's bulbs off (bulbs.js afterCheck; none on the tutorial
-// word, nor on a demo word's first, newgame.js freeMiss), the word's own
+// word, nor on the sorting bins' demo word's first, BACKLOG B-259,
+// newgame.js freeMiss), the word's own
 // misses one more, its result written as not correct (settle, with its
 // theme), the card back on the rail; its second miss brings his hint, the
 // right bin's label glowing (sort.js hintBin, in the same setState), its
@@ -1871,7 +1875,9 @@ function onCrateSkip() {
 // DEMOS), by the round's game: on the screw puzzle it taps the step's
 // bolt as the kid's tap would (BACKLOG B-237, B-248); the runner has none (B-241:
 // its mitten only shows the kid the lane to tap, and the kid's own tap
-// moves him and starts the row; coach.js never calls onTap there).
+// moves him and starts the row; coach.js never calls onTap there), nor do
+// the sorting bins (B-259: its mitten only shows the card's ghost going
+// into the right bin; the kid's own drop sorts the card).
 const DEMO_TAPS = { screw: (step) => tap('bolt', step.bolt) };
 
 // The demo's mitten taps its step (coach.js renderCoach): the round's game
@@ -2092,7 +2098,7 @@ subscribe(renderFeedback);    // after the card render: keys off its DOM (and th
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture
 subscribe((s) => renderPicture(s, winSound));   // after the TV: the picture's life once it has locked (BACKLOG B-221), its win (B-222; a word's own, B-228) and the win's sounds
 subscribe(renderControls);
-subscribe((s) => renderCoach(s, onDemoTap));   // after the card, the controls and the track: the ghost mitten finds the tiles, slots and dome (and a new game's demo: its bolts, B-237; the right gate's sign, B-241; the first time, the day's box and the lab's bench, found 200 ms after their screen shows, B-255)
+subscribe((s) => renderCoach(s, onDemoTap));   // after the card, the controls and the track: the ghost mitten finds the tiles, slots and dome (and a new game's demo: its bolts, B-237; the right gate's sign, B-241; the card and the right bin, after the card's slide, B-259; the first time, the day's box and the lab's bench, found 200 ms after their screen shows, B-255)
 subscribe((s) => renderRobot(s, peekLine));   // his idle peeks whisper (audio.js, B-224)
 subscribe(armPress);          // his press nudge, a while after every slot is filled (B-226)
 subscribe(armRun);            // the runner's rows: each one's pass and the next one (B-239)
@@ -2226,7 +2232,9 @@ window.addEventListener('resize', () => {
 // moves with what he stands by.
 window.addEventListener('scroll', () => renderMenuRobot(state), { passive: true, capture: true });
 // So does the first time's ghost mitten on the day's box or the lab's
-// bench (coach.js followCoach, BACKLOG B-255), its tap loop running on.
+// bench (coach.js followCoach, BACKLOG B-255), its tap loop running on, and
+// the sorting bins' demo mitten and its ghost card with the card on the
+// play screen, which pans on a short phone (B-259).
 window.addEventListener('scroll', followCoach, { passive: true, capture: true });
 
 // The picture's life (picture.js, BACKLOG B-221) and its win (B-222,

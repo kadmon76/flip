@@ -912,7 +912,7 @@ export function labCue(name, rand = Math.random) {
 // snapshot): the same word on the play screen (`key`) with fewer of the
 // round's bulbs lit (`lives`), feedback.js's flicker (BACKLOG B-231: any
 // wrong check but the tutorial word's and a new game's demo word's first,
-// in classic and the runner). Never on a new word or round, nor off the
+// in classic, the runner and the sorting bins). Never on a new word or round, nor off the
 // play screen, nor in the screw puzzle (BACKLOG B-248: its bulbs are its
 // tray, a letter landing in one clinks, screwfx.js's).
 export function bulbOut(prev, now) {

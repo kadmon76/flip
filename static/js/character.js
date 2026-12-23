@@ -32,7 +32,7 @@
 import { starsFor } from './score.js';
 import { domeAction } from './controls.js';
 import { motionFor } from './motion.js';
-import { coachStep, runnerCoach } from './coach.js';
+import { coachStep, runnerCoach, sortCoach } from './coach.js';
 import { WIN_MS } from './picture.js';
 import { HINT_AT } from './bulbs.js';
 import { ENTRANCE } from './boss.js';
@@ -986,6 +986,60 @@ export const MOMENTS = {
         },
         sound: null,
     },
+    // The sorting bins' first-time demo (BACKLOG B-259; sortMoments;
+    // coach.js sortCoach): the demo word's card waits on the rail while the
+    // ghost mitten carries its ghost into the right bin, and he points at
+    // that bin: his tutorial point (tutorialDrag's: happy eyes, eyebrows up,
+    // a pop, his finger wagging, then rest at 2.4 s, while the mitten goes
+    // on), aimed as binHint's, by where the bin stands (picksFor, by the
+    // snapshot's `binDir`, BIN_AIM: up right, a little steeper, steeply up,
+    // straight up, or with his left mitten over his left side, wagging that
+    // one). After his look at the card (cardIn). No line, no clip.
+    sortDemo: {
+        variants: {
+            up: {
+                chance: 1 / 5,
+                steps: [
+                    { at: 0, sink: 0, head: -6, look: [24, -22], eyes: 'happy', brows: 'up', hands: 'pointUp', pop: 1 },
+                    { at: 0.3, fx: 'wag' },
+                    { at: 2.4, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            mid: {
+                chance: 1 / 5,
+                steps: [
+                    { at: 0, sink: 0, head: -7, look: [18, -24], eyes: 'happy', brows: 'up', hands: 'pointMid', pop: 1 },
+                    { at: 0.3, fx: 'wag' },
+                    { at: 2.4, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            high: {
+                chance: 1 / 5,
+                steps: [
+                    { at: 0, sink: 0, head: -8, look: [10, -26], eyes: 'happy', brows: 'up', hands: 'pointHigh', pop: 1 },
+                    { at: 0.3, fx: 'wag' },
+                    { at: 2.4, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            top: {
+                chance: 1 / 5,
+                steps: [
+                    { at: 0, sink: 0, head: -8, look: [2, -28], eyes: 'happy', brows: 'up', hands: 'pointTop', pop: 1 },
+                    { at: 0.3, fx: 'wag' },
+                    { at: 2.4, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            topLeft: {
+                chance: 1 / 5,
+                steps: [
+                    { at: 0, sink: 0, head: -8, look: [-8, -28], eyes: 'happy', brows: 'up', hands: 'pointTopLeft', pop: 1 },
+                    { at: 0.3, fx: 'wagL' },
+                    { at: 2.4, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+        },
+        sound: null,
+    },
 };
 
 // The kid-idle peek (kidIdle's `peek` step): PEEK.wait seconds after it,
@@ -1517,6 +1571,7 @@ export function snapshot(state) {
     const onWord = screen === 'play' && !!current.word;
     const results = round.results || [];
     const demo = onWord ? runnerCoach(state) : null;
+    const carry = onWord ? sortCoach(state) : null;
     return {
         screen,
         round: state.roundsStarted,
@@ -1565,6 +1620,11 @@ export function snapshot(state) {
         // while the demo word's first row waits for the kid's first tap
         // (a new one: runnerDemo), else null
         demoTap: demo ? demo.lane : null,
+        // the sorting bins' first-time demo (BACKLOG B-259, coach.js
+        // sortCoach): the right bin the ghost mitten carries the card's
+        // ghost into while the demo word's card waits on the rail (a new
+        // one: sortDemo), else null
+        demoBin: carry ? carry.bin : null,
         // the slot holding a boost's letter (BACKLOG B-219), or -1, and the
         // boosts the word has taken (one more: boostGiven)
         boost: onWord ? current.placed.findIndex((p) => !!p && !!p.boost) : -1,
@@ -1810,13 +1870,17 @@ function runnerMoments(prev, now) {
 // rail (BACKLOG B-258): he reads it (cardIn; after his round-start wave on
 // the round's first). The word's second miss: his peek, then his point at
 // the right bin's glowing label (binHint, the snapshot's `binHint`, aimed
-// by its `binDir`). No lines of their own.
+// by its `binDir`). The demo word's card waiting for the kid's first drop
+// (BACKLOG B-259, the snapshot's `demoBin`): his point at the right bin
+// (sortDemo, aimed by `binDir`), after his look at the card, which comes
+// with it. No lines of their own.
 function sortMoments(prev, now) {
     const shared = classicMoments({ ...prev, placed: now.placed, filledNudged: now.filledNudged, tuned: now.tuned }, now)
         .filter((m) => m !== 'picture');
     const card = now.key !== prev.key ? ['cardIn'] : [];
+    const demo = now.demoBin !== null && prev.demoBin === null ? ['sortDemo'] : [];
     const hint = now.binHint && !prev.binHint && now.key === prev.key ? ['binHint'] : [];
-    return [...shared, ...card, ...hint];
+    return [...shared, ...card, ...demo, ...hint];
 }
 
 // The robot's moments on the play screen per game of games.js GAMES
@@ -1954,6 +2018,9 @@ export function picksFor(moments, now, prev = null) {
     // his point at the glowing bin (BACKLOG B-257) goes where the right bin
     // is from him
     if (moments.includes('binHint')) picks.binHint = (now && now.binDir) || 'up';
+    // his point at the right bin in the sorting bins' demo (BACKLOG B-259),
+    // as binHint's
+    if (moments.includes('sortDemo')) picks.sortDemo = (now && now.binDir) || 'up';
     return picks;
 }
 
@@ -2037,7 +2104,7 @@ export function pressDue(state, armed) {
 
 // The snapshot before any state was seen: where renderRobot and audio.js's
 // renderSound start comparing from.
-export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, held: 0, snaps: 0, gateHint: 0, gateDir: null, binHint: false, binDir: null, lane: null, bump: 0, demoTap: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, boxReady: false, labNudge: false, dayGift: null, gift: null, bossRun: null, bossSeq: 0, bossKind: null };
+export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, held: 0, snaps: 0, gateHint: 0, gateDir: null, binHint: false, binDir: null, lane: null, bump: 0, demoTap: null, demoBin: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, boxReady: false, labNudge: false, dayGift: null, gift: null, bossRun: null, bossSeq: 0, bossKind: null };
 
 // --- Render ---
 
