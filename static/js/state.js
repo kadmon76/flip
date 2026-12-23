@@ -116,27 +116,32 @@ export const state = {
     // break }, ... }), set by startRound with the round and kept to its
     // round-end screen (the round's stage's words, progress.js afterRound;
     // the theme's stages, stage.js stagesOf); null with no round in play
-    // (the theme and stage screens).
+    // (the theme and stage screens). In a sorting round (BACKLOG B-257) it
+    // holds every card's entry, the bin themes' data merged (sort.js
+    // mergeData); the round's theme's own is round.themeData.
     data: null,
     // The round's theme's wins file (BACKLOG B-228: each word's own win on
     // a correct word, static/data/wins/<theme>.json, read by wins.js
     // wordWin; picture.js plays it, audio.js its sounds), fetched with the
     // data file by startRound and kept with it; null for a theme with none
-    // and with no round in play.
+    // and with no round in play. In a sorting round (BACKLOG B-257) the
+    // bin themes' wins files merged (sort.js mergeWins).
     wins: null,
     // [{ word, image, audio, break }] for the current round (main.js
     // startRound); onNext may swap the next two for solved words of the
     // theme's earlier stages after three not clean in a row (BACKLOG
-    // B-220, round.js swapForStruggle).
+    // B-220, round.js swapForStruggle). A sorting round's (BACKLOG B-257)
+    // also have their `theme`, their bin.
     words: [],
-    // results[i] = { word, correct, clean, boosted?, newSticker?, counts? }:
+    // results[i] = { word, correct, clean, boosted?, newSticker?, counts?, theme? }:
     // written by main.js settle for every game (BACKLOG B-233); counts:
     // false on a word of a recognition game (games.js resultOf: not
     // solved, no sticker, kept on the missed list); clean
     // (BACKLOG B-218, gears.js isClean) when checked correct on the first
     // check with no boost; boosted (BACKLOG B-219, every checked word) when
-    // the word took a boost (boost.js isBoosted); newSticker on a correct
-    // word, true when it was clean
+    // the word took a boost (boost.js isBoosted); theme on a sorting word
+    // (BACKLOG B-257: its card's theme, missed.js records it there);
+    // newSticker on a correct word, true when it was clean
     // and new in the sticker book (stickers.js add). stage is the stage the round is
     // played at (BACKLOG B-215: 1-5 or 'long', stage.js STAGES), set when
     // a station on the theme's stage map is tapped (its stage, BACKLOG
@@ -168,6 +173,10 @@ export const state = {
     // round's bulbs; main.js replaces it on every tap, screw.js tapBolt and
     // startWord); a screw puzzle's round has as many words as fit on it
     // (`size`, 5 down to 2, screw.js fitRound) and `bulbs` tray slots.
+    // bins and themeData (BACKLOG B-257; a sorting round's only, absent on
+    // the others): the round's bins (sort.js sortRound: theme names, in the
+    // theme screen's order) and the round's theme's own data file (state.data
+    // holds every card's; progress.js record and the stage bulbs read this).
     round: { index: 0, size: 5, stage: null, bulbs: 3, results: [], cleared: [], justCleared: false, keyEarned: false, spareEarned: false, game: null },
     // A round is being set up: true from a tap that starts one (a station
     // on the stage map, play again) until main.js startRound has the theme's data file
@@ -241,6 +250,14 @@ export const state = {
         // seq, lane, kind: 'right' | 'wrong' | 'idle' }, for runnerview.js's
         // signs; main.js runPass) and seed (main.js runnerPlayWord). Its
         // slots stay empty until it is answered.
+        // A sorting word (BACKLOG B-256, B-257, sort.js sortWord; absent on
+        // the others) is marked sort: true and also has: theme (its bin),
+        // bins (the round's), bin (null while its card is on the rail, the
+        // bin it is in once answered), held (the TV holds its picture back
+        // until it is answered: card.js turns the TV off, tv.js tunes in
+        // when it turns false), hint (the right bin's label glows, from its
+        // second miss), tried (the bins it went into wrong) and card (its
+        // card's id). Its slots never fill.
     },
     // The round's bulbs still lit (BACKLOG B-231, bulbs.js): set to
     // round.bulbs when a round starts (3 and the player's spare bulbs), one

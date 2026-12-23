@@ -121,6 +121,24 @@ export const MENU_HANDS = {
     pointAcross: { L: { ...HANDS.rest.L }, R: { x: 400, y: 300, r: 4, s: 'point' } },
 };
 
+// His points at the sorting bins (BACKLOG B-257, binHint), outside HANDS as
+// well: on the play screen the bins stand in one row over his head, so the
+// right bin is up right of him, or straight up over him, or for the first
+// of four over his left side (BIN_AIM, measured in Chromium at 360x740 and
+// 360x640, DECISIONS 2026-12-23). Beside pointUp (33° up) and MENU_HANDS
+// pointHigh (69°): pointMid, his right mitten between them, turned -48°
+// (its finger about 51° up); pointTop, his right mitten raised beside his
+// head as pointHigh's, turned -105° (about 108°: straight up, a little
+// back over his head); pointTopLeft, his left mitten raised beside the
+// other side of his head, the point mirrored and turned 100° (about 77°:
+// up, a little to his right). The other mitten at rest; both above the
+// console's edge and off his visor.
+export const BIN_HANDS = {
+    pointMid: { L: { ...HANDS.rest.L }, R: { x: 380, y: 255, r: -48, s: 'point' } },
+    pointTop: { L: { ...HANDS.rest.L }, R: { x: 400, y: 210, r: -105, s: 'point' } },
+    pointTopLeft: { L: { x: 84, y: 210, r: 100, s: 'point' }, R: { ...HANDS.rest.R } },
+};
+
 // The mitten shapes (static/images/ui/robot/hand-<file>.png, 2x density,
 // placed by their centre) and their width in puppet px. The left hand
 // uses the right-hand shapes mirrored, except rest, which has its own.
@@ -835,6 +853,54 @@ export const MOMENTS = {
         },
         sound: null,
     },
+    // The sorting bins (BACKLOG B-257; sortMoments): his hint on the word's
+    // second miss is the right bin's label glowing (sortview.js), so his
+    // hint moment is his point at it, after his second-miss peek: happy, a
+    // small pop, his mitten and his eyes on the glowing bin, up right, a
+    // little steeper, steeply up, straight up over him or over his left
+    // side (picksFor, by the snapshot's `binDir`, BIN_AIM; the poses
+    // HANDS pointUp, MENU_HANDS pointHigh and BIN_HANDS'), as gateHint's.
+    // No line: his `hint` lines give a letter.
+    binHint: {
+        variants: {
+            up: {
+                chance: 1 / 5,
+                steps: [
+                    { at: 0, sink: 0, head: -6, look: [24, -22], eyes: 'happy', brows: 'up', hands: 'pointUp', pop: 'small' },
+                    { at: 1.6, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            mid: {
+                chance: 1 / 5,
+                steps: [
+                    { at: 0, sink: 0, head: -7, look: [18, -24], eyes: 'happy', brows: 'up', hands: 'pointMid', pop: 'small' },
+                    { at: 1.6, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            high: {
+                chance: 1 / 5,
+                steps: [
+                    { at: 0, sink: 0, head: -8, look: [10, -26], eyes: 'happy', brows: 'up', hands: 'pointHigh', pop: 'small' },
+                    { at: 1.6, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            top: {
+                chance: 1 / 5,
+                steps: [
+                    { at: 0, sink: 0, head: -8, look: [2, -28], eyes: 'happy', brows: 'up', hands: 'pointTop', pop: 'small' },
+                    { at: 1.6, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            topLeft: {
+                chance: 1 / 5,
+                steps: [
+                    { at: 0, sink: 0, head: -8, look: [-8, -28], eyes: 'happy', brows: 'up', hands: 'pointTopLeft', pop: 'small' },
+                    { at: 1.6, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+        },
+        sound: null,
+    },
     // The runner's feel (BACKLOG B-240; runnerMoments; runnerfx.js moves
     // him on the track): runnerBump, a row's sign hit (a wrong pass, or
     // nobody steered): dot eyes, worried, a wobble as he bounces back, then
@@ -1107,7 +1173,7 @@ export function handsSink(px, reduced) {
 // puppet px, the turn, and the mitten shape (its file and width, and
 // whether it is mirrored).
 export function handPose(name) {
-    const pose = HANDS[name] || MIRROR_HANDS[name] || MENU_HANDS[name];
+    const pose = HANDS[name] || MIRROR_HANDS[name] || MENU_HANDS[name] || BIN_HANDS[name];
     if (!pose) throw new Error(`character: unknown hand pose "${name}"`);
     const out = {};
     for (const side of ['L', 'R']) {
@@ -1469,6 +1535,12 @@ export function snapshot(state) {
         // null on any other word
         gateHint: onWord && current.row && current.hint && !current.row.passed ? current.row.seq : 0,
         gateDir: onWord && current.row ? dirOf(current.row.right, current.lane) : null,
+        // the sorting bins (BACKLOG B-257): the right bin's label glows (his
+        // hint, from the word's second miss; on: binHint), and where that
+        // bin is from him (BIN_AIM: 'up', 'mid', 'high', 'top',
+        // 'topLeft'), null on any other word
+        binHint: onWord && !!current.sort && !!current.hint,
+        binDir: onWord && current.sort && Array.isArray(current.bins) ? binAim(current.bins.indexOf(current.theme), current.bins.length) : null,
         // his lane on the track (one other: runnerLane), null on any other
         // word; and the number of the row that bumped him (a wrong pass, or
         // nobody steering: one new: runnerBump), else 0 (BACKLOG B-240)
@@ -1527,6 +1599,24 @@ export function snapshot(state) {
 // 'up', 'ahead' (the same lane) or 'down'.
 const dirOf = (right, lane) => (right < lane ? 'up' : right > lane ? 'down' : 'ahead');
 
+// Where each bin is from him on the play screen (BACKLOG B-257), by the
+// round's bins, left to right: the binHint variant whose point aims at it
+// (sortview.js places the bins in one row over his head, centred; his
+// finger within 15° of each bin's label at 360x740, measured in Chromium,
+// DECISIONS 2026-12-23).
+export const BIN_AIM = {
+    2: ['high', 'up'],
+    3: ['top', 'mid', 'up'],
+    4: ['topLeft', 'high', 'up', 'up'],
+};
+
+// The binHint variant for the bin at `index` of `count` (pure): BIN_AIM's,
+// 'up' for anything else.
+export function binAim(index, count) {
+    const row = BIN_AIM[count];
+    return (row && row[index]) || 'up';
+}
+
 // The row of runner word `current` that has just bumped him: its seq once
 // it passed him through a wrong gate (main.js lastPass 'wrong', also the
 // pass before a reveal) or with nobody steering ('idle'), else 0.
@@ -1555,7 +1645,8 @@ function bossMoments(prev, now) {
 // The moments between two snapshots, in the order they happen; [] when
 // nothing he reacts to changed. On the play screen they are the round's
 // game's (BACKLOG B-233: GAME_MOMENTS by the snapshot's `game`:
-// classic's, the screw puzzle's, B-236, B-248, and the runner's, B-239).
+// classic's, the screw puzzle's, B-236, B-248, the runner's, B-239, and
+// the sorting bins', B-257).
 export function momentsFor(prev, now) {
     // the boss (BACKLOG B-232): his moments on its beats only
     if (now.screen === 'boss') return now.bossRun === null ? [] : bossMoments(prev, now);
@@ -1694,11 +1785,29 @@ function runnerMoments(prev, now) {
     return [];
 }
 
+// The sorting bins' moments on the play screen (BACKLOG B-257): classic's
+// where they mean the same (round start, wrong, the second miss's peek,
+// the reveal, correct, 3 in a row, kid idle and wake, the dome nudge; the
+// round end is the same for every game), read with the slots, the press
+// nudge and the TV's lock left out: the card waits with the TV off, so no
+// Picture shown (nor its Hebrew guess), and the lock after an answer comes
+// with the correct moment (main.js settles a right drop at it), not the
+// picture's look; no Block placed, no All slots filled. The word's second
+// miss: his peek, then his point at the right bin's glowing label
+// (binHint, the snapshot's `binHint`, aimed by its `binDir`). No lines of
+// their own.
+function sortMoments(prev, now) {
+    const shared = classicMoments({ ...prev, placed: now.placed, filledNudged: now.filledNudged, tuned: now.tuned }, now)
+        .filter((m) => m !== 'picture');
+    const hint = now.binHint && !prev.binHint && now.key === prev.key ? ['binHint'] : [];
+    return [...shared, ...hint];
+}
+
 // The robot's moments on the play screen per game of games.js GAMES
 // (BACKLOG B-233), by the snapshot's `game`; a snapshot with none (no
 // round named its game) reads as classic's. Every game has an entry; a
 // later game adds its own.
-const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments, runner: runnerMoments };
+const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments, runner: runnerMoments, sort: sortMoments };
 
 // Whether a block went into a slot between two snapshots' `placed`
 // (tile ids per slot, '-' for an empty one): some slot now holds a block
@@ -1826,6 +1935,9 @@ export function picksFor(moments, now, prev = null) {
     // his point at the right gate in the runner's demo (BACKLOG B-241), as
     // gateHint's
     if (moments.includes('runnerDemo')) picks.runnerDemo = (now && now.gateDir) || 'ahead';
+    // his point at the glowing bin (BACKLOG B-257) goes where the right bin
+    // is from him
+    if (moments.includes('binHint')) picks.binHint = (now && now.binDir) || 'up';
     return picks;
 }
 
@@ -1909,7 +2021,7 @@ export function pressDue(state, armed) {
 
 // The snapshot before any state was seen: where renderRobot and audio.js's
 // renderSound start comparing from.
-export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, held: 0, snaps: 0, gateHint: 0, gateDir: null, lane: null, bump: 0, demoTap: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, boxReady: false, labNudge: false, dayGift: null, gift: null, bossRun: null, bossSeq: 0, bossKind: null };
+export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, held: 0, snaps: 0, gateHint: 0, gateDir: null, binHint: false, binDir: null, lane: null, bump: 0, demoTap: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, boxReady: false, labNudge: false, dayGift: null, gift: null, bossRun: null, bossSeq: 0, bossKind: null };
 
 // --- Render ---
 

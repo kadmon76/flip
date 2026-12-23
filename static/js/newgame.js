@@ -21,7 +21,7 @@
 // boss will bring, for the small sealed crate on the next stage's bulb).
 
 import { keyOf } from './players.js';
-import { GAMES, CLASSIC, unlocked } from './games.js';
+import { GAMES, CLASSIC, unlocked, playable } from './games.js';
 import { stations, afterBoss } from './progress.js';
 
 // Kept per player (players.js keyOf).
@@ -52,10 +52,14 @@ export function clean(raw, games = GAMES) {
 // not in `record` yet: the games that just unlocked, in `games` order
 // (classic never: it is there from the start). Empty before any unlock.
 // `had` goes to unlocked too (BACKLOG B-239), so a game the player was
-// given stays theirs when the table moves it to a later stage.
+// given stays theirs when the table moves it to a later stage. A game
+// counts only once it can play (games.js playable with `themes`, BACKLOG
+// B-257: the sorting bins wait for two themes of solved words), so its
+// crate never brings a game no round can play yet.
 export function newGames(progress, themes, record, games = GAMES) {
     const had = clean(record, games).moments;
-    return unlocked(progress, themes, games, had).filter((id) => id !== CLASSIC && !had.includes(id));
+    const fresh = unlocked(progress, themes, games, had).filter((id) => id !== CLASSIC && !had.includes(id));
+    return playable(fresh, progress, games, themes);
 }
 
 // The game that beating the boss of `stage` in `theme` will bring (BACKLOG
@@ -68,8 +72,10 @@ export function newGames(progress, themes, record, games = GAMES) {
 // beaten: the next stage is open already), on the theme's last stage (no
 // next stage to open), for an unknown theme, and when the player already
 // has the game (unlocked by another theme, or given before, its moment
-// had). main.js puts the small sealed crate on the round end's next stage
-// bulb with it, stagemap.js on the stage map's next station.
+// had), and for a game that cannot play with the progress after the boss
+// (games.js playable, BACKLOG B-257: its crate comes later, newGames, once
+// it can). main.js puts the small sealed crate on the round end's next
+// stage bulb with it, stagemap.js on the stage map's next station.
 export function nextGame(progress, themes, theme, stage, record, games = GAMES) {
     const all = progress && typeof progress === 'object' ? progress : {};
     const row = (Array.isArray(themes) ? themes : []).find((t) => t && t.name === theme);
@@ -79,7 +85,8 @@ export function nextGame(progress, themes, theme, stage, record, games = GAMES) 
     if (at === -1 || at === list.length - 1 || !list[at].boss) return null;
     const had = clean(record, games).moments;
     const before = unlocked(all, themes, games, had);
-    const after = unlocked({ ...all, [theme]: afterBoss(all[theme], stage, true).progress }, themes, games, had);
+    const won = { ...all, [theme]: afterBoss(all[theme], stage, true).progress };
+    const after = playable(unlocked(won, themes, games, had), won, games, themes);
     return after.find((id) => id !== CLASSIC && !before.includes(id) && !had.includes(id)) || null;
 }
 

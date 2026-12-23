@@ -17,9 +17,15 @@
 //     the screen dims for 90ms.
 //   - prefers-reduced-motion: the picture fades in over 250ms and then
 //     locks; no snow, roll, hiss, bar or flicker.
+//   - a sorting word (BACKLOG B-257) holds its picture back while its card
+//     waits (`current.held`: card.js turns the TV off): no tune-in on the
+//     new word; it tunes in when the word is answered and `held` turns
+//     false (a transition on the same word), and its lock is the one
+//     main.js settles a right drop at.
 // renderTv is a state subscriber after card.js (which has set the new
 // picture) and starts the tune-in only on a transition it detects against
-// its render cache (the word it last showed): a re-render does nothing.
+// its render cache (the word it last showed, and whether its picture was
+// held): a re-render does nothing.
 // It never mutates state and never takes input (the canvas and the bar
 // have pointer-events: none), so the kid can drag while it tunes in.
 // Everything above "Render" is pure (no DOM) and a Django test runs it
@@ -232,8 +238,9 @@ export function shade(hex, k) {
 
 // --- Render ---
 
-// Render cache: the word the TV last showed (round, index and word), or
-// null off the play screen. Not game state; nothing else reads it.
+// Render cache: the word the TV last showed (round, index and word, and
+// whether its picture was held, BACKLOG B-257), or null off the play
+// screen. Not game state; nothing else reads it.
 let shown = null;
 
 // Drawing handle (not game state, CLAUDE.md "tv.js"): the tune-in now
@@ -266,11 +273,13 @@ function reducedMotion() {
 
 export function renderTv(state, onLock) {
     const { current, round } = state;
-    const key = state.screen === 'play' && current.word ? `${state.roundsStarted}:${round.index}:${current.word}` : null;
+    const key = state.screen === 'play' && current.word ? `${state.roundsStarted}:${round.index}:${current.word}${current.held ? ':held' : ''}` : null;
     if (key === shown) return;
     shown = key;
     stop();
-    if (!key) return;
+    // a held picture (a sorting word's card waiting, BACKLOG B-257): the
+    // TV stays off, no tune-in until it is let go
+    if (!key || current.held) return;
     const d = parts();
     if (!d) return;
     // at the lock the next word's picture starts loading, then main.js is

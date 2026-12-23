@@ -9,7 +9,10 @@
 // by a charcoal hex bolt and a cream letter bolt. The runner (BACKLOG
 // B-239): a small gate, a brass frame on two posts striped amber and
 // charcoal (hazard stripes), its cream sign three ink dashes (a word, no
-// letter). A later game adds its own.
+// letter). The sorting bins (BACKLOG B-257): a small wooden bin with brass
+// corners, its dark inside showing, and a blank cream card with a brass rim
+// dropping into it, three ink dashes on it (a word, no letter). A later
+// game adds its own.
 //
 // No state, no module globals: each call makes a new element.
 
@@ -41,6 +44,16 @@ export const ICONS = {
         + '<rect class="gi-frame" x="2" y="3" width="28" height="5" rx="1.6"/>'
         + '<rect class="gi-sign" x="6" y="10" width="20" height="11" rx="2.4"/>'
         + '<path class="gi-dash" d="M10 15.5h2.6M14.7 15.5h2.6M19.4 15.5h2.6"/>'
+        + '</svg>',
+    sort: '<svg viewBox="0 0 32 32" aria-hidden="true">'
+        + '<rect class="gi-inside" x="4.5" y="14" width="23" height="6" rx="1.4"/>'
+        + '<g transform="rotate(-9 16 10)">'
+        + '<rect class="gi-sign" x="7" y="3" width="18" height="12" rx="2.4"/>'
+        + '<path class="gi-dash" d="M10.6 9h2.4M14.8 9h2.4M19 9h2.4"/>'
+        + '</g>'
+        + '<rect class="gi-wood" x="3" y="17" width="26" height="13" rx="2"/>'
+        + '<path class="gi-seam" d="M4 23.5h24"/>'
+        + '<path class="gi-corner" d="M3 22v-3a2 2 0 0 1 2-2h4v2.4H5.4V22zM29 22v-3a2 2 0 0 0-2-2h-4v2.4h3.6V22zM3 25v3a2 2 0 0 0 2 2h4v-2.4H5.4V25zM29 25v3a2 2 0 0 1-2 2h-4v-2.4h3.6V25z"/>'
         + '</svg>',
 };
 

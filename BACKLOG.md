@@ -1471,6 +1471,7 @@ Planned by Claude on 2026-12-22 (ROADMAP.md). M9, the music machine, comes first
     - `sort-four.png`: 4 bins;
     - `sort-640.png` at 360x640, its pan (if any) next to classic's in DECISIONS.
     - Checklist passes; `play-empty.png` (classic), `runner-start.png` and `screw-start.png` unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/158
 
 ### B-258 Sorting bins: the feel
 - why: sorting a card should feel like dropping a thing into a real crate, and every outcome should read at a glance with the sound off too (ROADMAP M8c; the polish M10 gave the other games).

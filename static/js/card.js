@@ -28,8 +28,10 @@ export function renderCard(state) {
     renderCounter(round);
     // A runner word (BACKLOG B-239, `current.row`) shows no slots until it
     // is answered (its gate passed, or revealed): their count would give
-    // the word's length away. Then they open with its letters in them.
-    const slots = current.row && !current.placed.every(Boolean) ? [] : current.placed;
+    // the word's length away. Then they open with its letters in them. A
+    // sorting word (BACKLOG B-257, `current.sort`) shows none at all: its
+    // card lies on the rail (sortview.js).
+    const slots = current.sort || (current.row && !current.placed.every(Boolean)) ? [] : current.placed;
     renderBoxes(slots.length, slots.length ? current.break : null);
     // The given letter's block (easy, BACKLOG B-204; round.js makeWord)
     // starts in its slot and has no spot on the bench.
@@ -78,16 +80,25 @@ export function renderCard(state) {
 
     // Nothing drags on the screw puzzle: its letters come from its bolts;
     // nor on the runner (BACKLOG B-239): its letters come from its gate.
+    // (A sorting word, BACKLOG B-257, has no blocks: its card drags,
+    // sortview.js.)
     const play = current.status === 'playing' || current.status === 'wrong';
     setDragEnabled(play && !current.screw && !current.row, new Set([...locked, ...gone]));
 }
 
 // No alt text: it would be English on screen if the picture failed to
 // load (DESIGN "Words on screen"), and the picture is the question itself.
+// The picture loads as the word starts, also while the TV holds it back:
+// a sorting word's card waits with the TV off (BACKLOG B-257, `held`:
+// the picture would give the answer away), class `tv-off` on the TV's
+// screen (game.css: the lab picture's own dark screen shows), until the
+// word is answered and tv.js tunes in to it.
 function renderImage(current) {
     const img = $('play-image');
     if (img.getAttribute('src') !== current.image) img.src = current.image;
     img.alt = '';
+    const tv = img.parentElement;
+    if (tv && tv.classList) tv.classList.toggle('tv-off', !!current.held);
 }
 
 // The round's bulbs (BACKLOG B-231, bulbs.js): one per bulb the round
