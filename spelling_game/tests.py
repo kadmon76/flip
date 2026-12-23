@@ -1513,7 +1513,7 @@ class CharacterTests(TestCase):
             'tutorialWave', 'tutorialDrag', 'tutorialPress', 'tutorialDone', 'greet',
             'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'stageCleared', 'keyEarned', 'themeOpen',
             'boxReady', 'boxOpen', 'labNudge', 'stagesShown', 'speakerLocked', 'hintGiven', 'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
-            'boltPlaced', 'trayLetter', 'traySnap', 'trayFull', 'plateFell', 'gateHint', 'binHint', 'runnerBump', 'runnerLane', 'runnerDemo'])
+            'boltPlaced', 'trayLetter', 'traySnap', 'trayFull', 'plateFell', 'gateHint', 'binHint', 'cardIn', 'runnerBump', 'runnerLane', 'runnerDemo'])
         # the idle peek: up to his eyes, looks left, right and ahead, sinks again
         # (B-224: a whisper of pool `peek`, only while he is quiet)
         self.assertEqual(self.run_node("out(c.PEEK);"), {'wait': 1.6, 'every': 4.8, 'steps': [
@@ -1639,6 +1639,9 @@ class CharacterTests(TestCase):
             # its bump and its lane change (B-240): its sounds are made in
             # code by its motion (audio.js runnerSound)
             'gateHint': [], 'binHint': [], 'runnerBump': [], 'runnerLane': [],
+            # his look at a new card on the rail (B-258): no clip, its
+            # sounds made in code by its motion (audio.js sortSound)
+            'cardIn': [],
             # the runner demo's point at the right gate (B-241): no clip
             'runnerDemo': [],
             # the stage map's point at the station played next (B-243): no clip
@@ -1977,6 +1980,9 @@ class PuppetTests(TestCase):
             # label, up right, a little steeper, steeply up, straight up or
             # over his left side (HANDS pointUp, MENU_HANDS pointHigh, BIN_HANDS)
             'binHint': ['pointUp', 'pointMid', 'pointHigh', 'pointTop', 'pointTopLeft'],
+            # the sorting bins' feel (B-258): his look at a new card, his
+            # hands at rest
+            'cardIn': ['rest'],
             # the stage map (B-243): his point at the station played next,
             # with his right mitten or his left (mirrored), up at the thief's
             # face when its boss waits
@@ -2526,10 +2532,11 @@ class AudioTests(TestCase):
         # sounds) are effects, and his voice has no prototype pool any more;
         # the lab screen's shop (B-253: `shop`, the bell, the clack, the
         # whoosh and the latch) is an effect too, and so is the day's box
-        # (B-254: `day`, its knocks, pings, burst and its gift's sounds)
+        # (B-254: `day`, its knocks, pings, burst and its gift's sounds), and
+        # so are the sorting bins' (B-258: `sort`)
         self.assertEqual(self.run_node("out(a.CHANNEL);"),
                          {'hiss': 'fx', 'chime': 'fx', 'sfx': 'fx', 'fanfare': 'fx', 'boss': 'fx', 'screw': 'fx',
-                          'crate': 'fx', 'runner': 'fx', 'stage': 'fx', 'music': 'fx', 'lab': 'fx', 'cogs': 'fx',
+                          'crate': 'fx', 'runner': 'fx', 'sort': 'fx', 'stage': 'fx', 'music': 'fx', 'lab': 'fx', 'cogs': 'fx',
                           'shop': 'fx', 'day': 'fx', 'clack': 'fx', 'latch': 'fx', 'word': 'voice', 'line': 'voice'})
 
     def test_mute_flag_is_remembered_in_flip_muted(self):
@@ -10394,6 +10401,8 @@ class MomentLinesTests(TestCase):
             'runnerDemo': None,
             # his point at the glowing bin (B-257): no clip, no line
             'binHint': None,
+            # his look at a new card (B-258): no clip, no line
+            'cardIn': None,
             # the stage map's point (B-243): no clip, no line
             'stagesShown': None,
             # the day's box (B-254): no clip; its sounds are made in code
@@ -10919,9 +10928,9 @@ class QuietRobotTests(TestCase):
         # the station played next (B-243: no line), and his point at a ready
         # day's box (B-254: no line) and at the lab button glowing for the
         # first time (B-255: no line), and his point at the glowing bin
-        # (B-257: no line)
+        # (B-257: no line), and his look at a new card (B-258: poses only)
         self.assertEqual(sorted(set(moments) - set(rows)), ['binHint', 'blockPlaced', 'blockReturned', 'boltPlaced', 'bossFix', 'bossIn', 'bossLost',
-                                                            'bossOops', 'bossPair', 'bossReady', 'bossWon', 'boxReady', 'filled', 'filledEarly',
+                                                            'bossOops', 'bossPair', 'bossReady', 'bossWon', 'boxReady', 'cardIn', 'filled', 'filledEarly',
                                                             'gateHint', 'labNudge', 'plateFell', 'runnerBump', 'runnerDemo', 'runnerLane',
                                                             'stagesShown', 'trayFull', 'trayLetter', 'traySnap'])
 
@@ -26276,8 +26285,9 @@ class SortPlayTests(TestCase):
             " c.picksFor(['binHint'], snap), [0, 1, 2].map((i) => c.binAim(i, 3)), [0, 1, 2, 3].map((i) => c.binAim(i, 4)),"
             " [0, 1].map((i) => c.binAim(i, 2)), [c.binAim(0, 1), c.binAim(5, 3), c.binAim(-1, 3)], c.idleWait ? 'ok' : null]);")
         (start, wrong, second, dropped, lock, reveal, snap, none, picks, three, four, two, other, _) = res
-        # no Picture shown: the card waits with the TV off
-        self.assertEqual(start, ['roundStart'])
+        # no Picture shown: the card waits with the TV off (B-258: his look
+        # at the new card on the rail)
+        self.assertEqual(start, ['roundStart', 'cardIn'])
         self.assertEqual(wrong, ['wrong'])
         # the second miss: his peek, then his point at the glowing bin
         self.assertEqual(second, ['wrongPeek', 'binHint'])
@@ -26565,7 +26575,7 @@ class SortPlayTests(TestCase):
         self.assertIn('<div id="sort-card" class="sort-card sort-sign" aria-hidden="true" hidden></div>', play)
         css = (self.ROOT / 'static' / 'css' / 'game.css').read_text()
         for rule in ('body[data-game="sort"] .sort-bins', 'body[data-game="sort"] #letter-tray', 'body[data-game="sort"] #reset-btn',
-                     '.bin-cards {', 'z-index: 0;', '@keyframes sort-hint', 'animation: sort-hint 1.2s ease-in-out infinite alternate',
+                     '.bin-cards {', 'z-index: 0;', '@keyframes sort-hint', 'animation: sort-hint var(--sort-hint, 1.2s) ease-in-out infinite alternate',
                      '#screen-play .card.tv-off', '.sort-card.is-lifted', '.game-icon .gi-wood', '.game-icon .gi-corner',
                      # a card dragged past the edge, or sliding back from there,
                      # never widens or lengthens the page
@@ -26597,7 +26607,7 @@ class SortPlayTests(TestCase):
         for phrase in ('Exception (the sorting bins, BACKLOG B-257)', '72 x 64px, 8px apart', '64 x 56', 'Andika 700, 26px, down to 20px',
                        'The bins stand 82px over the bench', '76px wide at least', 'In a sorting round (B-257) the word on the card',
                        'And the sorting bins (B-257): `off` until the right bin answers the word', 'A sorting word (B-257) holds its picture back',
-                       '## Sorting bins (BACKLOG B-257)', 'slides back onto the rail (200 ms, ease-out)',
+                       '## Sorting bins (BACKLOG B-257, B-258)', 'slides back onto the rail (200 ms, ease-out)',
                        '(classic, the screw puzzle, the runner, the sorting bins)'):
             self.assertIn(phrase, design, phrase)
         character = ' '.join((self.ROOT / 'CHARACTER.md').read_text().split())
@@ -26611,3 +26621,626 @@ class SortPlayTests(TestCase):
                        '`mergeWins(wins, others)`', '`sort-bins`, `sort-card`)', 'daybox.js and sortview.js key on them',
                        'the sorting bins (M8c, B-256, B-257) are built', '`wordTheme`', 'body[data-game="sort"]'):
             self.assertIn(phrase, claude, phrase)
+
+
+class SortFeelTests(TestCase):
+    """The sorting bins' feel (BACKLOG B-258, M8c): sortfx.js's numbers
+    (SORTFX) and plan per transition (a new card's slide, a right drop by a
+    tap or a drag, a wrong drop's spring back, the reveal's flight; the
+    sounds' schedule; fades only under reduced motion; nothing on a
+    re-render, the hint or the lock), its keyframe helpers, its render with
+    a stand-in DOM (each one-shot once per transition), audio.js's sorting
+    sounds made in code, character.js's cardIn, the look and the wiring,
+    and the docs."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def function(self, name, file):
+        js = self.code(file)
+        start = re.search(rf'\n(export )?(async )?function {name}\(', js).start()
+        return js[start:js.index('\n}\n', start) + 2]
+
+    def run_node(self, body):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = "const out = (v) => console.log(JSON.stringify(v));" + body
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    # a sorting word in state (sort.js's), its transitions as main.js applies them
+    WORDS = """
+        const S = await import('SORTJS');
+        let ids = 0; const newId = () => `c${++ids}`;
+        const BINS = ['animals', 'transportation', 'food'];
+        const word = (w = 'cat', theme = 'animals') => S.sortWord({ word: w }, theme, BINS, newId);
+        const st = (current, o = {}) => ({ screen: 'play', roundsStarted: 1, lives: 3, tuned: false,
+            round: { index: 0, size: 5, results: [], game: 'sort', bins: BINS }, current, ...o });
+        const wrongOf = (c, bin) => ({ ...S.drop(c, bin).current, misses: c.misses + 1 });
+        const rightOf = (c) => S.drop(c, c.theme).current;
+        const revealOf = (c, bin) => S.revealSort(wrongOf(c, bin));
+    """
+
+    def fx(self, body):
+        return self.run_node(
+            f"const F = await import('{(self.JS / 'sortfx.js').as_uri()}');"
+            f"const V = await import('{(self.JS / 'sortview.js').as_uri()}');"
+            + self.WORDS.replace('SORTJS', (self.JS / 'sort.js').as_uri()) + body)
+
+    # --- the numbers and the plan ---
+
+    def test_the_numbers_in_one_table(self):
+        res = self.fx("out([F.SORTFX, V.SORTVIEW.backMs, F.EASES.back(1), Math.max(...Array.from({ length: 99 }, (_, i) => F.EASES.back((i + 1) / 100)))]);")
+        fx, back_ms, back_end, back_top = res
+        self.assertEqual(fx['slide'], {'ms': 300, 'bump': 4, 'settle': 120})
+        self.assertEqual(fx['fly'], {'ms': 300, 'arc': 36})
+        self.assertEqual(fx['drop'], {'ms': 200, 'fall': 26})
+        self.assertEqual([fx['squash']['ms'], fx['squash']['to']], [160, 0.94])
+        self.assertEqual(fx['lamp']['ms'], 600)
+        self.assertEqual(fx['dust']['count'], 6)
+        self.assertEqual([fx['spring']['ms'], fx['spring']['back']], [400, 1.4])
+        self.assertEqual(fx['rattle'], {'deg': 4, 'times': 2, 'ms': 300})
+        self.assertEqual(fx['flash']['times'], 2)
+        self.assertEqual(fx['reveal']['ms'], 400)
+        self.assertGreater(fx['reveal']['arc'], 0)
+        # the hint pulses on the dome's ready glow (1.2 s)
+        self.assertEqual(fx['hint']['ms'], 1200)
+        css = (self.ROOT / 'static' / 'css' / 'game.css').read_text()
+        self.assertIn('animation: dome-ready 1.2s ease-in-out infinite alternate;', css)
+        # a fade under reduced motion; a frame every 1/60 s
+        self.assertEqual(fx['fade'], 200)
+        self.assertAlmostEqual(fx['frame'], 1000 / 60)
+        # the slide back stays sortview.js's
+        self.assertEqual(back_ms, 200)
+        # GSAP's back.out(1.4): ends at 1, past it on the way
+        self.assertAlmostEqual(back_end, 1)
+        self.assertGreater(back_top, 1.05)
+
+    def test_the_plan_per_transition_and_its_sounds(self):
+        res = self.fx(
+            "const v = (c, o) => F.fxView(st(c, o));"
+            "const kinds = (p) => p.steps.map((s) => [s.kind, s.at, s.ms]);"
+            "const w = word();"
+            "const start = F.fxPlan(null, v(w));"
+            "const next = F.fxPlan(v(rightOf(w)), v(word('bus', 'transportation'), { round: { index: 1, size: 5, results: [], game: 'sort', bins: BINS } }));"
+            "const again = F.fxPlan(v(w), v(w, { roundsStarted: 2 }));"
+            "const tap = F.fxPlan(v(w), v(rightOf(w)));"
+            "const drag = F.fxPlan(v(w), v(rightOf(w)), { dragged: true });"
+            "const wrong = F.fxPlan(v(w), v(wrongOf(w, 'food')));"
+            "const wrongDrag = F.fxPlan(v(w), v(wrongOf(w, 'food')), { dragged: true });"
+            "const w2 = S.hintBin(wrongOf(wrongOf(w, 'food'), 'transportation'));"
+            "const hint = F.fxPlan(v(wrongOf(wrongOf(w, 'food'), 'transportation')), v(w2));"
+            "const reveal = F.fxPlan(v(w2), v(revealOf(w2, 'food')));"
+            "const revealDrag = F.fxPlan(v(w2), v(revealOf(w2, 'food')), { dragged: true });"
+            "const lock = F.fxPlan(v(rightOf(w)), v({ ...rightOf(w), status: 'correct' }, { tuned: true }));"
+            "const same = F.fxPlan(v(w), v(w, { lives: 2, tuned: true }));"
+            "const fly = (p) => p.steps.find((s) => s.kind === 'fly');"
+            "out([kinds(start), start.sounds, start.length, fly(start).beats.map((b) => b.point), kinds(next), kinds(again),"
+            " [kinds(tap), tap.sounds, tap.length, fly(tap).beats.map((b) => [b.at, b.point, b.bin || null, b.ease || null, b.arc || 0, b.clip || null]),"
+            "  tap.steps.find((s) => s.kind === 'light').tone],"
+            " [fly(drag).beats.map((b) => [b.at, b.point, b.ease || null, b.arc || 0]), drag.sounds],"
+            " [kinds(wrong), wrong.sounds, fly(wrong).beats.map((b) => [b.at, b.point, b.bin || null, b.ease || null, b.arc || 0, b.clip || null]),"
+            "  wrong.steps.find((s) => s.kind === 'flash').stay],"
+            " fly(wrongDrag).beats.map((b) => b.at),"
+            " [kinds(hint), hint.sounds],"
+            " [kinds(reveal), reveal.sounds, fly(reveal).beats.map((b) => [b.at, b.point, b.bin || null]), fly(reveal).glow,"
+            "  reveal.steps.find((s) => s.kind === 'light').tone, reveal.steps.find((s) => s.kind === 'flash').stay, reveal.length],"
+            " fly(revealDrag).beats.map((b) => b.at),"
+            " [kinds(lock), kinds(same), F.fxPlan(v(w), null), F.fxView(st(w, { round: { index: 0, size: 5, results: [], game: 'classic' } })),"
+            "  F.fxView(st(w, { screen: 'round-end' })), F.fxView(st({ word: 'cat', placed: [] }))]]);")
+        (start, start_sounds, start_length, start_points, nxt, again, tap, drag, wrong, wrong_drag, hint, reveal, reveal_drag,
+         none) = res
+        # a new card: its copy slides in from the rail's right end, past its
+        # place and back, the card hidden meanwhile; the paper slide
+        self.assertEqual(start, [['fly', 0, 420], ['holdCard', 0, 420]])
+        self.assertEqual(start_points, ['enter', 'bump', 'rail'])
+        self.assertEqual(start_sounds, [['slide', 0, 0.3]])
+        self.assertEqual(start_length, 420)
+        # the next word and a new round slide in the same
+        self.assertEqual([nxt, again], [start, start])
+        # a right drop by a tap: an arc to the bin's mouth (300 ms), the drop
+        # in (200 ms) under its lip; as it lands (500) the bin card shows,
+        # the lamp lights teal, the bin squashes, the dust, the jostle; the
+        # thunk and the lamp's tick
+        steps, sounds, length, beats, tone = tap
+        self.assertEqual(steps, [['holdBin', 0, 500], ['lampHold', 0, 500], ['light', 500, 600], ['squash', 500, 160],
+                                 ['dust', 500, 420], ['jostle', 500, 240], ['fly', 0, 500]])
+        self.assertEqual(beats, [[0, 'start', None, None, 0, None], [300, 'mouth', 'animals', 'inOut', 36, None],
+                                 [500, 'in', 'animals', 'in', 0, 'animals']])
+        self.assertEqual(sounds, [['thunk', 0.5, 1], ['tick', 0.53]])
+        self.assertEqual([length, tone], [1100, 'teal'])
+        # by a drag let go over the column: a 120 ms glide to its mouth
+        self.assertEqual(drag[0], [[0, 'start', None, 0], [120, 'mouth', 'out', 0], [320, 'in', 'in', 0]])
+        self.assertEqual(drag[1], [['thunk', 0.32, 1], ['tick', 0.35]])
+        # a wrong drop: to that bin's mouth, a dip (120 ms) and the spring
+        # back to the rail (400 ms, back.out) on an arc; the bin rattles and
+        # its lamp flashes red as it dips; a softer thunk, the boing, the tick
+        steps, sounds, beats, stay = wrong
+        self.assertEqual(steps, [['lampHold', 0, 820], ['flash', 420, 400], ['rattle', 420, 300], ['holdCard', 0, 820], ['fly', 0, 820]])
+        self.assertEqual(beats, [[0, 'start', None, None, 0, None], [300, 'mouth', 'food', 'inOut', 36, None],
+                                 [420, 'in', 'food', 'in', 0, 'food'], [820, 'rail', None, 'back', 30, 'food']])
+        self.assertEqual(sounds, [['thunk', 0.42, 0.6], ['boing', 0.42], ['tick', 0.45]])
+        self.assertTrue(stay)
+        self.assertEqual(wrong_drag, [0, 120, 240, 640])
+        # the hint: nothing (its glow is a CSS loop)
+        self.assertEqual(hint, [[], []])
+        # the reveal: the wrong drop, then the lift off the rail (glowing),
+        # the arc into the right bin (400 ms) and the drop in; its lamp amber,
+        # the wrong one's flash ending dark; the whirr as it flies
+        steps, sounds, beats, glow, tone, stay, length = reveal
+        self.assertEqual([s[0] for s in steps], ['lampHold', 'flash', 'rattle', 'holdBin', 'lampHold', 'light', 'squash', 'dust', 'jostle', 'fly'])
+        self.assertEqual(beats, [[0, 'start', None], [300, 'mouth', 'food'], [420, 'in', 'food'], [820, 'rail', None],
+                                 [1020, 'lift', None], [1420, 'mouth', 'animals'], [1620, 'in', 'animals']])
+        self.assertEqual(glow, 820)
+        self.assertEqual(sounds, [['thunk', 0.42, 0.6], ['boing', 0.42], ['tick', 0.45], ['whirr', 0.82, 0.6], ['thunk', 1.62, 1], ['tick', 1.65]])
+        self.assertEqual([tone, stay, length], ['amber', False, 2220])
+        self.assertEqual(reveal_drag, [0, 120, 240, 640, 840, 1240, 1440])
+        lock, same, gone, classic, away, unsorted = none
+        self.assertEqual([lock, same], [[], []])
+        self.assertEqual(gone, {'steps': [], 'sounds': [], 'length': 0})
+        self.assertEqual([classic, away, unsorted], [None, None, None])
+
+    def test_under_reduced_motion_fades_only_with_the_same_sounds(self):
+        res = self.fx(
+            "const v = (c, o) => F.fxView(st(c, o)); const R = { reduced: true };"
+            "const kinds = (p) => p.steps.map((s) => [s.kind, s.at, s.ms]);"
+            "const w = word(); const w2 = S.hintBin(wrongOf(wrongOf(w, 'food'), 'transportation'));"
+            "const plans = [F.fxPlan(null, v(w), R), F.fxPlan(v(w), v(rightOf(w)), R), F.fxPlan(v(w), v(wrongOf(w, 'food')), R),"
+            " F.fxPlan(v(w2), v(revealOf(w2, 'food')), R)];"
+            "out(plans.map((p) => [kinds(p), p.sounds.map((s) => s[0]), (p.steps.find((s) => s.kind === 'fly') || { beats: [] }).beats.map((b) => [b.at, b.point, b.opacity === undefined ? 1 : b.opacity]),"
+            " (p.steps.find((s) => s.kind === 'light') || {}).grow || null, p.length]));")
+        start, right, wrong, reveal = res
+        # no motion: no arc, bump, squash, rattle, dust or jostle; the card
+        # never leaves where it is ('start'), it fades
+        for plan in res:
+            self.assertFalse({s[0] for s in plan[0]} & {'squash', 'rattle', 'dust', 'jostle'})
+            self.assertTrue(all(b[1] == 'start' for b in plan[2]))
+        self.assertEqual(start[0], [['fadeCard', 0, 200]])
+        self.assertEqual(start[1], ['slide'])
+        # a right drop: out where it is (200 ms), in at its bin (200 ms) as
+        # the lamp lights (a light, no flare)
+        self.assertEqual(right[0], [['fly', 0, 200], ['holdBin', 0, 200], ['lampHold', 0, 200], ['light', 200, 600]])
+        self.assertEqual(right[2], [[0, 'start', 1], [200, 'start', 0]])
+        self.assertEqual([right[1], right[3]], [['thunk', 'tick'], 1])
+        # a wrong drop: the card dims and back as the lamp flashes red
+        self.assertEqual(wrong[0], [['lampHold', 0, 400], ['flash', 0, 400], ['dimCard', 0, 400]])
+        self.assertEqual(wrong[1], ['thunk', 'boing', 'tick'])
+        # the reveal: the dim, the amber glow on the rail, out and in at its bin
+        self.assertEqual(reveal[2], [[0, 'start', 1], [200, 'start', 0.35], [400, 'start', 1], [600, 'start', 1], [800, 'start', 0]])
+        self.assertEqual(reveal[1], ['thunk', 'boing', 'tick', 'whirr', 'thunk', 'tick'])
+        self.assertEqual(reveal[4], 800 + 600)
+
+    def test_the_keyframes(self):
+        res = self.fx(
+            "const beats = [{ at: 0, x: 100, y: 100, k: 1 }, { at: 300, x: 200, y: 200, k: 0.5, ease: 'inOut', arc: 36 },"
+            " { at: 500, x: 200, y: 226, k: 0.5, ease: 'in', lip: 214 }, { at: 900, x: 100, y: 100, k: 1, ease: 'back', arc: 30, lip: 214 }];"
+            "const f = F.pathFrames(beats, 46);"
+            "const at = (o) => f.find((x) => Math.abs(x.offset - o) < 1e-3);"
+            "const n = (s) => s.split(' ').map(parseFloat);"
+            "out([f.length, f[0], f[f.length - 1], f.every((x, i) => i === 0 || x.offset > f[i - 1].offset),"
+            " at(150 / 900), f.filter((x) => x.offset < 0.333).every((x) => x.clipPath === 'inset(-40px -40px -40px -40px)'),"
+            " f.filter((x) => x.offset >= 0.3333 && x.offset <= 0.5556).map((x) => n(x.clipPath.slice(6, -1))[2]),"
+            " Math.max(...f.map((x) => n(x.translate)[1])), Math.min(...f.filter((x) => x.offset > 500 / 900).map((x) => n(x.translate)[1])),"
+            " F.dustSpecs(72), F.dustSpecs(72, 0), F.flashFrames(2, true), F.flashFrames(2, false).at(-1), F.rattleFrames(), F.squashFrames(),"
+            " F.jostleOf(3, [0.5, 0.6]), [V.stackTransform(0, 2, 0.5), V.stackTransform(0, 3, 0.5), V.stackTransform(1, 2, 0.6), V.stackTransform(1, 3, 0.6)],"
+            " F.jostleOf(1, [])]);")
+        (count, first, last, rising, mid, open_, sinking, lowest, highest_back, dust, no_dust, flash, flash_dark, rattle, squash,
+         jostle, transforms, jostle_one) = res
+        # baked every frame: 18 + 12 + 24 steps after the first
+        self.assertEqual(count, 1 + 18 + 12 + 24)
+        self.assertEqual(first, {'offset': 0, 'translate': '0.0px 0.0px', 'scale': '1', 'opacity': 1, 'clipPath': 'inset(-40px -40px -40px -40px)'})
+        self.assertEqual([last['offset'], last['translate'], last['scale']], [1, '0.0px 0.0px', '1'])
+        self.assertTrue(rising)
+        # the arc: halfway there in time (ease-in-out: halfway in place), 36px up
+        self.assertEqual([mid['translate'], mid['scale']], ['50.0px 14.0px', '0.75'])
+        # nothing clipped until it sinks; then its lip clips more and more
+        self.assertTrue(open_)
+        self.assertEqual(sinking, sorted(sinking))
+        # (at the end it is under it whole: its middle 12px under the lip,
+        # 11.5px its half at 0.5)
+        self.assertEqual(sinking[-1], min(46, 23 - (214 - 226) / 0.5))
+        # it goes 26px down into the bin, then springs back up over its start
+        self.assertAlmostEqual(lowest, 126)
+        self.assertLess(highest_back, 0)
+        # six specks along the lip, three each side drifting out and up, the
+        # outer ones further
+        self.assertEqual(len(dust), 6)
+        self.assertEqual([d['x'] for d in dust], [-24, -14.4, -4.8, 4.8, 14.4, 24])
+        self.assertEqual([d['dx'] for d in dust], [-14, -10, -6, 6, 10, 14])
+        self.assertTrue(all(d['dy'] < 0 for d in dust))
+        self.assertEqual(no_dust, [])
+        # the red flash twice, ending lit (the render's red lamp) or dark (the reveal)
+        self.assertEqual([x['opacity'] for x in flash], [0, 1, 1, 0.1, 1, 1, 1])
+        self.assertEqual(flash_dark['opacity'], 0)
+        self.assertEqual([x['rotate'] for x in rattle], ['0deg', '-4deg', '4deg', '-4deg', '4deg', '0deg'])
+        self.assertEqual(squash, [{'scale': '1 1'}, {'scale': '1.03 0.94', 'offset': 0.4}, {'scale': '1 1'}])
+        # the cards already in a bin: from their spot of 2 to their spot of 3
+        self.assertEqual(jostle, [[transforms[0], transforms[1]], [transforms[2], transforms[3]]])
+        self.assertNotEqual(transforms[0], transforms[1])
+        self.assertEqual(jostle_one, [])
+
+    # --- the render, with a stand-in DOM ---
+
+    DOM = """
+        const made = [];
+        const match1 = (el, part) => {
+            const id = /#([\\w-]+)/.exec(part); if (id && el.id !== id[1]) return false;
+            for (const c of part.match(/\\.[\\w-]+/g) || []) if (!el.className.split(' ').includes(c.slice(1))) return false;
+            return true;
+        };
+        const match = (el, sel) => sel.split(',').some((one) => {
+            const parts = one.trim().split(/\\s+/);
+            if (!match1(el, parts.pop())) return false;
+            let p = el.parentElement;
+            while (parts.length && p) { if (match1(p, parts[parts.length - 1])) parts.pop(); p = p.parentElement; }
+            return !parts.length;
+        });
+        class El {
+            constructor(name, cls = '') {
+                this.name = name; this.className = cls; this.attrs = {}; this.children = []; this.parentElement = null; this.anims = [];
+                this.id = ''; this.text = ''; this.hidden = false; this.dataset = {}; this.listeners = {};
+                this.rect = { left: 0, top: 0, width: 0, height: 0 };
+                const props = {}; this.style = { props, setProperty: (k, v) => { props[k] = v; } };
+            }
+            get textContent() { return this.text; }
+            set textContent(v) { this.text = String(v); }
+            get offsetWidth() { return this.rect.width; }
+            get offsetHeight() { return this.rect.height; }
+            appendChild(c) { c.remove(); c.parentElement = this; this.children.push(c); return c; }
+            remove() { const p = this.parentElement; if (p) { p.children = p.children.filter((x) => x !== this); this.parentElement = null; } }
+            setAttribute(k, v) { this.attrs[k] = String(v); }
+            addEventListener(type, fn, capture) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+            getBoundingClientRect() { const r = this.rect; return { ...r, right: r.left + r.width, bottom: r.top + r.height }; }
+            animate(frames, opts = {}) {
+                const a = { el: this, id: opts.id || '', frames, opts, cancelled: false, finishedNow: false };
+                a.finished = new Promise((res) => { a.done = () => { a.finishedNow = true; res(a); }; });
+                a.cancel = () => { a.cancelled = true; };
+                this.anims.push(a); made.push(a); return a;
+            }
+            getAnimations() { return this.anims.filter((a) => !a.cancelled && !a.finishedNow); }
+            all() { return [this, ...this.children.flatMap((c) => c.all())]; }
+            querySelectorAll(sel) { return this.all().slice(1).filter((el) => match(el, sel)); }
+            querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+        }
+        const make = (name, cls, parent, o = {}) => { const el = new El(name, cls); if (o.id) el.id = o.id; if (o.rect) el.rect = o.rect;
+            if (o.text) el.text = o.text; if (parent) parent.appendChild(el); return el; };
+        const root = make('root', '');
+        const screen = make('screen', 'screen', root, { id: 'screen-play', rect: { left: 0, top: 0, width: 360, height: 740 } });
+        const rail = make('rail', 'letter-boxes', screen, { id: 'letter-boxes', rect: { left: 14, top: 355, width: 332, height: 46 } });
+        const card = make('card', 'sort-card sort-sign', screen, { id: 'sort-card', rect: { left: 145, top: 355, width: 70, height: 46 } });
+        card.style.transform = 'translate3d(0px, 0px, 0px)';
+        const host = make('bins', 'sort-bins', screen, { id: 'sort-bins', rect: { left: 14, top: 401, width: 332, height: 200 } });
+        const cols = ['animals', 'transportation', 'food'].map((bin, i) => {
+            const col = make('col-' + bin, 'sort-col', host, { rect: { left: 62 + 80 * i, top: 401, width: 76, height: 200 } });
+            col.dataset.bin = bin;
+            const b = make('bin-' + bin, 'sort-bin', col, { rect: { left: 64 + 80 * i, top: 510, width: 72, height: 64 } });
+            make('lamp-' + bin, 'bin-lamp', b, { rect: { left: 122 + 80 * i, top: 530, width: 9, height: 9 } });
+            const cards = make('cards-' + bin, 'bin-cards', b, { rect: { left: 72 + 80 * i, top: 480, width: 56, height: 60 } });
+            cards.style.width = '56px';
+            return col;
+        });
+        // what sortview.js draws: the card standing in its bin
+        const stand = (bin, text, z) => { const cards = root.querySelector(`#sort-bins .sort-col`) && cols.find((c) => c.dataset.bin === bin).querySelector('.bin-cards');
+            const i = ['animals', 'transportation', 'food'].indexOf(bin);
+            const el = make('in-' + text, 'bin-card sort-sign', cards, { text, rect: { left: 76 + 80 * i, top: 498, width: 48, height: 32 } }); el.style.zIndex = String(z); return el; };
+        globalThis.document = {
+            querySelector: (sel) => root.querySelector(sel),
+            querySelectorAll: (sel) => root.querySelectorAll(sel),
+            getElementById: (id) => root.all().find((el) => el.id === id) || null,
+            createElement: (tag) => new El(tag),
+        };
+        let reduced = false;
+        globalThis.window = { matchMedia: () => ({ matches: reduced }) };
+        const F = await import('SORTFX');
+        const take = () => made.splice(0).map((a) => [a.el.name, a.id]);
+        const temps = () => root.querySelectorAll('.sort-temp, .sort-glint').map((el) => el.className);
+        const live = () => root.all().flatMap((el) => el.getAnimations()).map((a) => a.id);
+        const v = (c, o) => st(c, o);
+    """
+
+    def dom(self, body):
+        return self.run_node(self.WORDS.replace('SORTJS', (self.JS / 'sort.js').as_uri())
+                             + self.DOM.replace('SORTFX', (self.JS / 'sortfx.js').as_uri()) + body)
+
+    def test_each_one_shot_plays_once_per_transition_and_never_on_a_re_render(self):
+        res = self.dom(
+            "const R = (s) => F.renderSortFx(s);"
+            "const w = word();"
+            "R({ ...st(w), round: { index: 0, size: 5, results: [], game: 'classic' } }); const classic = take();"
+            "R(st(w)); const start = take(); const startTemps = temps(); const hint = host.style.props['--sort-hint'];"
+            "const copy = root.querySelector('.sort-fly'); const copyInfo = [copy.text, copy.parentElement.name, copy.style.props['--card-font'],"
+            " copy.anims[0].frames[0].translate, copy.anims[0].frames.at(-1).translate, copy.anims[0].opts.duration, copy.anims[0].opts.fill];"
+            "R(st(w)); R(st(w, { lives: 3, tuned: false })); const rerender = take();"
+            "copy.anims[0].done(); await null; await null; const flown = temps();"
+            "const right = rightOf(w); stand('animals', 'cat', 1);"
+            "R(st(right)); const drop = take(); const dropTemps = temps().sort();"
+            "const specks = root.querySelectorAll('.sort-speck').map((s) => [s.anims[0].opts.delay, s.anims[0].opts.fill]);"
+            "const glint = root.querySelector('.sort-glint'); const glintInfo = [glint.parentElement.name, glint.style.left, glint.style.top, glint.anims[0].opts.delay, glint.anims[0].opts.fill];"
+            "R(st(right, { tuned: true })); R(st({ ...right, status: 'correct' }, { tuned: true })); const lock = take();"
+            "const w2 = word('bus', 'transportation'); const round2 = { index: 1, size: 5, results: [], game: 'sort', bins: BINS };"
+            "R(st(w2, { round: round2 })); const next = [take(), temps()];"
+            "const bad = wrongOf(w2, 'food'); R(st(bad, { round: round2, lives: 2 })); const wrong = take(); const wrongTemps = temps();"
+            "R(st(bad, { round: round2, lives: 2 })); const wrong2 = take();"
+            "const hinted = S.hintBin(wrongOf(bad, 'animals')); R(st(hinted, { round: round2, lives: 1 })); const second = take();"
+            "R(st(hinted, { round: round2, lives: 1 })); const hintAgain = take();"
+            "stand('transportation', 'bus', 1); R(st(S.revealSort(wrongOf(hinted, 'food')), { round: round2, lives: 0 })); const reveal = made.splice(0);"
+            "const halo = root.querySelector('.sort-halo');"
+            "R({ ...st(w2, { round: round2 }), screen: 'round-end' }); const leave = [take(), temps(), live()];"
+            "out([classic, start, startTemps, hint, copyInfo, rerender, flown, drop, dropTemps, specks, glintInfo, lock, next, wrong, wrongTemps, wrong2,"
+            " second, hintAgain, reveal.map((a) => [a.el.name, a.id, a.opts.delay || 0]), halo ? [halo.anims[0].opts.delay, halo.anims[0].opts.fill] : null, leave]);")
+        (classic, start, start_temps, hint, copy, rerender, flown, drop, drop_temps, specks, glint, lock, nxt, wrong, wrong_temps, wrong2,
+         second, hint_again, reveal, halo, leave) = res
+        self.assertEqual(classic, [])
+        # a new card: its copy slides in (from the rail's right end to its
+        # place), the card hidden meanwhile; the hint's period set
+        self.assertEqual(start, [['span', 'sort-fly'], ['card', 'sort-hold']])
+        self.assertEqual(start_temps, ['sort-sign sort-temp sort-fly'])
+        self.assertEqual(hint, '1200ms')
+        text, parent, font, first, last, duration, fill = copy
+        self.assertEqual([text, parent, font, duration, fill], ['cat', 'screen', '26px', 420, 'forwards'])
+        self.assertEqual(first, '0.0px 0.0px')
+        # it starts right of the rail (346 + its half) and ends on its place
+        # (180): 166px plus its half to the left
+        self.assertEqual(last, '-166.0px 0.0px')
+        # a re-render plays nothing; the copy goes when it has flown
+        self.assertEqual(rerender, [])
+        self.assertEqual(flown, [])
+        # a right drop by a tap: the card stays hidden while its copy flies,
+        # the card in the bin and its lamp held until it lands, then the
+        # light, the squash and six specks of dust
+        self.assertEqual(drop, [['in-cat', 'sort-hold'], ['lamp-animals', 'sort-lamp'], ['span', 'sort-light'], ['bin-animals', 'sort-squash']]
+                         + [['span', 'sort-dust']] * 6 + [['span', 'sort-fly']])
+        self.assertEqual(drop_temps, ['sort-glint is-teal', 'sort-sign sort-temp sort-fly', 'sort-temp sort-dust'])
+        # each waits, hidden (game.css), for the card to land
+        self.assertEqual(specks, [[500, 'forwards']] * 6)
+        self.assertEqual(glint, ['col-animals', '60.0px', '129.0px', 500, 'forwards'])
+        # the lock (the TV's win, the status) plays nothing
+        self.assertEqual(lock, [])
+        # the next card: what the drop left goes, the new card slides in
+        self.assertEqual(nxt, [[['span', 'sort-fly'], ['card', 'sort-hold']], ['sort-sign sort-temp sort-fly']])
+        # a wrong drop: the lamp held, its red flash, the rattle, the card
+        # held while its copy dips and springs back (the slide's copy gone)
+        self.assertEqual(wrong, [['lamp-food', 'sort-lamp'], ['span', 'sort-flash'], ['bin-food', 'sort-rattle'], ['card', 'sort-hold'], ['span', 'sort-fly']])
+        self.assertEqual(sorted(wrong_temps), ['sort-glint is-red', 'sort-sign sort-temp sort-fly'])
+        self.assertEqual(wrong2, [])
+        # the second miss: its wrong drop (the hint itself plays nothing)
+        self.assertEqual([a[1] for a in second], ['sort-lamp', 'sort-flash', 'sort-rattle', 'sort-hold', 'sort-fly'])
+        self.assertEqual(hint_again, [])
+        # the reveal: the wrong drop, then the flight into the right bin with
+        # its amber glow coming on as it lifts (820 ms)
+        ids = [a[1] for a in reveal]
+        self.assertEqual(ids[:3], ['sort-lamp', 'sort-flash', 'sort-rattle'])
+        self.assertIn(['in-bus', 'sort-hold', 0], reveal)
+        self.assertIn(['bin-transportation', 'sort-squash', 1620], reveal)
+        self.assertIn(['span', 'sort-glow', 820], reveal)
+        self.assertNotIn('sort-jostle', ids)
+        self.assertEqual(halo, [820, 'forwards'])
+        # off the sorting word: all of it goes, nothing left running
+        moves, left, running = leave
+        self.assertEqual([moves, left], [[], []])
+        self.assertEqual([a for a in running if a.startswith('sort-')], [])
+
+    def test_a_drag_glides_and_a_press_settles_and_the_cards_in_a_bin_jostle(self):
+        res = self.dom(
+            "globalThis.DOMMatrix = class { constructor(t) { const m = /translate3d\\(([-\\d.]+)px, ([-\\d.]+)px/.exec(t) || [0, 0, 0];"
+            " this.e = Number(m[1]); this.f = Number(m[2]); this.a = 1; this.b = 0; } };"
+            "const R = (s) => F.renderSortFx(s);"
+            "const w = word(); R(st(w)); take();"
+            # the kid drags the card down over the bin: GSAP's translate on it
+            "card.style.transform = 'translate3d(0px, 150px, 0px)'; card.rect = { ...card.rect, top: 505 };"
+            "stand('animals', 'pig', 1); stand('animals', 'cat', 2);"
+            "R(st(rightOf(w))); const drop = made.splice(0);"
+            "const fly = drop.find((a) => a.id === 'sort-fly');"
+            "const jostle = drop.filter((a) => a.id === 'sort-jostle').map((a) => [a.el.name, a.opts.delay, a.opts.fill, a.frames.map((f) => f.transform)]);"
+            "const copy = root.querySelector('.sort-fly');"
+            "const placed = [copy.style.top, fly.opts.duration];"
+            # a new card; a press on it while its copy slides in: the copy
+            # goes and the card shows (its hold cancelled)
+            "card.style.transform = 'translate3d(0px, 0px, 0px)'; card.rect = { ...card.rect, top: 355 };"
+            "const w2 = word('bus', 'transportation'); R(st(w2, { round: { index: 1, size: 5, results: [], game: 'sort', bins: BINS } })); take();"
+            "const before = [temps(), card.getAnimations().map((a) => a.id)];"
+            "card.listeners.pointerdown.forEach((fn) => fn()); const after = [temps(), card.getAnimations().map((a) => a.id), card.listeners.pointerdown.length];"
+            "out([placed, jostle, before, after]);")
+        placed, jostle, before, after = res
+        # its copy starts where the drag let it go (150px under its place:
+        # its middle at 528) and glides to the mouth, then drops in: 120 +
+        # 200 ms
+        self.assertEqual(placed, ['505.0px', 320])
+        # the card already in the bin holds its spot until the new one lands,
+        # then jostles back to its spot behind it
+        self.assertEqual(len(jostle), 1)
+        name, delay, fill, frames = jostle[0]
+        self.assertEqual([name, delay, fill], ['in-pig', 320, 'backwards'])
+        self.assertEqual(len(frames), 2)
+        self.assertNotEqual(frames[0], frames[1])
+        self.assertEqual(before, [['sort-sign sort-temp sort-fly'], ['sort-hold']])
+        self.assertEqual(after, [[], [], 1])
+
+    def test_under_reduced_motion_the_render_fades_only(self):
+        res = self.dom(
+            "reduced = true; const R = (s) => F.renderSortFx(s);"
+            "const w = word(); R(st(w)); const start = made.splice(0).map((a) => [a.el.name, a.id, Object.keys(a.frames[0]).filter((k) => k !== 'offset').sort()]);"
+            "stand('animals', 'cat', 1); R(st(rightOf(w))); const right = made.splice(0);"
+            "const w2 = word('bus', 'transportation'); const round2 = { index: 1, size: 5, results: [], game: 'sort', bins: BINS };"
+            "R(st(w2, { round: round2 })); take(); R(st(wrongOf(w2, 'food'), { round: round2 })); const wrong = made.splice(0);"
+            "const moved = (list) => list.filter((a) => a.frames.some((f) => (f.translate && f.translate !== '0.0px 0.0px') || f.rotate || f.transform"
+            " || (f.scale !== undefined && String(f.scale) !== '1'))).map((a) => [a.el.name, a.id]);"
+            "out([start, right.map((a) => [a.el.name, a.id]), moved(right), wrong.map((a) => [a.el.name, a.id]), moved(wrong)]);")
+        start, right, right_moved, wrong, wrong_moved = res
+        # a new card fades in on the rail; no copy
+        self.assertEqual(start, [['card', 'sort-fade', ['opacity']]])
+        # a right drop: its copy fades out where it is, the card in the bin
+        # fades in, the lamp lights; no squash, dust or jostle; nothing moves
+        self.assertEqual(right, [['span', 'sort-fly'], ['in-cat', 'sort-hold'], ['lamp-animals', 'sort-lamp'], ['span', 'sort-light']])
+        self.assertEqual(right_moved, [])
+        # a wrong drop: the red flash and the card dimming; no rattle
+        self.assertEqual(wrong, [['lamp-food', 'sort-lamp'], ['span', 'sort-flash'], ['card', 'sort-dim']])
+        self.assertEqual(wrong_moved, [])
+
+    # --- audio.js ---
+
+    def test_the_sorting_sounds_are_made_in_code_and_quiet(self):
+        res = self.run_node(
+            f"const A = await import('{(self.JS / 'audio.js').as_uri()}');"
+            "const made = []; const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} });"
+            "const node = () => ({ connect() {}, start(t) { made.push(t); }, stop() {}, type: '',"
+            " frequency: param(), gain: param(), Q: { value: 0 } });"
+            "const ctx = { sampleRate: 100, currentTime: 0, createOscillator: node, createGain: node, createBiquadFilter: node,"
+            " createBufferSource: node, createBuffer: () => ({ getChannelData: () => new Float32Array(100) }) };"
+            "const kept = []; const kit = A.sfxKit(ctx, node(), (...s) => kept.push(...s)); const counts = {};"
+            "for (const [name, fn] of Object.entries(A.SORT_SFX)) { const before = made.length; fn(kit, 1); counts[name] = made.length - before; }"
+            "A.sortSound([['thunk', 0]]); A.stopSortSound();"
+            "out([Object.keys(A.SORT_SFX), counts, A.SORT_GAIN, A.SFX_GAIN, made.every((t) => t >= 1), kept.length === made.length]);")
+        names, counts, gain, sfx_gain, in_time, all_kept = res
+        self.assertEqual(names, ['slide', 'thunk', 'tick', 'boing', 'whirr'])
+        for name in names:
+            self.assertGreater(counts[name], 0, name)
+        # as quiet as the runner's, under the effects' gain
+        self.assertEqual(gain, 0.35)
+        self.assertLess(gain, sfx_gain)
+        self.assertTrue(in_time)
+        self.assertTrue(all_kept)
+        audio = (self.JS / 'audio.js').read_text()
+        # effects the mute stops: each source kept in `live` as 'sort'
+        self.assertIn("const entry = { src, kind: 'sort' };", audio)
+        self.assertIn("if (entry.kind === 'sort') stopSource(entry);", self.function('stopSortSound', 'audio.js'))
+        self.assertIn('if (state.muted || !ctx || !Array.isArray(schedule) || !schedule.length) return;', self.function('sortSound', 'audio.js'))
+        self.assertIn('kit = sfxKit(ctx, out, keepSort);', self.function('sortSound', 'audio.js'))
+        self.assertIn('out.gain.value = SORT_GAIN;', self.function('sortSound', 'audio.js'))
+        # the whirr is the runner's
+        self.assertIn('whirr(k, t, dur = 0.6) { RUNNER_SFX.whirr(k, t, dur); },', audio)
+        # every sound a plan names is one of them, and each is named
+        plans = self.fx(
+            "const v = (c, o) => F.fxView(st(c, o)); const w = word(); const w2 = S.hintBin(wrongOf(wrongOf(w, 'food'), 'transportation'));"
+            "out([F.fxPlan(null, v(w)), F.fxPlan(v(w), v(rightOf(w))), F.fxPlan(v(w), v(wrongOf(w, 'food'))), F.fxPlan(v(w2), v(revealOf(w2, 'food')))]"
+            ".flatMap((p) => p.sounds.map((s) => s[0])));")
+        self.assertEqual(set(plans), set(names))
+
+    # --- character.js ---
+
+    def test_his_card_in_moment(self):
+        res = self.run_node(
+            f"const c = await import('{(self.JS / 'character.js').as_uri()}');"
+            + self.WORDS.replace('SORTJS', (self.JS / 'sort.js').as_uri()) +
+            "const m = (a, b) => c.momentsFor(c.snapshot(a), c.snapshot(b));"
+            "const w = word();"
+            "const start = m({ screen: 'stages', roundsStarted: 0, round: { index: 0, size: 5, results: [] }, current: { word: null, placed: [] } }, st(w));"
+            "const right = { ...rightOf(w), status: 'correct' };"
+            "const w2 = word('bus', 'transportation');"
+            "const next = m(st(right, { tuned: true }), st(w2, { round: { index: 1, size: 5, results: [{ word: 'cat', correct: true }], game: 'sort', bins: BINS } }));"
+            "const wrong = m(st(w), st(wrongOf(w, 'food'), { lives: 2 }));"
+            "const same = m(st(w), st(w, { tuned: true }));"
+            "const classic = { word: 'cat', status: 'playing', placed: [null, null, null], misses: 0 };"
+            "const notSort = m(st(classic, { round: { index: 0, size: 5, results: [], game: 'classic' } }),"
+            " st({ ...classic, word: 'dog' }, { round: { index: 1, size: 5, results: [], game: 'classic' } }));"
+            "out([start, next, wrong, same, notSort, c.MOMENTS.cardIn, c.linesOf('cardIn'), 'cardIn' in c.CHATTER,"
+            " c.scriptFor(['roundStart', 'cardIn']).map((s) => [s.at, s.brows || null])]);")
+        start, nxt, wrong, same, not_sort, card_in, lines, chatter, script = res
+        # as a new card slides onto the rail; after the wave on the round's first
+        self.assertEqual(start, ['roundStart', 'cardIn'])
+        self.assertEqual(nxt, ['cardIn'])
+        self.assertEqual([wrong, same], [['wrong'], []])
+        self.assertNotIn('cardIn', not_sort)
+        first, along, rest = card_in['steps']
+        # eyebrows up, a small head tilt, his eyes up at the card over him
+        # (he stands under the rail), his hands at rest, not sinking
+        self.assertEqual([first['at'], first['brows'], first['hands'], first['sink']], [0, 'up', 'rest', 0])
+        self.assertTrue(0 < first['head'] <= 8)
+        self.assertLess(first['look'][1], 0)
+        # reading along it, left to right
+        self.assertEqual(along['at'], 0.5)
+        self.assertGreater(along['look'][0], first['look'][0])
+        # rest at 1 s
+        self.assertEqual(rest, {'at': 1, 'eyes': 'idle', 'brows': 'calm', 'head': 0, 'look': [0, 0]})
+        # poses only: no sound, no line
+        self.assertIsNone(card_in['sound'])
+        self.assertEqual([lines, chatter], [[], False])
+        # after the round start's wave: it starts as the wave ends (the
+        # card has slid in by then, 420 ms) and rests 1 s later
+        self.assertEqual(script[1:], [[0.6, 'up'], [1.1, None], [1.6, 'calm']])
+
+    # --- the wiring and the look ---
+
+    def test_sortfx_is_the_only_mover_of_the_bins_one_shots_and_keeps_a_render_cache(self):
+        code = self.code('sortfx.js')
+        for word in ('setState', 'localStorage', 'gsap', 'muted', 'state.current ='):
+            self.assertNotIn(word, code, word)
+        raw = (self.JS / 'sortfx.js').read_text()
+        self.assertIn('// Render cache:', raw)
+        self.assertIn('// DOM cache:', raw)
+        self.assertEqual(re.findall(r'(?m)^let ([\w$]+)', code), ['last', 'armed'])
+        self.assertEqual(re.findall(r'^import .*$', code, flags=re.M), [
+            "import { SORTVIEW, cardFit, inBinScale, stackTransform } from './sortview.js';",
+            "import { sortSound, stopSortSound } from './audio.js';"])
+        render = self.function('renderSortFx', 'sortfx.js')
+        self.assertIn('const plan = fxPlan(prev, now, { dragged: card.dragged, reduced });', render)
+        self.assertIn('sortSound(plan.sounds);', render)
+        self.assertIn("window.matchMedia('(prefers-reduced-motion: reduce)').matches", code)
+        # only opacity on the card GSAP's Draggable owns
+        for fn in ('hold', 'fadeCard', 'dimCard'):
+            body = self.function(fn, 'sortfx.js')
+            self.assertNotRegex(body, r'translate|rotate|scale|transform', fn)
+        # without sound every outcome still shows: nothing of the bins reads the mute
+        for name in ('sort.js', 'sortview.js', 'sortfx.js'):
+            self.assertNotIn('muted', self.code(name), name)
+        # no other module adds its temps, lights or specks
+        for path in sorted(self.JS.glob('*.js')):
+            if path.name != 'sortfx.js':
+                for word in ('sort-temp', 'sort-fly', 'sort-glint', 'sort-speck', 'sort-halo', 'sort-dust'):
+                    self.assertNotIn(word, self.code(path.name), (path.name, word))
+        # main.js: after the bins, before the boost tray and the feedback
+        main = self.code('main.js')
+        self.assertIn("import { renderSortFx } from './sortfx.js';", main)
+        self.assertLess(main.index('subscribe((s) => renderSort(s, SORT_TAPS));'), main.index('subscribe(renderSortFx);'))
+        self.assertLess(main.index('subscribe(renderSortFx);'), main.index('subscribe(renderFeedback);'))
+        # sortview.js places the stacks with the transform the jostle reads
+        self.assertIn('entry.el.style.transform = stackTransform(k, words.length, inBinScale(entry.w, parts.inWidth));', self.code('sortview.js'))
+
+    def test_the_look_in_game_css(self):
+        css = re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+
+        def rule(sel):
+            start = css.index('\n' + sel + ' {') + 1
+            return css[start:css.index('}', start)]
+        # while a copy or the dust is in the scene the play screen clips
+        self.assertIn('overflow: clip;', rule('#screen-play:has(.sort-temp)'))
+        # what waits for its delay starts hidden
+        for sel in ('.sort-speck', '.sort-glint', '.sort-halo'):
+            self.assertIn('opacity: 0;', rule(sel), sel)
+        self.assertIn('pointer-events: none;', rule('.sort-fly'))
+        self.assertIn('z-index: 30;', rule('.sort-fly'))
+        # the bin rattles and squashes about its bottom middle
+        self.assertIn('transform-origin: 50% 100%;', rule('.sort-bin'))
+        # the hint's period from sortfx.js, the dome's 1.2 s by default
+        self.assertEqual(css.count('animation: sort-hint var(--sort-hint, 1.2s) ease-in-out infinite alternate;'), 2)
+        sort_css = css[css.index('.sort-fly {'):css.index('#screen-play:has(.sort-temp)')]
+        # the palette only (DESIGN): no raw colour
+        self.assertNotRegex(sort_css, r'#[0-9a-fA-F]{3,6}\b')
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", html).group(1)), 61)
+
+    def test_docs(self):
+        design = ' '.join((self.ROOT / 'DESIGN.md').read_text().split())
+        section = design[design.index('## Sorting bins (BACKLOG B-257, B-258)'):design.index('## Screenshots')]
+        for phrase in ('**A new card** (B-258): slides in along the rail from its right end (300 ms, ease-out)',
+                       'drops in (200 ms, ease-in, 26 px)', 'the bin squashes (0.94 tall', 'six cream specks of dust',
+                       'springs out on an arc back to its place on the rail (400 ms, `back.out(1.4)`', 'rattles ±4° twice (300 ms)',
+                       'flashes red twice', 'glows amber and flies on an arc into the right bin (400 ms', '**Reduced motion:**',
+                       'a soft paper slide', 'Without sound every outcome shows'):
+            self.assertIn(phrase, section, phrase)
+        self.assertNotIn("is B-258's", design)
+        self.assertIn("and the sorting bins' (B-258, made in code through one gain of 0.35", design)
+        character = ' '.join((self.ROOT / 'CHARACTER.md').read_text().split())
+        for phrase in ('| Card in (sorting bins, B-258', '(Card in)'):
+            self.assertIn(phrase, character, phrase)
+        claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
+        for phrase in ("- `sortfx.js` is the sorting bins' feel (B-258", '`renderSortFx(state)`', '`SORTFX`', '`fxPlan(prev, now, { dragged, reduced })`',
+                       "which starts in `sortfx.js`, and the screen fade", '`sortSound(schedule)` is the sorting bins\' sounds (B-258)', '`SORT_SFX`',
+                       "kept in `live` as 'sort'", "the sorting bins', B-258,", 'and `cardIn` (B-258)', "the feel's one-shots are sortfx.js's (B-258)",
+                       '`stackTransform(k, n, scale)`'):
+            self.assertIn(phrase, claude, phrase)
+        self.assertNotIn("the feel's one-shots are B-258's", claude)

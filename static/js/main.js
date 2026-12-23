@@ -39,7 +39,7 @@
 // (BACKLOG B-257, sort.js: its cards from more than one theme's solved
 // words, their data merged in state.data; a bin's tap or the card let go
 // over it, onBin; a right drop settled at the TV's lock, onTuned; its bins
-// and card sortview.js's). A new game opens
+// and card sortview.js's, its feel sortfx.js's, B-258). A new game opens
 // (BACKLOG B-237, newgame.js): its new-game moment, the crate, on the next
 // stage map or round end
 // (armCrate, startCrate; crate.js), and its first-time demo on the first
@@ -107,6 +107,7 @@ import { renderRunner, renderRunClock } from './runnerview.js';
 import { renderRunnerFx } from './runnerfx.js';
 import { sortRound, sortWord, drop, hintBin, revealSort, mergeData, mergeWins } from './sort.js';
 import { renderSort } from './sortview.js';
+import { renderSortFx } from './sortfx.js';
 import { load as loadLastGame, record as recordGame } from './lastgame.js';
 import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss, nextGame } from './newgame.js';
 import { renderCrate, crateScreen, CRATE } from './crate.js';
@@ -2085,6 +2086,7 @@ subscribe(renderScrewFx);     // after the card and the board: moves their bolts
 subscribe((s) => renderRunner(s, RUNNER_TAPS));   // the runner's track, its row of gates and the robot on it (BACKLOG B-239), after the card (its rail)
 subscribe(renderRunnerFx);    // after the track: its feel, his rise, lean, bumps and passes, the letters flying to the slots (B-240)
 subscribe((s) => renderSort(s, SORT_TAPS));   // the sorting bins and the card on the rail (BACKLOG B-257), after the card (its rail)
+subscribe(renderSortFx);      // after the bins: their feel, a new card's slide in, the drops into a bin, a wrong bin's spring back, the reveal's flight (B-258)
 subscribe((s) => renderBoost(s, BOOST_TAPS));   // after the card render: places the boost tray and the glowing slots on it
 subscribe(renderFeedback);    // after the card render: keys off its DOM (and the boost tray's)
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture

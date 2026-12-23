@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=60">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=61">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -274,9 +274,10 @@
              round's bins in one row in the bench's place, each its column's
              tap and drop area (a button), and the word's card on the rail
              (#sort-card), which the kid drags into a bin; drawn in code by
-             sortview.js; game.css keyed on body[data-game="sort"] shows
-             them and hides the bench and the lever. Labels are aria only;
-             the cards' words are the target words. -->
+             sortview.js and moved by sortfx.js (BACKLOG B-258); game.css
+             keyed on body[data-game="sort"] shows them and hides the bench
+             and the lever. Labels are aria only; the cards' words are the
+             target words. -->
         <div id="sort-bins" class="sort-bins" role="group" aria-label="Bins"></div>
         <div id="sort-card" class="sort-card sort-sign" aria-hidden="true" hidden></div>
         <!-- The boss (BACKLOG B-232, PROGRESSION.md "Bosses"): the thief

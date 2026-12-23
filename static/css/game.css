@@ -6014,6 +6014,9 @@ body[data-game="sort"] .letter-boxes {
     display: block;
     pointer-events: none;
     filter: drop-shadow(2px 4px 4px var(--shadow-contact));
+    /* its rattle and squash (sortfx.js, BACKLOG B-258) turn and squash it
+       about its bottom middle */
+    transform-origin: 50% 100%;
 }
 
 .bin-back,
@@ -6154,10 +6157,11 @@ body[data-game="sort"] .letter-boxes {
 }
 
 /* his hint (from the word's second miss): the right bin's lamp and its
-   label's amber glow pulse as the dome's ready glow does (1.2s; steady
-   under reduced motion) */
+   label's amber glow pulse as the dome's ready glow does (1.2s, sortfx.js
+   SORTFX.hint, set on #sort-bins as --sort-hint; steady under reduced
+   motion) */
 .sort-col.is-hint .bin-lamp {
-    animation: sort-hint 1.2s ease-in-out infinite alternate;
+    animation: sort-hint var(--sort-hint, 1.2s) ease-in-out infinite alternate;
 }
 
 .sort-col.is-hint .bin-label {
@@ -6170,7 +6174,7 @@ body[data-game="sort"] .letter-boxes {
     inset: -2px;
     border-radius: 7px;
     box-shadow: 0 0 0 2px var(--amber), 0 0 14px 4px var(--glow-amber);
-    animation: sort-hint 1.2s ease-in-out infinite alternate;
+    animation: sort-hint var(--sort-hint, 1.2s) ease-in-out infinite alternate;
 }
 
 @keyframes sort-hint {
@@ -6253,6 +6257,82 @@ body:not([data-game="sort"]) .sort-card {
    runner's one-shots do (B-236, B-240), so a card dragged past the edge
    never widens or lengthens the page. */
 #screen-play:has(.sort-card.is-moving) {
+    overflow: clip;
+}
+
+/* The sorting bins' feel (BACKLOG B-258, sortfx.js). The card in flight: a
+   copy of the card (sliding in along the rail, dropping into a bin,
+   springing back out of a wrong one, the reveal's flight), over the scene
+   with the lifted shadow, no taps; it sinks under a bin's lip by its own
+   clip-path. Its amber glow on the reveal fades in (hidden until then). */
+.sort-fly {
+    position: absolute;
+    z-index: 30;
+    margin: 0;
+    pointer-events: none;
+    box-shadow: inset -1px -2px 0 var(--cream-lo), inset 1px 1px 0 var(--cream-hi), 0 0 0 1px var(--brass-dark), 6px 12px 16px var(--shadow-lift);
+}
+
+.sort-halo {
+    position: absolute;
+    inset: -3px;
+    border-radius: 10px;
+    box-shadow: 0 0 0 2px var(--amber), 0 0 16px 6px var(--glow-amber);
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* the dust puffing from a bin's lip as a card lands: cream specks, hidden
+   until they puff */
+.sort-dust {
+    position: absolute;
+    z-index: 30;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+}
+
+.sort-speck {
+    position: absolute;
+    top: 0;
+    display: block;
+    border-radius: 50%;
+    background: var(--cream-hi);
+    box-shadow: 0 0 3px var(--cream);
+    transform: translate(-50%, -50%);
+    opacity: 0;
+}
+
+/* a lamp's light coming on (teal; amber on the reveal) or flashing red,
+   over the lamp in its bin's column, hidden until it plays */
+.sort-glint {
+    position: absolute;
+    display: block;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+}
+
+.sort-glint.is-teal {
+    background: radial-gradient(circle at 35% 35%, var(--teal-glow-hi), var(--teal-glow));
+    box-shadow: 0 0 10px 4px var(--glow-teal);
+}
+
+.sort-glint.is-amber {
+    background: radial-gradient(circle at 35% 35%, var(--amber-hi), var(--amber));
+    box-shadow: 0 0 10px 4px var(--glow-amber);
+}
+
+.sort-glint.is-red {
+    background: radial-gradient(circle at 35% 35%, var(--error-hi), var(--error));
+    box-shadow: 0 0 10px 4px var(--glow-error);
+}
+
+/* While sortfx.js has anything in flight (a `sort-temp` in the scene: the
+   card's copy, the dust), the play screen clips it, as the runner's and the
+   screw puzzle's do, so a card sliding in from past the rail's end never
+   widens the page. */
+#screen-play:has(.sort-temp) {
     overflow: clip;
 }
 

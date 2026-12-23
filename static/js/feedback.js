@@ -39,7 +39,10 @@
 // (BACKLOG B-239, a word with `row`) only the bulb and the static: its
 // rows, gates and signs move in runnerview.js, its one-shots (his rise,
 // lean, bumps and passes, the letters flying from the sign) in runnerfx.js
-// (B-240).
+// (B-240). On the sorting bins (BACKLOG B-257, a word marked `sort`) only
+// the bulb and the static too: its card and bins are drawn in sortview.js,
+// their one-shots (the card's slide, drop, spring back and flights, the
+// bin's squash, rattle, lamp and dust) play in sortfx.js (B-258).
 // The correct-check beat is celebrate.js's (the slot pulse, the cogs) and
 // picture.js's (the TV's win, its flash and sparks, BACKLOG B-222).
 // Every tween clears what it set when it ends, so the CSS render of state
@@ -97,9 +100,10 @@ export function renderFeedback(state) {
     if (missed) staticTv();
     // the runner's gates move in runnerview.js (B-239) and its one-shots
     // (his bumps and passes, the letters flying to the slots) in
-    // runnerfx.js (B-240); the sorting bins' card and lamps in sortview.js
-    // (B-257: no slot, no block; its TV off while the card waits, so the
-    // static does not show)
+    // runnerfx.js (B-240); the sorting bins' card and lamps are drawn in
+    // sortview.js (B-257: no slot, no block; its TV off while the card
+    // waits, so the static does not show) and their one-shots play in
+    // sortfx.js (B-258)
     if (current.row || current.sort) return;
     if (now.status === 'wrong' && (prev.status !== 'wrong' || missed)) {
         wiggleWrong(current);
