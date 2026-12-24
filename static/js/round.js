@@ -3,7 +3,8 @@
 // stageRules, BACKLOG B-215): which words the round plays (pickRound: the
 // theme's missed words back, then pickWords by the stage and the theme's
 // solved words, BACKLOG B-216; and, during the round, the struggle help,
-// swapForStruggle, BACKLOG B-220) and how each word starts (makeWord, by
+// swapForStruggle, BACKLOG B-220; the solved words first for a letters
+// round, solvedFirst, BACKLOG B-260) and how each word starts (makeWord, by
 // the stage's rules: the first letter given on stage 1, extra letters,
 // extraLetters, on stages 3-5). No DOM and no module state; main.js calls
 // them and puts the result in state, and a Django test runs them through
@@ -135,6 +136,20 @@ export function swapForStruggle(words, index, results, data, stage, solved = [],
         swapped = true;
     }
     return swapped ? out : words;
+}
+
+// A round played solved words first (BACKLOG B-260, M8d's runner letters
+// mode: "the round's, solved words first"; B-261's main.js startRound
+// orders a letters round with it): the round's `words` (entries
+// { word, ... }, as main.js startRound gives them, or names) with those
+// whose word is in `solved` (progress.js, the theme's solved words) first,
+// then the others, each group in the order it had. A new array; `words`
+// and `solved` are not changed. Not an array reads as none.
+export function solvedFirst(words, solved = []) {
+    const list = Array.isArray(words) ? words : [];
+    const done = new Set(Array.isArray(solved) ? solved : []);
+    const isDone = (e) => done.has(e && typeof e === 'object' ? e.word : e);
+    return [...list.filter(isDone), ...list.filter((e) => !isDone(e))];
 }
 
 // Letters a beginner mixes up (BACKLOG B-207): the pairs the backlog

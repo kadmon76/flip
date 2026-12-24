@@ -24,15 +24,19 @@
 // through node. Its play screen is BACKLOG B-239's: main.js (PLAYS.runner,
 // its row timers), runnerview.js and its feel's runnerfx.js (BACKLOG
 // B-240) import it; its first time is B-241's (the demo on a waiting row).
+// The runner's letters mode (BACKLOG B-260, letterrun.js) imports its clock
+// and steering, on rows of letters that carry their own trip (`ms`).
 //
 // The row (`current.row`): { words, right, seq, startAt, heldMs, heldAt,
 // waiting, passed }. `words`: one per lane, the top lane first (null for a
 // lane with no gate, only when the theme has fewer than RUN.lanes words);
-// `right` the lane of the word; `seq` the row's number on its word, 1 for
-// its first row; `startAt` the time (ms, as performance.now()) it leaves the
-// track's right edge, null while it has not started (a new word's first row
-// until startRow, a waiting row until a steer); `heldMs` the time it has
-// been held so far and `heldAt` when the hold it is in began, else null
+// `right` the lane of the word; a letters row (letterrun.js) also has `ms`,
+// its own trip (rowMs), which nextRow keeps, and letterrun.js's own `slot`;
+// `seq` the row's number on its word, 1 for its first row; `startAt` the
+// time (ms, as performance.now()) it leaves the track's right edge, null
+// while it has not started (a new word's first row until startRow, a
+// waiting row until a steer); `heldMs` the time it has been held so far
+// and `heldAt` when the hold it is in began, else null
 // (holdRow, resumeRow: a hidden page); `waiting` it waits at the right edge
 // until a tap starts it (steer); `passed` it has reached him and been
 // judged (pass).
@@ -183,10 +187,12 @@ export function runnerWord(entry, data, stage, newId, rand = Math.random, lane =
 
 // --- The clock ---
 
-// A row's trip from the track's right edge to him, in ms: RUN.approachMs,
-// and RUN.perLetterMs more for each letter of its longest word over
-// RUN.baseLetters.
+// A row's trip from the track's right edge to him, in ms: the row's own
+// `ms` when it carries a positive number (a letters row, letterrun.js
+// letterMs; BACKLOG B-260), else RUN.approachMs, and RUN.perLetterMs more
+// for each letter of its longest word over RUN.baseLetters (a gates row).
 export function rowMs(row) {
+    if (row && Number.isFinite(row.ms) && row.ms > 0) return row.ms;
     const words = row && Array.isArray(row.words) ? row.words.filter((w) => typeof w === 'string') : [];
     const longest = Math.max(0, ...words.map((w) => w.length));
     return RUN.approachMs + RUN.perLetterMs * Math.max(0, longest - RUN.baseLetters);
@@ -321,7 +327,9 @@ export function pass(current) {
 // at `now`, or with `wait` (after an idle pass) it waits at the right edge
 // until a tap (steer). The word plays on: status 'playing', `steered` false;
 // `hint` is kept (the right sign glows on every row from the second miss).
-// The same word when it is answered or has no row.
+// A row's own trip (`ms`, a letters row's; BACKLOG B-260) is kept, so the
+// same letters come again at the same speed. The same word when it is
+// answered or has no row.
 export function nextRow(current, now, rand = Math.random, { wait = false } = {}) {
     if (answered(current) || !current.row) return current;
     const { row } = current;
@@ -334,7 +342,8 @@ export function nextRow(current, now, rand = Math.random, { wait = false } = {})
         ...current,
         status: 'playing',
         steered: false,
-        row: { words, right, seq: row.seq + 1, startAt: wait ? null : now, heldMs: 0, heldAt: null, waiting: !!wait, passed: false },
+        row: { words, right, ...('ms' in row ? { ms: row.ms } : {}), seq: row.seq + 1, startAt: wait ? null : now, heldMs: 0, heldAt: null,
+            waiting: !!wait, passed: false },
     };
 }
 

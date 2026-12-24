@@ -316,6 +316,60 @@ the table when it is built, and build order is not unlock order):
   `size` 5, the round's cards; `perTheme` 3, the solved words a theme
   needs for a bin; `minThemes` 2, the bins a round needs at least; and
   `maxBins` 4, the bins at most.
+- **The runner, letters mode** (M8d, B-260; `letterrun.js`, its rules, on
+  the runner's clock and steering; its play screen is B-261's, and until
+  then it is in no round; it opens at stage 5). It is a spelling game on the
+  runner's track: the TV shows the word's picture, and the kid steers the
+  robot through the gates that carry the word's letters, in order. The play
+  scene is a runner round's (the TV with its picture and tune-in, the plate
+  with the bulbs, the rail, the speaker and the dome, the track in the
+  bench's place and the robot running on it). Unlike gates mode, the slots
+  show from the start, empty, as in classic (the kid spells the word, so
+  its length is no secret), and the next empty slot wears a soft amber
+  ring. On stage 1 the first letter is given, locked; no stage has extra
+  letters (the gates' wrong letters take their place). Rows of three gates
+  roll in from the track's right edge, each gate holding one letter on a
+  letter block: the next slot's letter, one of its confusion partners when
+  it has one (round.js `CONFUSIONS`: b for d, e for i; at random when it
+  has two, as c has k and s), and a later letter of the word that differs
+  from it (the nearest after it first, else an earlier one), so the kid
+  must know the order; a random letter fills a place still empty, no letter
+  comes twice, and the lanes are random. A tap on a lane (or a swipe up or
+  down, or the arrow keys) moves him there, and the lane he is in when a
+  row reaches him decides. The right letter is caught: it flies into the
+  next slot and locks there, and the next letter's row rolls in as the
+  caught one rolls off, a little quicker for each letter caught on the
+  word, so a long word gathers speed (each word starts calm again). When
+  the last slot fills the word is correct (the TV's win, the robot's
+  Correct moment, the gears, and its sticker when it is clean), and the
+  dome goes on to the next word. A wrong letter he was steered into is a
+  wrong check, as in classic: no letter goes in, a bulb goes off and one
+  of the word's own misses counts; then the same three letters come again,
+  the lanes shuffled (the right one in another lane). On the word's second
+  miss he remembers that letter: its block glows amber on every row until
+  it is caught (then the next letters are the kid's again), and he points
+  at it. On its third, or when the round's last bulb goes off, he slides
+  himself into the right lane and catches it, and the word's other missing
+  letters fly into their slots: the word is revealed (missed). A row that
+  reaches him at a wrong letter with no tap on the track since it appeared
+  counts as no answer (no bulb, no miss): the same letters come again, and
+  the row waits at the edge until the kid taps a lane; at the right letter
+  with no tap he catches it. A hidden page holds the row. It has no lever,
+  no check press and no boosts; the speaker plays the word on every stage,
+  and the tutorial word stays classic. Its words are the round's, picked
+  as classic's (`pickRound`), so it moves the stage on like any spelling
+  round, and it plays them solved words first (round.js `solvedFirst`: the
+  words the kid has solved, then the new ones, each group in the round's
+  order), so the kid learns the speed on words already spelled; the
+  struggle swap works as in classic. Its numbers are starting values to
+  tune in play (`LETTERS`): `approachMs` 3600 for a letter row's trip to
+  him for the word's first letter, `stepMs` 150 quicker for each letter
+  caught on the word, never under `minMs` 2700 (`letterMs`), and
+  `catchGapMs` 500 from a caught letter to the next letter's row (the time
+  the caught row takes to roll off, so one row is on the track at a time);
+  after a wrong or idle pass the next row comes `RUN.gapMs` (900) later,
+  and the word's first row `RUN.leadMs` (600) after the picture's lock, as
+  in gates mode.
 - **A new game** (B-237; `newgame.js`). When a game unlocks (a boss won, or a round's end), the next stage map or round end the kid sees opens with its crate: about 2 s, the robot excited, the game's icon flying to the shelf of game icons under the stage map's picture; a tap skips it. The player's first round of a game with a demo (the screw puzzle; the runner, B-241; the sorting bins, B-259) shows it on its first word with the ghost mitten (on the screw puzzle, B-248, its round serves first a word with 4 or more letters to place, and the mitten taps a plain bolt, the word's first letter, a later letter of the word, which goes to the tray, and then the next letter, which goes in as the tray's letter snaps in after it, then lets the kid go on; no tap of the mitten fills the word's last slot, so on a word with fewer letters to place it stops sooner and the kid's tap finishes it; on the runner the first row waits at the track's right edge while it taps the right gate's sign, until the kid taps a lane, and the robot points at that gate; on the sorting bins it carries a ghost of the first card into the right bin, on a loop, until the kid drops the card into a bin or taps one, and the robot points at that bin), and that word's first wrong pass or drop costs no bulb (on the screw puzzle its first letter in the tray does not cost the word its sticker). Each is kept once per player (`flip.newgame.v1`); a player who had the game before B-237 gets both once, and one who played the runner before B-241 gets its demo once.
 
 ## Repetition and stickers
