@@ -100,7 +100,8 @@ export function renderFeedback(state) {
     if (missed) staticTv();
     // the runner's gates move in runnerview.js (B-239) and its one-shots
     // (his bumps and passes, the letters flying to the slots) in
-    // runnerfx.js (B-240); the sorting bins' card and lamps are drawn in
+    // runnerfx.js (B-240), in both its modes (the letters mode's caught and
+    // revealed letters, B-261, are in their slots with no motion here); the sorting bins' card and lamps are drawn in
     // sortview.js (B-257: no slot, no block; its TV off while the card
     // waits, so the static does not show) and their one-shots play in
     // sortfx.js (B-258)

@@ -11,8 +11,11 @@
 // charcoal (hazard stripes), its cream sign three ink dashes (a word, no
 // letter). The sorting bins (BACKLOG B-257): a small wooden bin with brass
 // corners, its dark inside showing, and a blank cream card with a brass rim
-// dropping into it, three ink dashes on it (a word, no letter). A later
-// game adds its own.
+// dropping into it, three ink dashes on it (a word, no letter). The
+// runner's letters mode (BACKLOG B-261): the runner's gate, narrower, with a
+// blank cream letter block hanging from its bar on two brass rods in place
+// of the sign, and two cream speed dashes trailing behind it (on its right:
+// the gates roll left). A later game adds its own.
 //
 // No state, no module globals: each call makes a new element.
 
@@ -54,6 +57,16 @@ export const ICONS = {
         + '<rect class="gi-wood" x="3" y="17" width="26" height="13" rx="2"/>'
         + '<path class="gi-seam" d="M4 23.5h24"/>'
         + '<path class="gi-corner" d="M3 22v-3a2 2 0 0 1 2-2h4v2.4H5.4V22zM29 22v-3a2 2 0 0 0-2-2h-4v2.4h3.6V22zM3 25v3a2 2 0 0 0 2 2h4v-2.4H5.4V25zM29 25v3a2 2 0 0 1-2 2h-4v-2.4h3.6V25z"/>'
+        + '</svg>',
+    letters: '<svg viewBox="0 0 32 32" aria-hidden="true">'
+        + '<path class="gi-speed" d="M24.6 15.2h5.4M25.8 20.6h4.2"/>'
+        + '<rect class="gi-post" x="2.5" y="6" width="4.4" height="24" rx="1.1"/>'
+        + '<rect class="gi-post" x="17.1" y="6" width="4.4" height="24" rx="1.1"/>'
+        + '<path class="gi-stripe" d="M2.5 10.4l4.4 -2.6v2.4l-4.4 2.6zM2.5 16.4l4.4 -2.6v2.4l-4.4 2.6zM2.5 22.4l4.4 -2.6v2.4l-4.4 2.6zM17.1 10.4l4.4 -2.6v2.4l-4.4 2.6zM17.1 16.4l4.4 -2.6v2.4l-4.4 2.6zM17.1 22.4l4.4 -2.6v2.4l-4.4 2.6z"/>'
+        + '<rect class="gi-frame" x="1" y="3" width="22" height="5" rx="1.6"/>'
+        + '<path class="gi-hang" d="M9.6 8v4M14.4 8v4"/>'
+        + '<rect class="gi-block" x="7" y="11.5" width="10" height="10" rx="2.2"/>'
+        + '<path class="gi-bevel" d="M8.6 19.6v-5.6a1.4 1.4 0 0 1 1.4-1.4h5.2"/>'
         + '</svg>',
 };
 

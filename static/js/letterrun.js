@@ -29,8 +29,9 @@
 // rowMs), and gates mode plays as before. No DOM, no storage and no module
 // state; every transition returns a new word and never changes the one it
 // is given (the same word comes back when nothing changes). A Django test
-// runs it through node. Its play screen is BACKLOG B-261's; nothing imports
-// it yet.
+// runs it through node. Its play screen is BACKLOG B-261's: main.js plays
+// it (PLAYS.letters: its words, its row timers, letterPass on each pass),
+// and runnerview.js draws its rows as gates of letter blocks.
 //
 // The row (`current.row`): runner.js's row (words, right, seq, startAt,
 // heldMs, heldAt, waiting, passed; see its header), with `words` one letter

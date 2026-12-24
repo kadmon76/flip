@@ -3,7 +3,14 @@
 // place the runner's one-shot motion starts. A state subscriber after
 // runnerview.js: it compares the round's runner word with what it last
 // rendered (its render cache, `last`) and plays a transition once; a
-// re-render in the same state does nothing. It never mutates state. Web
+// re-render in the same state does nothing. It never mutates state. It
+// plays on both of the track's games (runnerview.js TRACK_GAMES): on a
+// letters round (BACKLOG B-261) his rise, the puffs and their pace and his
+// lean on a lane change the kid steered, as in gates mode; a letters row's
+// passes (a catch, a wrong letter, nobody steering, the reveal) play no
+// one-shot here yet (their feel is BACKLOG B-262's): runnerview.js and
+// game.css show them plainly (the caught block gone into its slot, a
+// wrong block flashing red, the gates flipping up). Web
 // Animations only (no GSAP: character.js's tweens move his inner parts,
 // these move the two layers round them, so neither undoes the other).
 //   - a runner round starts: he rises from behind the console onto the
@@ -46,7 +53,7 @@
 // reads the mute: without sound every outcome still shows.
 
 import { RUN } from './runner.js';
-import { TRACK, passKind } from './runnerview.js';
+import { TRACK, passKind, onTrack } from './runnerview.js';
 import { MOTION } from './motion.js';
 import { CANVAS } from './character.js';
 import { runnerSound } from './audio.js';
@@ -109,13 +116,14 @@ export function paceOf(current) {
     return !row.waiting && Number.isFinite(row.startAt) && !Number.isFinite(row.heldAt) ? 'run' : 'calm';
 }
 
-// What the motion reads of `state`: null unless a runner word is on the
-// play screen; else its round, its key (the round, the word's place, the
-// word), its row's seq, his lane, the row's right lane, the status, how
-// its row passed (runnerview.js passKind), the lane of the pass, its
-// letters' tile ids and the pace.
+// What the motion reads of `state`: null unless a runner word (of either
+// mode, runnerview.js onTrack) is on the play screen; else its round, its
+// key (the round, the word's place, the word), its row's seq, his lane, the
+// row's right lane, the status, how its row passed (runnerview.js
+// passKind), the lane of the pass, its letters' tile ids, the pace and
+// whether it is a letters word (BACKLOG B-261).
 export function fxView(state) {
-    if (!state || state.screen !== 'play' || !state.round || state.round.game !== 'runner') return null;
+    if (!state || state.screen !== 'play' || !state.round || !onTrack(state.round.game)) return null;
     const c = state.current;
     if (!c || !c.word || !c.row) return null;
     const last = c.lastPass && c.lastPass.seq === c.row.seq ? c.lastPass : null;
@@ -131,6 +139,7 @@ export function fxView(state) {
         passLane: last ? last.lane : null,
         tiles: Array.isArray(c.tileIds) ? c.tileIds : [],
         pace: paceOf(c),
+        letters: c.letters === true,
     };
 }
 
@@ -143,7 +152,9 @@ const SAME = ['round', 'key', 'seq', 'lane', 'status', 'pass', 'pace'];
 // back, settle), 'shake' (lane), 'zip', 'flash' and 'sparks' (lane, tone
 // 'teal' or 'amber'), 'letters' (lane, stagger, count); `sounds` audio.js
 // runnerSound's schedule ([name, seconds, ...args]); `length` ms until
-// the last step ends. Nothing for a new word (the puffs run on).
+// the last step ends. Nothing for a new word (the puffs run on). On a
+// letters word (BACKLOG B-261) only the rise and the puffs and a lane the
+// kid steered: a letters row's passes are B-262's feel.
 export function fxPlan(prev, now) {
     const plan = { steps: [], sounds: [], length: 0 };
     if (!now) return plan;
@@ -171,7 +182,12 @@ export function fxPlan(prev, now) {
         step({ kind: 'puffs', at: F.rise.ms, ms: 0 });
     } else if (prev.key === now.key) {
         const passed = now.pass && !(prev.seq === now.seq && prev.pass) ? now.pass : null;
-        if (passed === 'right') {
+        if (now.letters) {
+            if (!passed && now.lane !== prev.lane) {
+                step({ kind: 'lean', at: F.lean.at, ms: F.lean.ms, dir: now.lane > prev.lane ? 1 : -1 });
+                sound('whoosh', 0);
+            }
+        } else if (passed === 'right') {
             through(0, 'teal');
         } else if (passed === 'wrong' || passed === 'reveal') {
             hits(F.bump, now.passLane);

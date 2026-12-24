@@ -167,8 +167,9 @@ export const state = {
     // round plays, a games.js GAMES id picked by main.js startRound
     // (games.js pickGame; the tutorial word's round is classic) and fixed
     // for the round; main.js PLAYS and character.js GAME_MOMENTS play it
-    // ('classic', 'runner', the runner's gates mode, BACKLOG B-239, or
-    // 'screw', the screw puzzle, BACKLOG B-236, B-248); null while no
+    // ('classic', 'runner', the runner's gates mode, BACKLOG B-239,
+    // 'screw', the screw puzzle, BACKLOG B-236, B-248, 'sort', the sorting
+    // bins, B-257, or 'letters', the runner's letters mode, B-261); null while no
     // round is in play. board (BACKLOG B-248; a screw puzzle's round only,
     // absent on the others): the round's one board (screw.js makeBoard:
     // its plates, bolts, cup, fallen plates and tray, whose slots are the
@@ -252,6 +253,16 @@ export const state = {
         // seq, lane, kind: 'right' | 'wrong' | 'idle' }, for runnerview.js's
         // signs; main.js runPass) and seed (main.js runnerPlayWord). Its
         // slots stay empty until it is answered.
+        // A letters word (the runner's letters mode, BACKLOG B-260, B-261,
+        // letterrun.js lettersWord; absent on the others) is marked
+        // letters: true and has a runner word's lane, row (its gates' letters,
+        // one per lane, its own trip `ms` and the slot it asks for, `slot`),
+        // hint (the right letter's block glows, from its second miss, until
+        // it is caught), steered, tileIds, lastPass (main.js letterPass: a
+        // catch is 'right') and seed (main.js lettersPlayWord). Its slots
+        // show from the start; each caught letter is a locked block in its
+        // slot (on stage 1 its first letter is given), and its tray holds
+        // only the blocks in slots.
         // A sorting word (BACKLOG B-256, B-257, sort.js sortWord; absent on
         // the others) is marked sort: true and also has: theme (its bin),
         // bins (the round's), bin (null while its card is on the rail, the

@@ -86,6 +86,16 @@ no kid idle, no All slots filled and no press nudge); the second miss is
 his plain Wrong check, and when the next row comes with the right sign
 glowing he points at it (Gate hint). On the track (B-240, runnerfx.js) he rises from behind the console as a runner round starts (300ms, ease-out), leans 8° into each lane change and back with his eyes and head leading (Runner lane), zips 12px forward through a right gate and bumps a sign he hits, bouncing back 14px with a wobble (Runner bump); cream puffs trail from his base ring. Under reduced motion he fades in, changes lanes without sliding and neither leans, zips nor bounces. On a player's first runner round (B-241), while its first row waits at the right edge for the kid's first tap and the ghost mitten taps the right gate's sign, he points at that gate after the picture's look (Runner demo).
 
+In a round of the runner's letters mode (B-261) he runs on the same track,
+lifted onto it as in gates mode, and his moments are the runner's where
+they mean the same (round start; the picture, with its Hebrew guess, which
+says what the word means, not how it is spelt; correct, as the last letter
+spells the word; 3 in a row; a wrong check; the reveal; the dome nudge;
+Runner bump; Runner lane; and Gate hint, his point at the hinted letter's
+glowing block on each of its rows), with no sink, no peek duck and no kid
+idle. Each letter he catches that does not finish the word is Letter
+caught: a glance up at its slot on the rail. No lines of his own.
+
 In a sorting round (B-257) he stays behind the console, and the bins stand
 on the bench over his head, drawn over him, clear of his head at rest. His
 moments are classic's where they mean the same (round start, wrong check,
@@ -137,7 +147,8 @@ lines):
 | Block placed (into a slot: from the bench, from another slot, or swapping one out) | rest pose, a glance down, then ahead; while the kid drags a block his eyes and head follow it | clack (made in code, an effect; B-246) | — | always | — |
 | Block returned (to the bench by tap, drag or the reset lever) | as Block placed | — | — | always | — |
 | Bolt placed (screw puzzle, B-236, B-248: the kid taps the next letter's bolt, which turns out and flies to its slot) | as Block placed: rest pose, a glance down, then ahead | — (the bolt's ratchet and clink are the puzzle's, made in code) | — | always | — |
-| Gate hint (runner, B-239: a row comes with the right sign glowing, from the word's second miss) | happy, eyebrows up, a small pop, pointing at the glowing gate (up, ahead or down from his lane), then rest | — | — (the hint pool's lines are about a letter) | each hinted row | — |
+| Letter caught (runner's letters mode, B-261: he catches the right letter and it goes into its slot, the word not spelled yet; the last letter is Correct) | as Bolt placed: rest pose, a glance up at the slot on the rail over him, head tilted up a little, then ahead at 0.6 s | — | — | always | — |
+| Gate hint (runner, B-239: a row comes with the right sign glowing, from the word's second miss; in the letters mode, B-261, the hinted letter's block glowing on each of its rows) | happy, eyebrows up, a small pop, pointing at the glowing gate (up, ahead or down from his lane), then rest | — | — (the hint pool's lines are about a letter) | each hinted row | — |
 | Bin hint (sorting bins, B-257: the word's second miss, the right bin's label glowing) | after his peek, happy, eyebrows up, a small pop, his eyes and a pointing mitten on the glowing bin (up right, a little steeper, steeply up, straight up, or his left mitten over his left side), then rest at 1.6 s | — | — (the hint pool's lines are about a letter) | each word's second miss | — |
 | Card in (sorting bins, B-258: a new card slides onto the rail, the round's first after Round start) | eyebrows up, his eyes up at the card on the rail over him and along it from its left end to its right as if reading, his head tilted 6°, his hands at rest; then rest at 1 s | — (the card's paper slide is the bins', made in code) | — | each new card | — |
 | Runner bump (runner, B-240: a row's sign hit him, a wrong pass, the one before a reveal, or a pass nobody steered) | dot eyes, worried eyebrows, shock hands, head a little turned, a wobble on his base (his body and mittens rock 5° three times); then rest, or on a wrong pass his Wrong check look after it, on the reveal his Third miss look | — (the bump's clang, or a thud, are the runner's, made in code; the bulb it costs fizzles, B-246) | — | always | — |

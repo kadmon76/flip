@@ -1040,6 +1040,19 @@ export const MOMENTS = {
         },
         sound: null,
     },
+    // The runner's letters mode (BACKLOG B-261; lettersMoments): a letter
+    // caught, the word not spelled yet (the last one is Correct): as Bolt
+    // placed, his rest pose and a glance, here up at the rail (the slot it
+    // went into is over him and to his right, the rail above the track),
+    // then ahead. Poses only: no line, no clip (B-262 times it to the
+    // block's landing; the clack as it lands is its motion's sound).
+    letterCaught: {
+        steps: [
+            { at: 0, sink: 0, head: -5, eyes: 'idle', brows: 'calm', hands: 'rest', look: [12, -22] },
+            { at: 0.6, head: 0, look: [0, 0] },
+        ],
+        sound: null,
+    },
 };
 
 // The kid-idle peek (kidIdle's `peek` step): PEEK.wait seconds after it,
@@ -1719,8 +1732,8 @@ function bossMoments(prev, now) {
 // The moments between two snapshots, in the order they happen; [] when
 // nothing he reacts to changed. On the play screen they are the round's
 // game's (BACKLOG B-233: GAME_MOMENTS by the snapshot's `game`:
-// classic's, the screw puzzle's, B-236, B-248, the runner's, B-239, and
-// the sorting bins', B-257).
+// classic's, the screw puzzle's, B-236, B-248, the runner's, B-239, the
+// sorting bins', B-257, and the runner's letters mode's, B-261).
 export function momentsFor(prev, now) {
     // the boss (BACKLOG B-232): his moments on its beats only
     if (now.screen === 'boss') return now.bossRun === null ? [] : bossMoments(prev, now);
@@ -1859,6 +1872,21 @@ function runnerMoments(prev, now) {
     return [];
 }
 
+// The runner's letters mode's moments on the play screen (BACKLOG B-261):
+// the runner's (runnerMoments) where they mean the same (round start; the
+// picture, with its Hebrew guess, which says what the word means, not how
+// it is spelt; correct; 3 in a row; a wrong check; the reveal; the dome
+// nudge; Runner bump; Runner lane; and Gate hint, his point at the hinted
+// letter's glowing block on each of its rows); then a letter caught on the
+// same word, the word still playing (letterCaught: a glance up at its slot;
+// the last letter is Correct). No lines of their own.
+function lettersMoments(prev, now) {
+    const run = runnerMoments(prev, now);
+    if (run.length) return run;
+    if (now.key === prev.key && now.status === 'playing' && now.placed !== prev.placed && blockEntered(prev.placed, now.placed)) return ['letterCaught'];
+    return [];
+}
+
 // The sorting bins' moments on the play screen (BACKLOG B-257): classic's
 // where they mean the same (round start, wrong, the second miss's peek,
 // the reveal, correct, 3 in a row, kid idle and wake, the dome nudge; the
@@ -1887,7 +1915,7 @@ function sortMoments(prev, now) {
 // (BACKLOG B-233), by the snapshot's `game`; a snapshot with none (no
 // round named its game) reads as classic's. Every game has an entry; a
 // later game adds its own.
-const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments, runner: runnerMoments, sort: sortMoments };
+const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments, runner: runnerMoments, sort: sortMoments, letters: lettersMoments };
 
 // Whether a block went into a slot between two snapshots' `placed`
 // (tile ids per slot, '-' for an empty one): some slot now holds a block
@@ -2057,7 +2085,8 @@ export function leadOf(moments) {
 // are what a kid who does not go on gets, BACKLOG B-212).
 export function idleWait(state, now) {
     if (state.screen !== 'play' || !state.current.word || state.idleBeat !== null) return null;
-    // the runner's rows keep the pace (BACKLOG B-239): no idle beat on it
+    // the runner's rows keep the pace (BACKLOG B-239; in the letters mode
+    // too, B-261): no idle beat on it
     if (state.current.row) return null;
     if (domeAction(state.current) === 'next') return null;
     return Math.max(0, state.lastInput + IDLE_MS - now);

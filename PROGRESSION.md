@@ -155,8 +155,9 @@ A round plays one game for all of its words (B-233, M8; human
 progress and bosses. The games and the stage each opens with (`games.js`
 `GAMES`; classic and the screw puzzle are built (B-236; one board per
 round since B-248), the runner is
-built (B-239), gates mode, and the sorting bins (B-257); each game joins
-the table when it is built, and build order is not unlock order):
+built (B-239), gates mode, and its letters mode (B-261), and the sorting
+bins (B-257); each game joins the table when it is built, and build order
+is not unlock order):
 
 | Opens with stage | Game | Kind | Counts toward clearing | Words |
 | --- | --- | --- | --- | --- |
@@ -317,8 +318,10 @@ the table when it is built, and build order is not unlock order):
   needs for a bin; `minThemes` 2, the bins a round needs at least; and
   `maxBins` 4, the bins at most.
 - **The runner, letters mode** (M8d, B-260; `letterrun.js`, its rules, on
-  the runner's clock and steering; its play screen is B-261's, and until
-  then it is in no round; it opens at stage 5). It is a spelling game on the
+  the runner's clock and steering; its play screen, built (B-261): the
+  runner's track, `runnerview.js`, each gate a letter block; its feel, the
+  letters' flight and the pace's sounds, is B-262's; it opens at stage 5).
+  It is a spelling game on the
   runner's track: the TV shows the word's picture, and the kid steers the
   robot through the gates that carry the word's letters, in order. The play
   scene is a runner round's (the TV with its picture and tune-in, the plate
