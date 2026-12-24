@@ -3298,6 +3298,31 @@ body[data-screen="lab"] .header-gears {
     filter: drop-shadow(3px 6px 6px var(--shadow-contact));
 }
 
+/* The sorting bins' demo (BACKLOG B-259): the card's ghost the mitten
+   carries into the right bin, the card's sign (.sort-sign) with the lifted
+   shadow, fixed under the mitten, never taking taps; coach.js places it on
+   the card and moves it (its opacity 0.6 at most, COACH.sort.ghost).
+   Starts hidden. Chained with the base class (a restyled copy of the
+   card), so it wins over .sort-sign's own rules further down. */
+.sort-sign.coach-card {
+    position: fixed;
+    z-index: 49;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    box-shadow: inset -1px -2px 0 var(--cream-lo), inset 1px 1px 0 var(--cream-hi), 0 0 0 1px var(--brass-dark), 6px 12px 16px var(--shadow-lift);
+}
+
+/* While the kid holds the card, and until it is back on the rail or in a
+   bin (sortview.js `is-moving`), the demo's mitten and ghost hide: the kid
+   is doing it. */
+body:has(#sort-card.is-moving) .coach-hand,
+body:has(#sort-card.is-moving) .coach-card {
+    visibility: hidden;
+}
+
 /* --- Theme keys (keys.js, locks.js; human, 2026-10-24) --- */
 
 /* The key and the padlock, drawn in code as the gear counter's cog is
