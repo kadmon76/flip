@@ -10,7 +10,9 @@
 // in place of the bench and the lever (BACKLOG B-236, B-248), and on
 // body[data-game="runner"] the runner's track in the bench's place, the
 // lever hidden and the robot's two layers lifted onto the track together
-// (BACKLOG B-239), and on body[data-game="sort"] the sorting bins in the
+// (BACKLOG B-239; the same on body[data-game="letters"], the runner's
+// letters mode, B-261, whose slots show on the rail from the start), and
+// on body[data-game="sort"] the sorting bins in the
 // bench's place and the card on the rail, the lever hidden (BACKLOG
 // B-257). Off the play screen there is none. The lab screen
 // (BACKLOG B-253, the shop: 'lab') is a screen of its own, #screen-lab,

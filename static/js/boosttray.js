@@ -20,7 +20,8 @@
 // the slots are on screen (fixed, as the page cannot scroll under the
 // scrim). The tray's pop-in is feedback.js's. A round of a game with no
 // boosts (games.js boostsOff: the screw puzzle, BACKLOG B-236, the
-// runner, B-239, and the sorting bins, B-257) keeps the button off.
+// runner, B-239, the sorting bins, B-257, and the runner's letters mode,
+// B-261) keeps the button off.
 
 import { boostOn, offered, pickable, COSTS } from './boost.js';
 import { boostsOff } from './games.js';

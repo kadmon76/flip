@@ -26,12 +26,14 @@ export function renderCard(state) {
     if (current.screw && round.board) renderTray(round.board);
     else renderHearts(lives, round.bulbs);
     renderCounter(round);
-    // A runner word (BACKLOG B-239, `current.row`) shows no slots until it
-    // is answered (its gate passed, or revealed): their count would give
-    // the word's length away. Then they open with its letters in them. A
-    // sorting word (BACKLOG B-257, `current.sort`) shows none at all: its
-    // card lies on the rail (sortview.js).
-    const slots = current.sort || (current.row && !current.placed.every(Boolean)) ? [] : current.placed;
+    // A runner word of gates mode (BACKLOG B-239, `current.row` and no
+    // `letters`) shows no slots until it is answered (its gate passed, or
+    // revealed): their count would give the word's length away. Then they
+    // open with its letters in them. A letters word (BACKLOG B-261,
+    // `current.letters`) shows them from the start, as classic does: the kid
+    // spells it. A sorting word (BACKLOG B-257, `current.sort`) shows none
+    // at all: its card lies on the rail (sortview.js).
+    const slots = current.sort || (current.row && !current.letters && !current.placed.every(Boolean)) ? [] : current.placed;
     renderBoxes(slots.length, slots.length ? current.break : null);
     // The given letter's block (easy, BACKLOG B-204; round.js makeWord)
     // starts in its slot and has no spot on the bench.
@@ -57,14 +59,20 @@ export function renderCard(state) {
     // is in, but only the given letter wears the brass look: the letters
     // from its bolts and its tray look like placed blocks. So do a runner
     // word's letters, which its gate put there (BACKLOG B-239), but his
-    // letter (`hint`).
+    // letter (`hint`); and a letters word's caught letters (BACKLOG B-261),
+    // but its given first letter on stage 1, brass as in classic. A letters
+    // word's next empty slot, while the word plays, wears an amber ring
+    // (`is-next`, game.css: pulsing on the dome's 1.2s), so the kid sees
+    // which letter comes next.
     const boxes = $('letter-boxes').children;
     const locked = new Set();
     const given = new Set(current.tray.filter((t) => t.given).map((t) => t.id));
+    const next = nextSlotOf(current);
     slots.forEach((slot, i) => {
         const brass = isLocked(slot) && (!(current.screw || current.row) || !!slot.hint || given.has(slot.tileId));
         boxes[i].classList.toggle('filled', !!slot);
         boxes[i].classList.toggle('locked', brass);
+        boxes[i].classList.toggle('is-next', i === next);
         if (isLocked(slot)) locked.add(slot.tileId);
         if (slot) mount(tiles.get(slot.tileId), boxes[i], 0);
     });
@@ -84,6 +92,15 @@ export function renderCard(state) {
     // sortview.js.)
     const play = current.status === 'playing' || current.status === 'wrong';
     setDragEnabled(play && !current.screw && !current.row, new Set([...locked, ...gone]));
+}
+
+// The slot a letters word's next letter goes into (BACKLOG B-261): its
+// first empty slot while the word plays (status 'playing' or 'wrong'), else
+// -1; -1 on every other word.
+export function nextSlotOf(current) {
+    if (!current || current.letters !== true || !Array.isArray(current.placed)) return -1;
+    if (current.status !== 'playing' && current.status !== 'wrong') return -1;
+    return current.placed.findIndex((p) => !p);
 }
 
 // No alt text: it would be English on screen if the picture failed to

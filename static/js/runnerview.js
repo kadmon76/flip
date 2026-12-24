@@ -1,7 +1,10 @@
 // runnerview.js — the runner on the play screen (BACKLOG B-239, M8b;
-// PROGRESSION.md "Games"; runner.js is its pure part): the test track in
+// PROGRESSION.md "Games"; runner.js is its pure part), in both its modes:
+// gates mode and the letters mode (BACKLOG B-261, M8d; letterrun.js is its
+// pure part; TRACK_GAMES): the test track in
 // the bench's place (#runner-track: under the rail, above the console, the
-// bench's own box; game.css keyed on body[data-game="runner"] shows it and
+// bench's own box; game.css keyed on body[data-game="runner"] and
+// body[data-game="letters"] shows it and
 // hides the bench and the lever), its three lanes split by two brass guide
 // rails, the cream dashes on the lane floors scrolling while a row rolls,
 // the row of gates (#runner-gates), and the robot lifted onto the track: his
@@ -33,7 +36,14 @@
 // two rivets) with its word in Andika Bold, lowercase, ink, as large as
 // fits (TRACK.font: 24px down to 18px). No text but the words on the signs:
 // the picture's word and two other words of its theme (DESIGN "Words on
-// screen"); labels are aria only.
+// screen"); labels are aria only. In the letters mode (BACKLOG B-261,
+// DECISIONS 2026-12-24) a gate holds one letter in place of the sign: a
+// cream clay letter block (the bench's block look, TRACK.block px, Andika
+// Bold, ink) hanging from the brass bar on two short brass rods, the gate
+// as narrow as the block allows (letterGateWidth); its classes are the
+// signs' (signsOf): the caught one's bar teal and its block gone (the
+// letter is in its slot now), a wrong one red, the hinted one glowing
+// amber, the revealed one amber.
 
 import { RUN, rowAt, rowMs } from './runner.js';
 
@@ -82,6 +92,9 @@ const $ = (id) => document.getElementById(id);
 //                 of it (BACKLOG B-240; runnerfx.js's puffs slow as much)
 //   swipe         a swipe moves him one lane: at least this far up or down
 //                 (px), more up or down than across
+//   block         the letters mode's letter block on a gate (px; BACKLOG
+//                 B-261: game.css's .gate-block, 44px, Andika Bold 30px)
+//   blockGap      between the block and a post (px)
 export const TRACK = {
     rail: 4,
     robotH: 72,
@@ -107,7 +120,16 @@ export const TRACK = {
     dash: 32,
     calm: 0.35,
     swipe: 28,
+    block: 44,
+    blockGap: 3,
 };
+
+// The games played on the track (games.js ids): the runner's gates mode
+// (BACKLOG B-239) and its letters mode (BACKLOG B-261).
+export const TRACK_GAMES = ['runner', 'letters'];
+
+// Whether a round of game `id` plays on the track.
+export const onTrack = (id) => TRACK_GAMES.includes(id);
 
 // --- The pure part (no DOM) ---
 
@@ -163,6 +185,13 @@ export function gateWidth(text) {
     return text + 2 * (TRACK.pad + TRACK.rim + TRACK.post);
 }
 
+// A letters mode gate's width (px; BACKLOG B-261): as narrow as its letter
+// block allows, the block (TRACK.block) and TRACK.blockGap each side of it
+// between its two posts.
+export function letterGateWidth() {
+    return TRACK.block + 2 * (TRACK.blockGap + TRACK.post);
+}
+
 // How the row of `current` (a runner word) has passed him: 'right' (the
 // right gate: the word answered), 'wrong' (another gate he was steered
 // into), 'idle' (another gate, nobody steering), 'reveal' (the word
@@ -197,7 +226,7 @@ export function gateX(p, kind, ms, gw, geo) {
 }
 
 // The class of each lane's sign on the row of `current` (top lane first;
-// '' for none): the right sign 'is-right' once it is passed (flips up,
+// '' for none; a letters word's gates take the same, BACKLOG B-261): the right sign 'is-right' once it is passed (flips up,
 // teal), 'is-revealed' on a reveal (flips up, amber), else 'is-hint' while
 // his hint is on (glows amber); the sign he hit on a wrong pass 'is-wrong'
 // (flashes red, then flips up), on a pass nobody steered 'is-bumped' (flips
@@ -343,28 +372,38 @@ function buildTrack(track, taps) {
 // The row of gates of `current`: one gate per lane with a word, each a
 // brass frame on two hazard-striped posts holding a cream sign with its
 // word; the signs' word as large as fits the row's widest (signFit, all of
-// a row's gates as wide).
+// a row's gates as wide). A letters word's (BACKLOG B-261): each gate
+// (`is-letter`) holds its letter on a letter block hanging from the bar on
+// two brass rods, every gate letterGateWidth wide.
 function buildRow(current) {
+    const letters = current.letters === true;
     const el = make('div', 'runner-row');
     const inner = make('div', 'runner-row-in');
     el.appendChild(inner);
     const gates = current.row.words.map((word, lane) => {
         if (typeof word !== 'string') return null;
-        const gate = make('div', 'runner-gate');
+        const gate = make('div', letters ? 'runner-gate is-letter' : 'runner-gate');
         gate.dataset.lane = String(lane);
         gate.append(make('span', 'gate-post gate-post-l'), make('span', 'gate-post gate-post-r'), make('span', 'gate-bar'));
-        const sign = make('span', 'runner-sign');
-        const text = make('span', 'sign-word');
-        text.textContent = word;
-        sign.appendChild(text);
-        gate.appendChild(sign);
+        if (letters) {
+            const block = make('span', 'gate-block');
+            block.textContent = word;
+            gate.append(make('span', 'gate-hang'), block);
+        } else {
+            const sign = make('span', 'runner-sign');
+            const text = make('span', 'sign-word');
+            text.textContent = word;
+            sign.appendChild(text);
+            gate.appendChild(sign);
+        }
         inner.appendChild(gate);
         return gate;
     });
     built.gates.replaceChildren(el);
     // the widest sign until the words are measured
-    const row = { key: rowKey(current), el, inner, gates, gw: gateWidth(TRACK.text), entered: false };
+    const row = { key: rowKey(current), el, inner, gates, gw: letters ? letterGateWidth() : gateWidth(TRACK.text), entered: false };
     el.style.setProperty('--gate-w', `${row.gw}px`);
+    if (letters) return row;
     fitRow(row);
     // fitted again once the web fonts are in, if they were not yet
     if (document.fonts && document.fonts.status !== 'loaded') {
@@ -457,7 +496,7 @@ export function renderRunner(state, taps) {
     const track = $('runner-track');
     if (!track) return;
     const { current } = state;
-    const on = state.screen === 'play' && state.round && state.round.game === 'runner' && !!current.word && !!current.row;
+    const on = state.screen === 'play' && state.round && onTrack(state.round.game) && !!current.word && !!current.row;
     if (!on) {
         unplace();
         return;

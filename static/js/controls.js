@@ -20,7 +20,8 @@ export const PRESS_MS = { dome: 120, lever: 250 };
 // settles it) and goes straight from off to next; so it does when a letter
 // found the tray full ('stuck': next ends the round). So does a runner
 // word (BACKLOG B-239, a word with `row`), answered by the gate he runs
-// through, and a sorting word (BACKLOG B-257, a word marked `sort`),
+// through (in the letters mode, B-261, spelled by the letters he catches,
+// the dome unlit until its last slot fills or the reveal), and a sorting word (BACKLOG B-257, a word marked `sort`),
 // answered by the bin its card goes into (unlit also while the TV tunes in
 // after a right drop, before main.js settles it at the lock).
 export function domeAction(current) {

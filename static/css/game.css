@@ -2633,6 +2633,38 @@ body[data-screen="lab"] .header-gears {
     }
 }
 
+/* The letters mode's next slot (BACKLOG B-261, card.js is-next): the
+   empty slot the next caught letter goes into wears a soft amber ring, a
+   2px amber line round the hole and a faint glow, pulsing on the dome's
+   rhythm (opacity 0.45 <-> 1, 1.2s each way, ease-in-out); steady under
+   reduced motion. A box-shadow, so it adds no scroll. */
+.letter-box.is-next::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: 8px;
+    box-shadow: 0 0 0 2px var(--amber), 0 0 10px 3px var(--glow-amber);
+    pointer-events: none;
+    animation: next-ring 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes next-ring {
+    from {
+        opacity: 0.45;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .letter-box.is-next::after {
+        animation: none;
+        opacity: 1;
+    }
+}
+
 /* The clean-up's puffs of smoke (feedback.js): a fixed, click-through
    layer like the sparks', removed when the 300ms puff ends. */
 .puff {
@@ -5497,14 +5529,16 @@ body[data-game="screw"] .word-counter .flap-slash {
 }
 
 /* --- The runner, gates mode (BACKLOG B-239, M8b; runnerview.js) ---
-   A round of the runner (screens.js mirrors state.round.game onto
-   body[data-game] on the play screen) shows its test track in the bench's
+   A round of the runner, in either mode (screens.js mirrors
+   state.round.game onto body[data-game] on the play screen: 'runner', gates
+   mode, or 'letters', the letters mode, BACKLOG B-261, whose gates hold
+   letter blocks and whose slots show from the start, below) shows its test track in the bench's
    place: from under the rail to the console's top (the 4px flex gaps
    kept, so a lane never touches the rail or the console), three lanes of
    the bench a shade darker split by two brass guide rails with rivets,
    cream dashes along each lane's middle that scroll right to left while a
    row rolls (runnerview.js sets their speed to the row's own). The bench
-   and the lever are hidden; the rail shows no slots until the word is
+   and the lever are hidden; in gates mode the rail shows no slots until the word is
    answered (card.js), so it keeps one slot row's height. At least 176px
    tall, so a lane is never under 56px (a shorter window pans, as the
    bench does). Its own stacking context (z-index 1), clipped: a row rolls
@@ -5515,16 +5549,16 @@ body[data-game="screw"] .word-counter .flap-slash {
     display: none;
 }
 
-body[data-game="runner"] .runner-track {
+body:is([data-game="runner"], [data-game="letters"]) .runner-track {
     display: block;
 }
 
-body[data-game="runner"] #letter-tray,
-body[data-game="runner"] #reset-btn {
+body:is([data-game="runner"], [data-game="letters"]) #letter-tray,
+body:is([data-game="runner"], [data-game="letters"]) #reset-btn {
     display: none;
 }
 
-body[data-game="runner"] .letter-boxes {
+body:is([data-game="runner"], [data-game="letters"]) .letter-boxes {
     min-height: calc(var(--slot-size) + 2 * var(--rail-pad));
 }
 
@@ -5785,6 +5819,122 @@ body[data-game="runner"] .letter-boxes {
     to { transform: perspective(240px) rotateX(80deg); }
 }
 
+/* The letters mode's gate (BACKLOG B-261, runnerview.js is-letter): the
+   runner's posts and bar, as narrow as its block allows (letterGateWidth:
+   the block, 3px each side, the posts), holding one letter on a cream clay
+   letter block (the bench's block look, 44px, Andika Bold 30px, ink, its
+   contact shadow) in place of the sign. It hangs from the bar on two short
+   brass rods, in the lane's middle, never closer to the bar's top than the
+   sign's 9px. Its contact shadow is the block's own, so the gate's drop
+   shadow goes to the posts, the bar and the rods. Its classes are the
+   signs' (signsOf, plain motion, BACKLOG B-262 adds the feel): the caught
+   one's bar teal, its block gone (the letter is in its slot); a wrong one
+   red, flashing, then flipping up; nobody steered, the block in his lane
+   flips up; the hinted one an amber ring and glow, pulsing as the sign's;
+   the revealed one amber, flipping up as he passes it. */
+.runner-gate.is-letter {
+    filter: none;
+}
+
+.runner-gate.is-letter .gate-post {
+    box-shadow: inset 1px 0 0 var(--amber-hi), inset -1px 0 0 var(--brass-dark-lo), 2px 3px 3px var(--shadow-contact);
+}
+
+.runner-gate.is-letter .gate-bar {
+    box-shadow: 0 1px 0 var(--brass-dark-lo), 2px 3px 3px var(--shadow-contact);
+}
+
+.gate-hang {
+    position: absolute;
+    top: 5px;
+    left: 50%;
+    width: 24px;
+    margin-left: -12px;
+    height: calc(max(9px, 50% - 22px) - 3px);
+    border-left: 2px solid var(--brass);
+    border-right: 2px solid var(--brass);
+    box-shadow: 1px 2px 2px var(--shadow-contact);
+}
+
+.gate-block {
+    position: absolute;
+    top: max(9px, calc(50% - 22px));
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    margin-left: -22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    font-family: var(--font-block);
+    font-weight: 700;
+    font-size: 30px;
+    line-height: 1;
+    color: var(--ink);
+    background: linear-gradient(150deg, var(--cream-hi) 0%, var(--cream-hi) 35%, var(--cream) 100%);
+    box-shadow:
+        inset -2px -3px 0 var(--cream-lo),
+        inset 1px 1px 0 var(--cream-hi),
+        3px 5px 7px var(--shadow-contact);
+    transform-origin: 50% 0;
+}
+
+.runner-gate.is-letter.is-right .gate-bar {
+    background: linear-gradient(to bottom, var(--teal-glow) 0, var(--teal) 55%, var(--teal-lo) 100%);
+    box-shadow: 0 0 10px 3px var(--glow-teal), 2px 3px 3px var(--shadow-contact);
+}
+
+.runner-gate.is-letter.is-right .gate-block {
+    visibility: hidden;
+}
+
+.runner-gate.is-letter.is-hint .gate-block {
+    box-shadow:
+        inset -2px -3px 0 var(--cream-lo),
+        inset 1px 1px 0 var(--cream-hi),
+        0 0 0 2px var(--amber),
+        3px 5px 7px var(--shadow-contact);
+}
+
+.runner-gate.is-letter.is-hint::after {
+    top: max(9px, calc(50% - 22px));
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    width: 44px;
+    height: 44px;
+    margin-left: -22px;
+    border-radius: 9px;
+}
+
+.runner-gate.is-letter.is-wrong .gate-block {
+    background: var(--error);
+    color: var(--cream-hi);
+    box-shadow:
+        inset -2px -3px 0 var(--error-lo),
+        inset 1px 1px 0 var(--error-hi),
+        0 0 12px 3px var(--glow-error),
+        3px 5px 7px var(--shadow-contact);
+    animation:
+        runner-flash var(--run-hold, 360ms) linear both,
+        runner-flip var(--run-flip, 200ms) ease-in var(--run-hold, 360ms) both;
+}
+
+.runner-gate.is-letter.is-bumped .gate-block {
+    animation: runner-flip var(--run-flip, 200ms) ease-in var(--run-hold, 360ms) both;
+}
+
+.runner-gate.is-letter.is-revealed .gate-block {
+    background: var(--amber);
+    box-shadow:
+        inset -2px -3px 0 var(--amber-deep),
+        inset 1px 1px 0 var(--amber-hi),
+        0 0 12px 3px var(--glow-amber),
+        3px 5px 7px var(--shadow-contact);
+    animation: runner-flip var(--run-flip, 200ms) ease-in var(--run-reveal, 740ms) both;
+}
+
 @keyframes runner-flash {
     0%, 50%, 100% { opacity: 1; }
     25%, 75% { opacity: 0.55; }
@@ -5802,7 +5952,7 @@ body[data-game="runner"] .letter-boxes {
    unclipped, over the track (z-index 2, his hands 3: he never sinks on
    it), sliding between lanes in RUN.slideMs (--run-slide), ease-out; on a
    reveal his slide waits for his bump (--run-slide-at, BACKLOG B-240) */
-body[data-game="runner"] #screen-play .robot {
+body:is([data-game="runner"], [data-game="letters"]) #screen-play .robot {
     z-index: 2;
     top: 0;
     bottom: auto;
@@ -5811,19 +5961,19 @@ body[data-game="runner"] #screen-play .robot {
     overflow: visible;
 }
 
-body[data-game="runner"] #screen-play .puppet {
+body:is([data-game="runner"], [data-game="letters"]) #screen-play .puppet {
     left: 0;
     top: 0;
 }
 
-body[data-game="runner"] #screen-play .robot-hands {
+body:is([data-game="runner"], [data-game="letters"]) #screen-play .robot-hands {
     z-index: 3;
     left: 0;
     top: 0;
 }
 
-body[data-game="runner"] #screen-play .robot,
-body[data-game="runner"] #screen-play .robot-hands {
+body:is([data-game="runner"], [data-game="letters"]) #screen-play .robot,
+body:is([data-game="runner"], [data-game="letters"]) #screen-play .robot-hands {
     transition: transform var(--run-slide, 180ms) ease-out var(--run-slide-at, 0ms);
 }
 
@@ -5832,8 +5982,8 @@ body[data-game="runner"] #screen-play .robot-hands {
    and his hands' runner layer, .hands-run: neither is tweened by
    character.js), turning about his middle (runnerview.js TRACK.centre on
    the 505 canvas), so the slide's translate on the outer ones stays put. */
-body[data-game="runner"] #screen-play .puppet,
-body[data-game="runner"] #screen-play .hands-run {
+body:is([data-game="runner"], [data-game="letters"]) #screen-play .puppet,
+body:is([data-game="runner"], [data-game="letters"]) #screen-play .hands-run {
     transform-origin: calc(100% * 241 / 505) calc(100% * 233 / 505);
 }
 
@@ -5844,7 +5994,7 @@ body[data-game="runner"] #screen-play .hands-run {
     display: none;
 }
 
-body[data-game="runner"] #screen-play .run-puffs {
+body:is([data-game="runner"], [data-game="letters"]) #screen-play .run-puffs {
     display: block;
     position: absolute;
     inset: 0;
@@ -5935,8 +6085,8 @@ body[data-game="runner"] #screen-play .run-puffs {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    body[data-game="runner"] #screen-play .robot,
-    body[data-game="runner"] #screen-play .robot-hands {
+    body:is([data-game="runner"], [data-game="letters"]) #screen-play .robot,
+    body:is([data-game="runner"], [data-game="letters"]) #screen-play .robot-hands {
         transition: none;
     }
 
@@ -5962,6 +6112,16 @@ body[data-game="runner"] #screen-play .run-puffs {
 
     .runner-gate.is-wrong .runner-sign,
     .runner-gate.is-bumped .runner-sign {
+        animation: runner-fade var(--run-flip, 200ms) ease-in var(--run-hold, 360ms) both;
+    }
+
+    /* the letters mode's blocks (BACKLOG B-261) fade out as the signs do */
+    .runner-gate.is-letter.is-revealed .gate-block {
+        animation: runner-fade var(--run-flip, 200ms) ease-in var(--run-reveal, 740ms) both;
+    }
+
+    .runner-gate.is-letter.is-wrong .gate-block,
+    .runner-gate.is-letter.is-bumped .gate-block {
         animation: runner-fade var(--run-flip, 200ms) ease-in var(--run-hold, 360ms) both;
     }
 }
@@ -6386,7 +6546,9 @@ body:not([data-game="sort"]) .sort-card {
    blank cream letter bolt; the runner's gate (B-239): a brass frame on
    two posts striped amber and charcoal, its cream sign three ink dashes;
    the sorting bins' (B-257): a wooden bin with brass corners and a cream
-   card with three ink dashes dropping into it. */
+   card with three ink dashes dropping into it; the letters mode's (B-261):
+   the runner's gate, narrower, a blank cream letter block hanging from its
+   bar on two brass rods, two cream speed dashes behind it. */
 .game-icon {
     display: block;
 }
@@ -6507,6 +6669,22 @@ body:not([data-game="sort"]) .sort-card {
     fill: var(--brass);
     stroke: var(--brass-dark);
     stroke-width: 0.6;
+}
+
+/* the runner's letters mode (B-261): the gate's two brass rods holding its
+   blank letter block, and the cream speed dashes behind it */
+.game-icon .gi-hang {
+    fill: none;
+    stroke: var(--brass-dark);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+}
+
+.game-icon .gi-speed {
+    fill: none;
+    stroke: var(--cream);
+    stroke-width: 2;
+    stroke-linecap: round;
 }
 
 /* The new-game moment (crate.js): over every screen but the frame, the

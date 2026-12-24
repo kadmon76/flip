@@ -12,7 +12,9 @@
 // recognition game, the screw puzzle (BACKLOG B-236, M8a; one board
 // per round since B-248; screw.js) and the sorting bins (BACKLOG B-257,
 // M8c; sort.js, sortview.js), a recognition game on the solved words of
-// more than one theme; each later game adds its row when it is built.
+// more than one theme, and the runner's letters mode (BACKLOG B-261, M8d;
+// letterrun.js, on runnerview.js's track), a spelling game of the round's
+// words; each later game adds its row when it is built.
 //
 // Pure: no DOM, no storage, no module state; a Django test runs it through
 // node. The last game played is kept per player by lastgame.js, the slot
@@ -31,12 +33,13 @@ import { stations } from './progress.js';
 // B-256; the sorting bins' row, BACKLOG B-257, its numbers sort.js SORT's).
 // With the runner built (BACKLOG B-239) the screw puzzle opens at stage 3,
 // as M8's table has it; a player who already has it keeps it (unlocked's
-// `had`).
+// `had`). The letters mode (BACKLOG B-261) opens at stage 5, M8's table's.
 export const GAMES = [
     { id: 'classic', unlockStage: 1, spelling: true, words: 'round' },
     { id: 'runner', unlockStage: 2, spelling: false, words: 'round' },
     { id: 'screw', unlockStage: 3, spelling: true, words: 'round' },
     { id: 'sort', unlockStage: 4, spelling: false, words: 'solved', minWords: 6, minThemes: 2, perTheme: 3 },
+    { id: 'letters', unlockStage: 5, spelling: true, words: 'round' },
 ];
 
 // The game every round falls back to: always unlocked, the tutorial
@@ -45,9 +48,10 @@ export const CLASSIC = 'classic';
 
 // The games whose words take no boost (BACKLOG B-236, B-248: the screw
 // puzzle has no help, its tray is the round's bulbs; B-239: the runner's words have no letters to
-// boost; B-257: nor the sorting bins' cards): boosttray.js keeps the boost
-// button off while a round of one plays.
-export const NO_BOOSTS = ['screw', 'runner', 'sort'];
+// boost; B-257: nor the sorting bins' cards; B-261: the letters mode's
+// letters come from its gates, at the rows' pace): boosttray.js keeps the
+// boost button off while a round of one plays.
+export const NO_BOOSTS = ['screw', 'runner', 'sort', 'letters'];
 
 // Whether a round of game `id` plays without boosts (NO_BOOSTS).
 export function boostsOff(id) {

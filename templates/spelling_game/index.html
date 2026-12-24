@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=62">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=63">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -261,11 +261,13 @@
              keyed on body[data-game="screw"] (screens.js) shows it and
              hides the bench. Labels are aria only. -->
         <div id="screw-panel" class="screw-panel" role="group" aria-label="Panel"></div>
-        <!-- The runner, gates mode (BACKLOG B-239, PROGRESSION.md "Games"):
-             its test track in the bench's place, three lanes (each a tap
-             target) and the row of gates rolling toward the robot
-             (#runner-gates), drawn in code by runnerview.js; game.css keyed
-             on body[data-game="runner"] shows it, hides the bench and the
+        <!-- The runner, gates mode (BACKLOG B-239, PROGRESSION.md "Games")
+             and letters mode (B-261): its test track in the bench's place,
+             three lanes (each a tap target) and the row of gates rolling
+             toward the robot (#runner-gates; a word's signs, or one letter
+             block each in letters mode), drawn in code by runnerview.js;
+             game.css keyed on body[data-game="runner"] and
+             body[data-game="letters"] shows it, hides the bench and the
              lever, and lifts the robot onto it. Labels are aria only. -->
         <div id="runner-track" class="runner-track" role="group" aria-label="Track">
             <div id="runner-gates" class="runner-gates" aria-hidden="true"></div>
