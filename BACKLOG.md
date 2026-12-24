@@ -1539,6 +1539,207 @@ Planned by Claude on 2026-12-22 (ROADMAP.md). M9, the music machine, comes first
     - `sort-demo.png`: the mitten carrying the ghost card toward the right bin, the robot pointing.
     - Checklist passes.
 
+## M8d — Runner, letters mode (ROADMAP.md)
+Planned by Claude on 2026-12-24 (ROADMAP.md). M9, the music machine, comes first in the roadmap's order, but it still waits for its carousel mock and sounds (issue #131). M8a, M8b, M10, M11 and M8c are in the backlog (M8c's B-259 is still open). So this is the next milestone of ROADMAP's "Later": M8d, the runner's letters mode, the game M8's table opens with stage 5 ("collect the word's letters in order, dodge the wrong ones": spelling from memory, at speed). It serves the roadmap's first goal, variety, and it is the first new spelling game since the screw puzzle. It is a spelling game (`spelling: true`): its words count toward clearing a stage, and a clean word earns its sticker, as in classic. It reuses the runner's track, gates, clock and feel (B-238 to B-241); what changes is what the gates carry. Everything is drawn and made in code. No content, no asset, no new dependency. Values marked "starting value" go in DECISIONS; the human tunes them after playtests.
+
+**The game.** The play scene stays as in a runner round: the TV with the word's picture and its tune-in, the plate with the bulbs and the counter, the rail, the console with the speaker and the dome, the track in the bench's place, and the robot running on it.
+- **The slots show from the start,** empty, as in classic (the word's `break` for 9–10 letters). The word's length is no secret here: the kid spells it. The next empty slot wears a soft amber ring, pulsing on the dome's 1.2 s, so the kid always sees which letter comes next.
+  - On stage 1 the first letter is given, locked, as in classic.
+  - The stage's extra letters are not used: the gates' wrong letters take their place.
+- **A row of gates** rolls in from the right edge, one gate per lane, as in gates mode. In place of a word sign, each gate holds one letter on a cream clay letter block (the bench's block, Andika Bold).
+  - One lane holds the next slot's letter.
+  - The other two hold wrong letters: one a beginner mixes it up with (round.js `CONFUSIONS`: b for d, e for i), and one a later letter of the word, so the kid must know the order.
+- **Steering** is the runner's: a tap on a lane, a swipe up or down, or the arrow keys. The lane he is in when the row reaches him decides.
+- **The right letter:** he runs through its gate and catches it.
+  - The block flies into the next slot and stays there, locked.
+  - The next letter's row rolls in as the caught one rolls off.
+  - The rows come a little quicker with each letter caught on the word (`LETTERS`), so a long word gathers speed.
+  - When the last slot fills, the word is correct: the TV's win, the robot's Correct moment, the gears and, when it is clean, its sticker. Then the dome is "next".
+- **A wrong letter:** he bumps the block, it flashes red, and no letter goes in. It is a wrong check exactly as in classic (bulbs.js `afterCheck` and `missKind`): one bulb off and one of the word's own misses. Then the same three letters come again, the lanes shuffled.
+  - On the word's second miss he remembers that letter: its block glows amber on every row until it is caught (then the next letters are the kid's again), and he points at it.
+  - On the third miss, or when the round's last bulb goes off, he slides himself into the right lane and catches it, and the word's other missing letters fly into their slots: the word is revealed (missed).
+- **Nobody steering:** a row that reaches him at a wrong letter with no tap since it appeared counts as no answer. He bumps softly, no bulb goes off and no miss counts, and the same letters come again, waiting at the right edge until the kid taps a lane. At the right letter with no tap, he catches it.
+- There is no lever, no check press (the dome stays unlit until the word is spelled or revealed) and no boosts. The speaker plays the word on every stage, as ever. The tutorial word stays classic.
+
+**Its words.** M8's table says "the round's, solved words first".
+- A letters round takes the round's words exactly as classic does (round.js `pickRound`), so it moves the stage on like any spelling round.
+- It plays the words the kid has already solved first, and the new ones after (round.js `solvedFirst`). So the kid learns the speed on words they have spelled before.
+- The struggle swap (B-220) works as in classic.
+
+### B-260 Runner letters mode: the letter rows and the catching (pure)
+- why: the game's logic, tested on its own before any screen (ROADMAP "Later": M8d; M8's table), as the runner's gates mode (B-238) and the sorting bins (B-256) were.
+- acceptance:
+  - New pure module `letterrun.js` (no DOM, no storage, no module state). It imports runner.js's clock and steering (`rowAt`, `passAt`, `holdRow`, `resumeRow`, `startRow`, `steer`, `nextRow`, `RUN`) and does not change how gates mode plays.
+  - `LETTERS` is one table of starting values, logged in DECISIONS:
+    - `approachMs` 3600: a letter row's trip from the track's right edge to him, for the word's first letter to catch;
+    - `stepMs` 150: that much quicker for each letter the kid has caught on the word;
+    - `minMs` 2700: never quicker than that. `letterMs(caught)` is the larger of `minMs` and `approachMs` − `stepMs` × `caught`;
+    - `catchGapMs` 500: from a caught letter to the next letter's row rolling in, the time the caught row takes to roll off (runnerview.js `TRACK.exitMs`), so one row is on the track at a time. After a wrong or idle pass the gap is `RUN.gapMs` (900), as in gates mode.
+  - runner.js `rowMs(row)` returns the row's own `ms` when it carries a positive number (a letters row does), else the gates formula as today. runner.js `nextRow` keeps the row's `ms`. `RunnerTests` pass unchanged.
+  - `letterRow(word, index, rand)` returns `{ words, right }`, one letter per lane (top first): the letter of slot `index`, and two other letters, never it and never the same one twice:
+    - one of its `CONFUSIONS` partners, when it has one (at random when it has two: `c` has k and s);
+    - a later letter of the word that is not it, the nearest after it first; else an earlier one (the order test);
+    - a random letter for each place still empty.
+    - The lanes are random; `right` is the lane of the slot's letter. The same `rand` gives the same row.
+  - `lettersWord(entry, stage, newId, rand, lane = 1)`: the word as `state.current`.
+    - It has every field of round.js `makeWord`'s that shared code reads (word, image, audio, break, tray, placed, status, `misses`, `filledOnce`, boosts, the B-231 fields; null, false or 0 where this game has none, as runner.js `runnerWord`).
+    - On stage 1 (`givenFirst`) its first letter is a locked given block in its slot, as in screw.js `boardWord`. There are no extra letters on any stage.
+    - It adds: `letters: true`; `lane`, `steered` and `tileIds`, as in runner.js `runnerWord`; `row`, the first empty slot's letter row (`letterRow`) with `ms` `letterMs(0)`, not started; `hint` false.
+  - Transitions, each returning a new word and never changing the one given:
+    - `catchPass(current)` returns `{ kind: 'right' | 'spelled' | 'wrong' | 'idle' | 'none', current }`, with its row `passed`:
+      - `right`: his lane is the row's right one. Its letter goes into the first empty slot, as a locked block of the slot's tile id. `hint` becomes false, and the status stays 'playing';
+      - `spelled`: as `right`, and that was the last empty slot. The status is left to main.js, which settles the word correct (as runner.js `pass` does);
+      - `wrong`: another lane, and `steered`. The status becomes 'wrong', and nothing is placed;
+      - `idle`: another lane, and not `steered`. Nothing is counted;
+      - `none`: the word is answered, or its row has not started, waits or has passed.
+    - `letterNext(current, now, rand, { wait })` returns the next row, with `seq` one more, status 'playing' and `steered` false.
+      - After a right pass it is a new row for the next empty slot (`letterRow`, its `ms` from `letterMs` of the letters caught so far).
+      - After a wrong or idle pass it is the same letters with the lanes shuffled (runner.js `nextRow`).
+      - It starts rolling at `now`, or with `wait` it waits at the right edge for a tap. `hint` is kept.
+    - `hintLetter(current)`: `hint` true. A catch clears it.
+    - `revealLetters(current)`: his lane is the row's right one, every empty slot is filled with its letter, locked, and the status is 'revealed'.
+  - round.js `solvedFirst(words, solved)` returns the round's words with those in `solved` first, each group in the order it had. It is pure and returns a new array.
+  - Tests through `node` (`LetterRunTests`):
+    - every word of `static/data/*.json`, on every stage, over 50 seeds:
+      - the word, spelled through `catchPass` and `letterNext` row by row, ends `spelled` with every slot right;
+      - every row holds three different letters, with the next slot's letter at `right`;
+      - a confusion partner is on the row whenever the letter has one;
+      - a later letter of the word is on the row whenever the word has one that differs;
+      - the same seed gives the same row;
+    - `letterMs`, and the clock with a row's own `ms` (`rowMs`, `rowAt`, `passAt`, a hold and a resume, a waiting row);
+    - stage 1's given letter, and its first row for the second slot;
+    - `catchPass` per kind; `letterNext` after each kind and with `wait`; `hintLetter`, cleared by a catch; `revealLetters`;
+    - the word's shape against `makeWord`'s; no transition changes the word it is given;
+    - `solvedFirst`;
+    - purity; nothing imports `letterrun.js` yet.
+  - Docs: PROGRESSION.md "Games" gets "**The runner, letters mode**" (the rules as in M8d above, with `LETTERS`). CLAUDE.md gets a `letterrun.js` bullet, and the runner.js bullet's `rowMs` (a row's own `ms`) and `nextRow` (it keeps it) and the round.js bullet's `solvedFirst`.
+  - No screen change: screenshots are not needed beyond the checklist's `play-empty.png` and `runner-start.png`, unchanged.
+
+### B-261 Runner letters mode on the play screen
+- why: the kid plays it (ROADMAP "Later": M8d; M8's table, stage 5's game).
+- needs: B-260.
+- acceptance:
+  - **The table.**
+    - games.js `GAMES` gets `{ id: 'letters', unlockStage: 5, spelling: true, words: 'round' }`, and `NO_BOOSTS` gets `'letters'`.
+    - `pickGame` needs no change: the letters mode is one more spelling game besides classic (`OTHER_SHARE`, never the same one as the round before).
+    - The letters icon for the shelf and the crate, drawn in code (gameicons.js `ICONS.letters`): the runner's gate with a blank cream letter block hanging in it in place of the sign, and two cream speed dashes trailing behind it; no letters.
+  - **The round.** main.js `startRound`, on `'letters'`, orders the round's words with round.js `solvedFirst` (progress.js `solved` of the round's theme).
+  - **The slot.** main.js `PLAYS.letters`:
+    - `word` from letterrun.js `lettersWord` (seeded per word, his lane carried from the word before, as `runnerPlayWord`); its taps are `lane`, `swipe` (also the arrow keys), `speak` and `dome` (as next only).
+    - The row's timers are the runner's (`armRun`, `onRunAway`; the first row `RUN.leadMs` after the picture's lock), keyed on the round's game. A pass goes through letterrun.js `catchPass`:
+      - `right`: the letter goes in, and the next row comes `LETTERS.catchGapMs` later (`letterNext`);
+      - `spelled`: the word settles correct through `settle`. It is clean when it has no miss (gears.js `isClean`). It is a spelling game's result, so it earns its sticker when clean and counts toward the stage;
+      - `wrong`: classic's wrong check (bulbs.js `afterCheck`, `missKind`, the result through `settle`), with `hintLetter` on the second miss and `revealLetters` on the third or on the last bulb, in the same setState; then the same letters come `RUN.gapMs` later;
+      - `idle`: nothing is counted, and the same letters wait at the edge (`wait`), unless the kid tapped a lane since, as in gates mode.
+    - It has no `keepsWords`: the struggle swap works as in classic.
+  - **The screen.**
+    - The runner's track and the robot on it are as in gates mode. game.css's runner rules apply on both games (`body:is([data-game="runner"], [data-game="letters"])`), and runnerview.js and runnerfx.js draw on a letters round too.
+    - On a letters word the gates carry one letter each: a cream clay letter block (the bench's block look, 44px, Andika Bold 30px, `--ink`, its contact shadow) hanging from the gate's brass bar in place of the sign. The gate is as narrow as the block allows.
+    - The gates take their classes as the signs do (runnerview.js `signsOf`): the caught one `is-right` (its bar teal), a wrong one `is-wrong` (the block `--error` red), the hinted one `is-hint` (an amber glow), the revealed one `is-revealed`.
+    - card.js shows a letters word's slots from the start (the runner's hidden slots are gates mode's: a word with `row` and no `letters`). Its caught letters are cream locked blocks, and stage 1's given letter is brass, as in classic.
+    - The next empty slot gets `is-next`: an amber ring pulsing on the dome's 1.2 s (steady under reduced motion).
+    - Plain motion only in this item: the rows roll, he slides, a caught letter is in its slot, a wrong block flashes red and the hint glows. B-262 adds the feel.
+  - **The robot.** character.js `GAME_MOMENTS.letters` plays the runner's moments (`runnerMoments`) where they mean the same:
+    - round start; the picture, with its Hebrew guess (it says what the word means, not how it is spelt); correct; 3 in a row; a wrong check; the reveal; the dome nudge; Runner bump; Runner lane; and Gate hint on the hinted letter's rows.
+    - He gets one new moment, `letterCaught` (a letter caught, the word not spelled yet): rest pose, his eyes up at the slot it goes into, then ahead (as Bolt placed).
+    - No new lines.
+  - Tests through `node`:
+    - `GAMES` (letters at 5, a spelling game) and `NO_BOOSTS`;
+    - `startRound` on letters: `solvedFirst`;
+    - `PLAYS.letters` and `GAME_MOMENTS.letters` are wired;
+    - with a fake clock:
+      - the first row comes `leadMs` after the lock;
+      - a right pass places one letter, and the next row comes `catchGapMs` later at `letterMs`'s speed;
+      - the last letter settles the word correct, clean, with its gears and its sticker, counted toward the stage;
+      - a wrong pass costs a bulb and a miss and brings the same letters again;
+      - the second miss brings the hint on that letter, gone once it is caught; the third brings the reveal; the last bulb brings the reveal and the round's end;
+      - an idle pass costs nothing, and the next row waits for a tap;
+      - a hidden page holds the row;
+    - card.js shows the slots and `is-next` on a letters word, and none on a gates word until it is answered;
+    - runnerview.js's letter gates, with a stand-in DOM.
+  - Docs:
+    - PROGRESSION.md "Games": the letters mode built, and the table's line.
+    - DESIGN.md: the runner's Exception line gains the letters mode's gates (a letter block on each) and its icon; "Controls and states" (the dome on a letters word); "Feedback" (the next slot's ring).
+    - CHARACTER.md: "Presence on the play screen" (his moments in a letters round) and a Letter caught row.
+    - CLAUDE.md: the games.js row; `PLAYS.letters`; the runnerview.js and card.js bullets; screens.js's `data-game` hook; `letterCaught`.
+  - Screenshots at 360x740:
+    - `letters-start.png`: the first row rolling in, the empty slots, the first slot's ring;
+    - `letters-steer.png`: after a tap on another lane;
+    - `letters-caught.png`: two letters in, the third's row coming, the ring on the third slot;
+    - `letters-wrong.png`: a red block, a bulb off;
+    - `letters-hint.png`: the right block glowing amber, the robot pointing;
+    - `letters-reveal.png`;
+    - `letters-spelled.png`: every slot filled, the dome next;
+    - `letters-stage1.png`: the given first letter in brass, the first row for the second slot;
+    - `letters-long.png`: a 9–10 letter word in two rail rows, its lanes at least 56px tall (measured);
+    - `letters-640.png` at 360x640, its pan (if any) next to classic's in DECISIONS.
+    - Checklist passes; `play-empty.png` (classic), `runner-start.png` (gates mode), `screw-start.png` and `sort-start.png` unchanged.
+
+### B-262 Runner letters mode: the feel
+- why: catching letters at speed should feel like a run that gathers pace, and every outcome should read at a glance with the sound off too (ROADMAP "Later": M8d; M8b's "must play without sound").
+- needs: B-261.
+- acceptance:
+  - runnerfx.js on a letters word (its `RUNFX`, starting values):
+    - **A caught letter:** the gate's bar flashes teal and he zips through (12px forward and back, as on a right pass). The block leaves the gate and flies into its slot (motion.js `flyIn`, 300 ms), snapping in with `back.out(1.4)` (200 ms, a block into a slot). The slot opens as it sets off, and the gate flips up empty (200 ms). No sparks per letter.
+    - **The word spelled:** as the last letter lands, the runner's ring of 8 cream and teal sparks bursts round the last slot; then the slots pulse (celebrate.js waits for the last letter's landing, as it waits for runnerfx.js `lettersLand`).
+    - **The pace:** the dashes and the puffs run at the row's speed, so they quicken as the rows do. He leans into the run, turned toward the oncoming rows, more as they quicken (0° at `approachMs`, 6° at `minMs`; `leanOf(ms)`), on his inner layer, as his lane lean is.
+    - **The next slot:** its ring moves on as each letter lands.
+    - **A wrong letter:** the runner's wrong pass: he bumps and bounces back 14px, the block shakes ±4px and flashes red, the gate flips up, and the bulb fizzles.
+    - **Nobody steered:** the runner's soft bump.
+    - **The hint:** the right block's amber glow pulses on the dome's 1.2 s (`--run-hint`).
+    - **The reveal:** the runner's bump and slide into the right lane, then a 300 ms pause. He catches the row's letter in amber, then the word's other empty slots fill one after another, each letter flying in from the gate's place (the reveal's fly-in, 120 ms stagger).
+    - **Reduced motion:** as the runner's (no lean, zip, bounce, shake or sparks; the flight and the snap become fades; the ring and the hint glow are steady). The rows still roll.
+    - What it adds is a `runner-temp` and goes when its motion ends or the word changes. While one is in the scene, game.css clips `#screen-play`.
+  - audio.js (`RUNNER_SFX`, the runner's gain, kept in `live` as 'runner'):
+    - the right sign's click, a major-scale step higher for each letter caught on the word, up to an octave, then held there (`catchSteps`);
+    - the clack (B-246's) as each letter lands in its slot;
+    - the runner's clang, thud, whoosh and whirr, as in gates mode.
+    - The win's chime comes with the TV's win, as ever.
+  - character.js: `letterCaught` gets its timing: his glance up at the slot as the block lands, then rest at 600 ms. Poses only, no lines.
+  - Without sound, every outcome still shows: a caught letter by the teal bar and the block landing in its slot; a wrong one by the red block, the bump and the bulb; the hint by the amber glow; the reveal by his own steering and the letters flying in; the pace by the dashes and his lean. Nothing reads the mute.
+  - Tests through `node`:
+    - the motion's numbers in one table (`RUNFX`'s letters entries) and `leanOf`;
+    - runnerfx.js plays each one-shot once per transition on a letters word, and not on a re-render (a stand-in DOM);
+    - the sounds' schedule per kind of pass, and `catchSteps`;
+    - `letterCaught`'s timing.
+  - Docs: DESIGN.md "Runner" (the letters mode's lines: the catch, the pace, the reveal, the sounds) and "Sound"; CHARACTER.md the Letter caught row's timing; CLAUDE.md the runnerfx.js and audio.js bullets.
+  - Screenshots at 360x740 (frames during the motion, their times in DECISIONS):
+    - `letters-fly.png`: a letter mid-flight to its slot, the gate flipping up;
+    - `letters-bump.png`: the red block, his bounce;
+    - `letters-fast.png`: late in a long word, the rows at `minMs`, his lean;
+    - `letters-spelled-sparks.png`;
+    - `letters-reveal-fly.png`: the reveal's letters flying in;
+    - `letters-muted.png`: a catch with the mute on;
+    - `letters-reduced.png`;
+    - the page's scroll size during a flight and during the reveal, read on every frame, stated.
+    - Checklist passes.
+
+### B-263 The letters mode's first time
+- why: the kids can't read instructions, so the first letters round must show what to do without words, as the other games' do (B-237, B-241, B-259).
+- needs: B-261, B-259 (it adds to the demos B-259 extends).
+- acceptance:
+  - **The demo.** A player's first letters round plays a ghost-mitten demo on its first word (coach.js's mitten; once per player: newgame.js `DEMOS` gets `'letters'`).
+    - Each of the demo word's first `LETTERS.demoRows` letter rows (2, a starting value added to B-260's table) waits at the right edge (`wait`) until the kid taps a lane. While one waits, the mitten fades in with its fingertip on the right letter's block and taps it on a loop (`COACH.run`'s numbers), as on the runner's demo.
+    - Its taps only show: the kid's own tap steers him and starts the row. From the third row on, the rows roll.
+    - The robot points at the right letter's gate meanwhile (Runner demo, his tutorial point, aimed as Gate hint).
+    - No bulb goes off on that word's first wrong pass (newgame.js `freeMiss`, bulbs.js `afterCheck`).
+    - Reduced motion: the mitten stays still on the block, fading in and out.
+  - **The new-game moment.** The letters crate is B-237's, with the letters icon (B-261). This item checks that it plays once, after the stage 4 boss's part when both come together, and that the sealed crate on station 5's bulb (B-244, newgame.js `nextGame`) holds it while stage 4's boss waits.
+  - **The shelf** holds the five icons (classic, the runner, the screw puzzle, the bins, the letters mode) inside the safe area at 360 and 480 wide, with room for a sixth (merge sorting, later) at their 32px (measured; DECISIONS).
+  - Pure parts, tested through `node`:
+    - `lettersCoach(state)`: `{ kind: 'tap', lane }` while the demo word's row waits at the right edge on one of its first `demoRows` rows, else null;
+    - coach.js `DEMO_STEPS.letters`;
+    - the demo's waiting rows (main.js: `letterNext` with `wait` on the demo word's first `demoRows` rows);
+    - once per player; the free first miss; the robot's demo point on a letters word.
+  - Docs: DESIGN.md "Tutorial" (the letters demo's line); CHARACTER.md the Runner demo row (the letters mode too); CLAUDE.md the coach.js and newgame.js bullets.
+  - Screenshots at 360x740:
+    - `letters-crate.png`: the crate opening with the letters icon;
+    - `letters-sealed.png`: the stage map with stage 4's boss waiting and the sealed crate on station 5's bulb;
+    - `letters-shelf.png`: the shelf with the five icons;
+    - `letters-demo.png`: the first row waiting, the mitten on the right block, the robot pointing;
+    - `letters-demo-2.png`: the first letter in its slot, the second row waiting with the mitten on it.
+    - Checklist passes.
+
 ## Later / not now
 - Boss: show the kid once that a second tap calls a fake (the robot's ghost mitten taps a word card twice the first time a boss deals fakes); B-234 ships without it.
 - Robot says the chunks of a broken word ("heli… copter!") while the brass joint glows; needs the new voice clips (B-213 ships without it).
