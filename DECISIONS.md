@@ -3955,3 +3955,58 @@ Append-only. One entry per choice an agent made without asking (per ask-rule).
 - housekeeping applied verbatim: DESIGN.md "Motion", `a block snapping into a slot and for star pops. Block pick-up: scale 1.08,` -> `a block snapping into a slot, for star pops and for a sorting card springing out of a wrong bin (B-258). Block pick-up: scale 1.08,`.
 - judgment, applied: DESIGN.md "Screenshots" gains "A frame taken by pausing motion puts every running motion (GSAP's global timeline as well as every Web Animation) at the same time after the transition, so the frame shows the whole screen at that moment (B-258's sort-bounce showed the bulb its wrong drop cost still lit)." Why: it says how to meet the existing rule that a timed frame shows everything its name lists; it agrees with DESIGN and drops no decision of the human's.
 - judgment, applied: BACKLOG.md "Later / not now" gains "Sorting bins: a wrong tap's bulb fizzle and the robot's Wrong check look come at the tap, 420 ms before the card dips into the bin (B-258 kept B-257's timing); time them to the dip." Why: the reviewer accepted the timing as outside this item; the line keeps it in view, one line, no acceptance criteria, as CLAUDE.md allows.
+
+## 2026-12-24 — Next milestone: M8d, the runner's letters mode; M9 still waits for its carousel mock and sounds (planning, M8d)
+- chose: the nightly planner wrote M8d (Runner, letters mode) as B-260 to B-263. M9 (the Animals music machine) still waits: `design/reference/` has no carousel mock, and there are no band loops or animal sounds. Issue #131 already asks for both, so no second issue. M8a, M8b, M10, M11 and M8c are in the backlog (M8c's B-259 is still open). The next milestone of ROADMAP's "Later" list is M8d. It names no prerequisite the run can't meet: the track, the gates, the letter blocks and the icon are drawn in code, and the sounds are made in code. ROADMAP.md has no heading for M8d (it is a line in "Later"), so that line now says "(in the backlog: B-260 to B-263)", as M8c's does.
+- because: ROADMAP.md "Planning": take the first milestone not in the backlog; a milestone whose mock or sounds are missing waits.
+- considered: the other three theme machines next (they are M9's engine with a new look, so they wait with M9); planning nothing until M9's mock lands (the runs would stop).
+- reversible: yes.
+
+## 2026-12-24 — The letters mode: a letter on each gate, one row per letter, the slots shown (M8d)
+- chose: the runner's track, robot and gates stay. Each gate holds one letter on a cream clay letter block in place of the word sign. One lane holds the next slot's letter, and the other two hold wrong ones. The kid steers him through the right letter's gate. The block flies into the next slot and locks there, and the next letter's row rolls in. The word's slots show from the start, and the next empty one wears a soft amber ring (pulsing on the dome's 1.2 s). On stage 1 the first letter is given, as in classic; no stage has extra letters.
+  - A wrong letter is classic's wrong check: one bulb and one of the word's misses. Then the same three letters come again, shuffled.
+  - On the word's second miss, that letter's block glows amber until it is caught, and he points at it.
+  - On the third miss, or the round's last bulb, he catches it himself, and the word's other letters fly in: revealed.
+  - A row nobody steered costs nothing and waits for a tap, as in gates mode.
+  - A spelling game: its words count toward the stage, and a clean word earns its sticker. No lever, no check press, no boosts.
+- because: M8's table (the human's, 2026-11-27) says "collect the word's letters in order, dodge the wrong ones", "spelling from memory, at speed", counting toward clearing. The gate is already how the runner asks a question, so a letter on it needs no new rule to learn; what the kid steers to changes, not how. A letter block is the game's own look for a letter, so catching one reads as "this is my next block". In gates mode the slots stayed hidden because the length gave the word away; here the kid spells the word, so they show, as in classic, and the ring answers "which letter now?" without words. Classic's wrong-check path keeps bulbs, misses, the hint and the reveal the same in every game (B-233). The hint glows the one letter the kid missed (not the rest of the word), so it is his one remembered letter, as classic's second-miss letter is (B-206). The idle rule protects a kid who looks away, as gates mode's does.
+- considered: letters lying loose on the lanes to run over, with no gates (new drawings, and a lane with nothing in it would let him dodge every question); an empty lane as the dodge (sitting in it would never answer); a wrong letter costing only the word's sticker, not a bulb (the bulbs are the round's mistakes in every game, CLAUDE.md "Mistakes"); the hint glowing every later letter too (it would spell the rest of the word for the kid); the slots hidden as in gates mode (the kid would not know where a letter goes or how many are left).
+- reversible: yes.
+
+## 2026-12-24 — Which letters on a row, and the pace (M8d)
+- chose (starting values, `LETTERS` in letterrun.js):
+  - A row holds the next slot's letter, one of its `CONFUSIONS` partners when it has one, and a later letter of the word that differs from it (the nearest after it first, else an earlier one); a random letter fills a place still empty. Never the right letter twice, never two the same.
+  - A letter row's trip to him is 3600 ms for the word's first letter to catch, 150 ms quicker for each letter caught on the word, never under 2700 ms (`approachMs`, `stepMs`, `minMs`; `letterMs`). After a catch the next row comes 500 ms later (`catchGapMs`), the time the caught row takes to roll off (runnerview.js `TRACK.exitMs`), so one row is on the track at a time. After a wrong or idle pass it comes `RUN.gapMs` (900 ms) later, as in gates mode. The first row comes `RUN.leadMs` (600 ms) after the picture's lock.
+  - runner.js `rowMs` reads a row's own `ms` when it has one; gates mode's rows have none and play as before.
+- because: the confusion pairs are the beginner's real mistakes (B-207's extra letters use them), and a later letter of the word tests the order, which is the game's skill ("in order"). A single letter reads faster than a word, so the trip is shorter than gates mode's 5 s, but the kid must still recall the spelling and steer (180 ms) on a phone. The rows quicken within a word, so a long word gathers speed ("at speed"), and each word starts calm again. One row at a time keeps runnerview.js's one-row track and its clock as they are.
+- considered: a fixed speed (no sense of a run); a speed by stage (the game plays on any stage's round once stage 5 is open anywhere, so stage 1's 3-letter words would run as fast as the long ones); two rows on the track at once (a second clock and a second gate set in the view, for a pace a beginner may not need yet); random wrong letters only (they would rarely be letters a kid confuses).
+- reversible: yes.
+
+## 2026-12-24 — "Solved words first": the round's words, the solved ones played first (M8d)
+- chose: a letters round takes the round's words as classic does (round.js `pickRound`) and plays the ones the kid has solved first, then the new ones (round.js `solvedFirst`, each group in its shuffled order). The struggle swap (B-220) works as in classic. The speaker plays the word on every stage, and the picture's Hebrew guess stays (it says what the word means, not how it is spelt).
+- because: M8's table says "the round's, solved words first" and "counts toward clearing: yes". A round of only solved words would count for nothing new. Picking solved words first would hardly change a round, since a stage has 5 words in stages 1–5. Playing them first lets the kid learn the speed on words they have spelled before, and meet the new words once they have the hang of it. PROGRESSION.md "Principles" (the human's): the word is always hearable.
+- considered: picking the solved words first in `pickRound` (the same five words on stages 1–5; on the long stage it would hold back the words the kid has to clear); solved words only (the game could not move the stage on, which the table says it does).
+- reversible: yes.
+
+## 2026-12-24 — The letters mode's look, motion, sounds and robot (M8d)
+- chose (starting values):
+  - The gates: the runner's posts and brass bar, holding a cream clay letter block (the bench's block look, 44px, Andika Bold 30px, `--ink`) in place of the sign. The caught gate's bar flashes teal, a wrong block flashes `--error` red, the hinted one glows amber.
+  - The catch: he zips through (12px), the block flies into its slot (the fly-in, 300 ms) and snaps in with `back.out(1.4)` (200 ms), and the gate flips up empty. There are no sparks per letter; the runner's ring of 8 sparks comes once, round the last slot, when the word is spelled.
+  - The pace shows: the dashes and puffs run at the row's speed, and he leans into the run, 0° at the first row's speed up to 6° at the quickest.
+  - Sounds, made in code: the runner's click as a letter is caught, a major-scale step higher for each letter caught on the word (up to an octave, then held), and B-246's clack as it lands in its slot. The runner's clang, thud, whoosh and whirr stay as in gates mode.
+  - The icon: the runner's gate with a blank cream block hanging in it and two cream speed dashes behind it, no letters.
+  - The robot: the runner's moments, plus `letterCaught` (rest pose, a glance up at the slot as the letter lands, as Bolt placed). No new lines.
+  - The demo: the demo word's first 2 letter rows (`demoRows`) wait at the right edge while the mitten taps the right block (its taps only show, as the runner's, B-241), and the robot points at it. The first wrong pass is free.
+- because: DESIGN "Direction" and "Motion": the snap's `back.out(1.4)` is the block-into-slot motion, so a caught letter lands as a placed block does. Sparks on every letter would wear out the spelled word's own beat. The rising click gives a run's sense of building up when the sound is on; without sound the slots filling, the ring moving on and his lean carry it (M8b's "must play without sound"). Two waiting rows show that every row is the next letter; one row alone could read as gates mode.
+- considered: the word sign kept with one letter on it (a sign reads as "a word", a block as "a letter"); a fist pump every third letter in a row (a new moment for a small beat; left out to keep the robot's moments few, CHARACTER.md "He exists only at moments where the game already gives feedback"); the demo's mitten tapping for real (one tap is one letter, not the word, but the kid's own tap teaches better, as B-241 found).
+- reversible: yes.
+
+## 2026-12-24 — M8d's items: four, the rules first, then the screen, the feel and the first time (M8d)
+- chose:
+  - B-260: the rules (pure `letterrun.js`; runner.js `rowMs` reads a row's own `ms`; round.js `solvedFirst`).
+  - B-261: the play screen (the table's row, the icon, `PLAYS.letters` on the runner's timers, the letter gates, the slots and their ring, the robot's moments).
+  - B-262: the feel (runnerfx.js's catch, pace and reveal, the rising click, `letterCaught`'s timing).
+  - B-263: the first time (the ghost-mitten demo on two waiting rows, the crate and the sealed crate checked, the shelf of five).
+  - This is the shape of M8b's B-238 to B-241 and M8c's B-256 to B-259. B-263 needs B-259 (both add a demo to newgame.js `DEMOS` and coach.js `DEMO_STEPS`).
+- because: ROADMAP.md "Planning": small items, one PR and one sitting each; pure logic first, then the screen, then the feel and the first-time moment.
+- reversible: yes.

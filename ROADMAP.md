@@ -76,7 +76,7 @@ often played silently in public). Then screw moves to stage 3.
   beyond resetting the count.
 
 ### Later, in this order unless play says otherwise
-M8c sorting bins (in the backlog: B-256 to B-259), M8d runner letters mode, the other three theme machines
+M8c sorting bins (in the backlog: B-256 to B-259), M8d runner letters mode (in the backlog: B-260 to B-263), the other three theme machines
 (Food Snack Oven, Transport Launch Garage, Home House Builder: same engine,
 new look and sounds), merge sorting, login and server-saved progress.
 
