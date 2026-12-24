@@ -1676,6 +1676,7 @@ Planned by Claude on 2026-12-24 (ROADMAP.md). M9, the music machine, comes first
     - `letters-long.png`: a 9–10 letter word in two rail rows, its lanes at least 56px tall (measured);
     - `letters-640.png` at 360x640, its pan (if any) next to classic's in DECISIONS.
     - Checklist passes; `play-empty.png` (classic), `runner-start.png` (gates mode), `screw-start.png` and `sort-start.png` unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/163
 
 ### B-262 Runner letters mode: the feel
 - why: catching letters at speed should feel like a run that gathers pace, and every outcome should read at a glance with the sound off too (ROADMAP "Later": M8d; M8b's "must play without sound").
