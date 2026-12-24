@@ -1538,6 +1538,7 @@ Planned by Claude on 2026-12-22 (ROADMAP.md). M9, the music machine, comes first
     - `sort-shelf.png`: the shelf with classic, the runner, the screw puzzle and the bins;
     - `sort-demo.png`: the mitten carrying the ghost card toward the right bin, the robot pointing.
     - Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/161
 
 ## M8d — Runner, letters mode (ROADMAP.md)
 Planned by Claude on 2026-12-24 (ROADMAP.md). M9, the music machine, comes first in the roadmap's order, but it still waits for its carousel mock and sounds (issue #131). M8a, M8b, M10, M11 and M8c are in the backlog (M8c's B-259 is still open). So this is the next milestone of ROADMAP's "Later": M8d, the runner's letters mode, the game M8's table opens with stage 5 ("collect the word's letters in order, dodge the wrong ones": spelling from memory, at speed). It serves the roadmap's first goal, variety, and it is the first new spelling game since the screw puzzle. It is a spelling game (`spelling: true`): its words count toward clearing a stage, and a clean word earns its sticker, as in classic. It reuses the runner's track, gates, clock and feel (B-238 to B-241); what changes is what the gates carry. Everything is drawn and made in code. No content, no asset, no new dependency. Values marked "starting value" go in DECISIONS; the human tunes them after playtests.
