@@ -4010,3 +4010,125 @@ Append-only. One entry per choice an agent made without asking (per ask-rule).
   - This is the shape of M8b's B-238 to B-241 and M8c's B-256 to B-259. B-263 needs B-259 (both add a demo to newgame.js `DEMOS` and coach.js `DEMO_STEPS`).
 - because: ROADMAP.md "Planning": small items, one PR and one sitting each; pure logic first, then the screen, then the feel and the first-time moment.
 - reversible: yes.
+
+## 2026-12-24 — The sorting bins' first-time demo: `DEMOS` gets 'sort', coach.js `sortCoach`, over at the kid's first drop (B-259)
+- chose: newgame.js `DEMOS` is `['runner', 'screw', 'sort']` (GAMES order), so main.js `startRound`'s unchanged `!tutorial && needsDemo(state.newgame, game)` sets `state.demo` on the player's first sorting round, for its first card, and `demoSeen` (`markDemo('sort')`) keeps it once per player when that card is answered, right or revealed (B-257's `onBin` and `sortLock` already call it on both). coach.js `sortCoach(state)` (pure) is `{ kind: 'carry', bin }`, the card's own bin (its `theme`, one of its `bins`), while the demo word's card waits on the rail: status 'playing', `bin` null and `tried` empty; else null. So the demo is over at the kid's first drop into a bin or first tap on one, right or wrong, and does not come back on that card after a wrong one. `DEMO_STEPS` gains `sort: sortCoach`. `renderCoach` keys the demo on the card's id (`current.card`), as the runner's on its seed.
+- because: BACKLOG B-259 ("It loops until the kid's first drop into a bin or first tap on a bin"; "once per player: newgame.js `DEMOS` gets 'sort'").
+- note: a player who played sorting rounds on the preview before this item gets the demo once on their next sorting round (their record's `demos` has no 'sort'), as B-241's note for the runner.
+- considered: the demo coming back on the card after a wrong drop until a right one (the kid has already made the move; the hint after the second miss shows the bin).
+- reversible: yes.
+
+## 2026-12-24 — The mitten's moves only show; the kid's own drop sorts the card (B-259)
+- chose: the mitten carries a ghost of the card, never the card: `#sort-card` stays on the rail where it is, and coach.js `carry` calls nothing. main.js `DEMO_TAPS` stays `{ screw: ... }`, so `onDemoTap` does nothing for the sorting bins.
+- because: BACKLOG B-259 ("Its moves only show: one move would answer the word, so the kid makes it"); DESIGN "Tutorial" (B-241's rule: a demo's mitten taps for real only where its tap does not answer the word).
+- considered: the mitten dragging the real card into the bin (it would answer the word, its gears and the TV's win, for the kid).
+- reversible: yes.
+
+## 2026-12-24 — The demo mitten and the ghost card: look and numbers, `COACH.sort`, starting values (B-259)
+- chose:
+  - The ghost card is the card's own sign (`span.sort-sign.coach-card`, game.css; the base class chained as CLAUDE.md asks for a restyled copy): fixed on `<body>`, z-index 49 under the mitten (50), no taps, hidden at rest, its word at the card's font (`--card-font`), with the lifted shadow (`6px 12px 16px --shadow-lift`), at 0.6 (`ghost`). Read back in Chromium: `position: fixed`, `z-index: 49`, `pointer-events: none`, the lifted shadow.
+  - It waits for the card's slide onto the rail (sortfx.js's `sort-` animations on `#sort-card`, 420 ms; 200 ms under reduced motion), then loops every 2600 ms (`loop`):
+    - 0–300 ms (`fade`): the mitten fades in, its fingertip 14 px inside the card's left end (`inset`), at its middle, turned 30° (`turn`), lifted 10 px (`demo.lift`), so it points at the word from before it and the word stays readable;
+    - 300–470 ms (`demo.press`): it presses (`demo.scale`, 0.88) and the ghost lifts off the card to 1.08 (`lift`, the pick-up's);
+    - 470–1370 ms (`carry`, ease-in-out): both go down to the right bin's mouth, the ghost centred over the bin and shrinking to the bin's inside (never grown), 26 px over its place in the bin (`fall`, sortfx.js `SORTFX.drop.fall`), the fingertip on the same spot of the ghost;
+    - 1370–1530 ms (`demo.release`): the mitten lets go, lifted again, as the ghost drops in over 300 ms (`drop`, ease-in): its bottom 8 px under the lip (`sink`), the part under the lip clipped, fading out;
+    - 1670–1930 ms (`demo.out`): the mitten fades; it rests until the loop comes round, back at the card.
+  - Reduced motion (on the tutorial's 2200 ms, `loop.drag`): the mitten still on the card, fading in and out (0–50%), then still at the bin with the ghost standing in it at 0.6, fading in and out (50–100%).
+  - While the kid holds the card (sortview.js's `is-moving`, from the press until the card is back on the rail or in a bin) both hide (`visibility: hidden` through `body:has(#sort-card.is-moving)`; `:has` is inside the browser floor), their loop running on, so a card let go off any bin brings them back mid-loop.
+  - A scroll (the play screen pans 41 px at 360x640) moves both with the card (`followCoach`, CSS `translate`); a resize places them again (`resetCoach`).
+- because: BACKLOG B-259 ("the mitten fades in on it, carries a ghost copy of it (the card at 0.6) down into the right bin and lets go; the copy fades into the bin. The mitten fades and comes back to the card, on a loop"); a card's own pick-up (1.08) and drop into a bin (sortfx.js) are how a real card moves, so the ghost shows the kid that very move. The fingertip before the word, as the runner demo's on its sign (B-241). CLAUDE.md: a ghost mitten on a screen that can scroll is placed again on scroll.
+- considered: the mitten's fingertip on the card's middle (it covers the word); the ghost at full opacity (it reads as a second card); the loop starting at once (the card is still sliding in from the right).
+- reversible: yes (numbers in `COACH.sort`).
+
+## 2026-12-24 — The demo mitten turns steeper over a bin near the left edge: `turnAt`, `reachOf`, `COACH.shape` (B-259)
+- found: re-taking the screenshots, a 4-bin round's leftmost bin (cat into animals, 360x740) put the mitten's box at x −18 px at the bin: drawn over the frame's bezel and cut off by the screen's edge.
+- chose:
+  - The mitten keeps its 30° turn wherever it fits (on the card, and over every bin but the left ones of three and four).
+  - Where 30° would reach past the safe area's left edge (the play screen's left plus game.css `--safe-side`, 18 px; carrySpot's `left`), it turns to the least angle that keeps it in, in 5° steps, at most straight down (`steep`, 90°, as the lab's mitten reaches from above). It turns between the card and the bin as it carries (`turnAt(x, left)`).
+  - The reach comes from the mitten's visible part around its fingertip, measured from hand-point.png's alpha at 72 px wide: left −67, top −17, right 3, bottom 23 px (`COACH.shape`). `reachOf(turn)` is the leftmost of its corners, resting or lifted: −73 px at 30°, −64 at 45°, −53 at 60°, −40 at 75°, −23 at 90°.
+  - Where even straight down would not fit (the widest card's ghost, shrunk most, over the 4-bin leftmost bin), the fingertip moves right along the ghost just enough, at most to its middle.
+  - The turns over the left bins, as measured: at 360x740, the left of three 45° (narrowest card) or 55° (widest), the left of four 90°; at 360x640, the left of three 30° or 40°, the left of four 80° or 85°.
+- because: DESIGN "Screenshots" (anything placed by measuring the layout stays inside the frame's safe area) and the checklist (nothing clipped). The kid sees the same move, with the hand lowering the card more steeply where the bin is near the edge.
+- considered: mirroring the mitten for left bins (its baked light would come from the upper right, DESIGN's mirrored-drawing rule); always straight down at the bin (a 60° twist on every carry, for one edge case); the fingertip at the ghost's right end (the hand would cover the word).
+- reversible: yes (`COACH.shape`, `COACH.sort.turn`, `steep`).
+
+## 2026-12-24 — The robot's point at the right bin: character.js `sortDemo` (B-259)
+- chose: a new moment `sortDemo`, poses only (no line, no clip, no sound, not in `CHATTER`): his tutorial point (tutorialDrag's happy eyes, eyebrows up and pop 1), with his finger wagging (`fx: 'wag'` at 0.3 s; `wagL` for his left mitten). It is aimed as `binHint` is, by where the bin stands (`picksFor`, the snapshot's `binDir`, `BIN_AIM`): variants `up`, `mid`, `high`, `top`, `topLeft`, with binHint's head, gaze and poses (`pointUp`, `pointMid`, `pointHigh`, `pointTop`, `pointTopLeft`). He rests at 2.4 s while the mitten goes on (tutorialDrag's).
+- the trigger: the snapshot gains `demoBin` (coach.js `sortCoach`'s bin, else null; NONE null). `sortMoments` plays `sortDemo` when `demoBin` appears, after `cardIn`. On the round's first card that is his wave (0 s), his look at the card (0.6 s), then his point (1.6 s), at rest at 4.0 s. The kid's first drop ends nothing of his; a wrong one plays his Wrong check look, as ever.
+- measured: his finger to the right bin's label, from his place at rest, read from hand-point.png's alpha as B-257's binHint test does (a Django test places it), in degrees off the label's centre:
+  - at 360x740: two bins 6.6, 7.4; three −2.7, 0.7, −1.8; four 5.5, 6.6, 7.4, −7.9;
+  - at 360x640: two 2.2, 7.5; three −9.4, −0.5, −1.3; four −6.1, 2.2, 7.5, −7.2.
+  - The largest is 9.4° (360x640, the left of three), all within CLAUDE.md's 15°. His mittens stay above the console's top and inside the screen.
+- because: BACKLOG B-259 ("The robot points at the right bin meanwhile (`sortDemo`, his tutorial point, as Runner demo)"); CHARACTER.md (his reactions are poses; the aim reuses binHint's, B-257, as runnerDemo reused gateHint's).
+- considered: binHint itself (his hint after two misses, 1.6 s, a small pop, no wag); holding the point until the kid's drop (it would need one more moment to end it, as B-241 found).
+- reversible: yes.
+
+## 2026-12-24 — The demo word's free first wrong drop: B-257's wiring, checked (B-259)
+- chose: no change to main.js `onBin`. Since B-257 a wrong drop applies bulbs.js `afterCheck(lives, false, state.tutorial || freeMiss(state.demo, current.misses))`, so on the demo word the first wrong drop or bin tap costs no bulb and still counts as one of the word's misses. The second costs a bulb and brings the hint, the third the reveal, and the word is not clean, as on the runner's demo. Checked by a node test and in the browser: lives 3 with misses 1, then 2 with the hint. Code comments in main.js, bulbs.js, newgame.js, state.js, feedback.js and audio.js now say "a wrong tap, pass or drop".
+- because: BACKLOG B-259 ("No bulb goes off on that word's first wrong drop (newgame.js `freeMiss`, bulbs.js `afterCheck`)").
+- reversible: yes.
+
+## 2026-12-24 — The sort crate after a boss's part, once it can play: checked, no change (B-259)
+- chose: no change to main.js `armCrate`/`startCrate`, crate.js or newgame.js `newGames`/`nextGame`. The sorting bins open at stage 4, so they unlock when stage 3's boss is beaten. The boss screen is no crate screen (crate.js `crateScreen`), so the part goes into its machine on the end card first (B-249's `fitting`) and no crate starts there. The crate starts on the next crate screen, the stage map after the back arrow, once per player (`markMoment` as it starts). While the boss waits, the next station's bulb holds the small sealed crate (`nextGame`, B-244), but only when the bins can play after the boss (two themes with 3 solved words each, games.js `playable`); without that, no sealed crate and no crate after the boss. The round end that gives the second theme its third word brings the crate then. Shown by a node test with the real progress.js `afterBoss`, and by the real flow in Chromium: the stage-3 boss played to a win, the end card (no crate, `moments` without 'sort'), back, the crate at once, and no second one.
+- because: BACKLOG B-259 ("This item checks that it plays once, after a boss's part when both come together, and only once the game is playable").
+- reversible: n/a.
+
+## 2026-12-24 — Doc lines, code comments and files (B-259)
+- docs (the item's acceptance; like every .md edit, they await the human's approval on the PR):
+  - DESIGN.md: "Tutorial" gains the sorting bins' paragraph, the steeper turn near the left edge included; the "taps for real" rule names the sorting bins' drop. "Feedback" and "Sorting bins" (Wrong bin) gain the free first wrong drop.
+  - CHARACTER.md: the sorting paragraph gains his point on the demo; the moment map gains a "Sort demo" row after "Runner demo".
+  - CLAUDE.md, the bullets the item names: coach.js (`sortCoach`, `DEMO_STEPS`, the ghost card, `COACH.sort`, `carryFrames`, `turnAt`, `reachOf`, `COACH.shape`, the caches `ghost` and `carryAt`, `followCoach`) and newgame.js (`DEMOS`, `freeMiss`'s drop).
+  - CLAUDE.md, one phrase each where the old wording would no longer be true: bulbs.js (`onBin` passes `freeMiss`), games.js (`sortDemo` in the sorting bins' moments), sortview.js (`is-moving` also hides the demo's mitten and ghost), feedback.js (the demo mitten's list), character.js (`sortDemo`), "Product rules" (Mistakes: "a wrong pass or drop"; Games: the sorting bins' demo).
+- not edited, suggested for the human (PROGRESSION.md is not in the item's doc list):
+  - "Games", "A new game": "(the screw puzzle; the runner, B-241)" becomes "(the screw puzzle; the runner, B-241; the sorting bins, B-259)". After "and the robot points at that gate" add "; on the sorting bins it carries a ghost of the first card into the right bin, on a loop, until the kid drops the card into a bin or taps one, and the robot points at that bin". "that word's first wrong pass costs no bulb" becomes "that word's first wrong pass or drop costs no bulb".
+  - "Guardrails": "nor does a new game's demo word's first wrong pass (B-237, B-241)" becomes "nor does a new game's demo word's first wrong pass or drop (B-237, B-241, B-259)".
+- code comments (a grep of static/js and static/css for B-241, "tap or pass", `DEMOS` and the demo lists): coach.js (header, `COACH`, `sortCoach`, `DEMO_STEPS`, the caches, `followCoach`, `demoOut`, `renderCoach`), newgame.js (header, `DEMOS`, `freeMiss`), main.js (header, `startRound`, `onBin`, `DEMO_TAPS`, the coach's subscription, the scroll listener), character.js (`sortDemo`, the snapshot's `demoBin`, `sortMoments`, `picksFor`), state.js (`demo`, `lives`), bulbs.js (header, `afterCheck`), feedback.js (header, the bulb flicker), audio.js (`bulbOut`), sortview.js (`slideBack`'s `is-moving`). main.js `runPass`'s "the runner's demo word's first wrong pass" is the runner's own and stays.
+- files touched: static/js/coach.js, static/js/character.js, static/js/newgame.js, static/js/main.js, static/js/bulbs.js, static/js/state.js, static/js/feedback.js, static/js/audio.js, static/js/sortview.js, static/css/game.css, templates/spelling_game/index.html (game.css `?v=62`), spelling_game/tests.py, DESIGN.md, CHARACTER.md, CLAUDE.md, DECISIONS.md, .agent/screenshots/B-259/.
+- brought over: the code, tests and doc lines above from the earlier run's work (`agent/wip/B-259-20261223-020002`, 3f2572b, file by file), checked against the acceptance and re-run here. Changed in this run: the turn near the left edge (the entry above, with its test), the coach.js comment's DECISIONS date, the doc lines for the turn, these DECISIONS entries, and every screenshot taken again. Its old PNGs were not brought over.
+- reversible: yes (doc lines).
+
+## 2026-12-24 — Tests and screenshots (B-259)
+- tests: 1019 (was 1006), all passing; `manage.py check` clean.
+  - New `SortDemoTests` (13, through node):
+    - `sortCoach` over every card of 150 rounds with 2 to 4 bins, and its nulls; `DEMO_STEPS`; `COACH.sort`;
+    - `carryFrames`' keyframes, also under reduced motion;
+    - the safe area: the real mitten's pixels placed at every keyframe and 10 steps between, for every bin of 2 to 4, the narrowest and the widest card, at 360x740 and 360x640, reduced or not;
+    - the mitten and the ghost on a stand-in DOM: they wait for the slide, loop, call nothing, follow a scroll, fade at the first drop, a right drop, the screen left or a resize;
+    - main.js's demo word (the free first wrong drop, then a bulb, the hint, the reveal; a right drop clean and correct at the lock; the demo had);
+    - once per player through main.js `startRound`;
+    - `sortDemo` and its aim (the finger placed);
+    - the crate after the boss's part and only once the game can play;
+    - the CSS, the wiring and the docs.
+  - Updated: the moment tables (`sortDemo`), the puppet poses, `DEMOS` in NewGameTests and RunnerDemoTests, coach.js's module globals (`ghost`, `carryAt`), and SortPlayTests' bin aim (now shared with `sortDemo`).
+- screenshots: 360x740 at 2x unless named, headless Chromium against `runserver`, through the real flow (a player card, the animals card, the stage map's last open station, stage 4). The harness: a tutored player with animals stages 1–3 cleared and their bosses beaten, solved words in animals, food and transportation (and home for 4 bins), muted; `flip.newgame.v1` seeded per shot; `Math.random` seeded, with pickGame's draw 0.2 (a sorting round). Each frame was taken by pausing GSAP's global timeline and every Web Animation at the same moment, the named time after its transition.
+- screenshots, the frames:
+  - `sort-demo` and `sort-demo-side` are timed from his point, after it has settled (DESIGN "Screenshots": his hands tween 350 ms, `TIMING.hands`). The harness waits for his `hands-point*` class, then freezes 2366 ms later. That is before his rest step at 2.4 s, and inside the mitten's second carry (the loop's 3070–3970 ms). At the freeze no pose or pop tween was active on `.hand-R`, `.hand-L` or `.hands-in` (only the ambient float), and his right mitten's rotation was its pose's own.
+  - `sort-demo`: 3923 ms after the play screen showed (his point began at 1556 ms). Jet goes to transportation, the middle of 3 bins. The mitten is 3467 ms into its loop, 397 ms into its second carry, carrying the ghost down from the card toward the bin (44 px below it, past the rail's edge). The robot is settled in `pointMid` (−48°) at that bin; 3 bulbs.
+  - `sort-demo-side`: 3944 ms (his point began at 1578 ms). Nut goes to food, the right of 3. The mitten is 413 ms into its second carry, the ghost going down and right toward the bin. The robot is settled in `pointUp` (−30°) at that bin.
+  - `sort-demo-in`: 1960 ms, the loop at 1500 ms: let go, the ghost dropping in (0.45).
+  - `sort-demo-four-left`: 1707 ms, 4 bins, cat into animals (the leftmost): the mitten turned straight down, its box from x 21 px; the robot `pointTopLeft`.
+  - `sort-demo-640`: 360x640, the page panned to its end (41 px) at 1200 ms, shot at 1702 ms: the mitten and the ghost moved with the card (`translate: 0px -41px`).
+  - `sort-demo-held`: the kid's press at 1100 ms and a drag held over the bench, shot 135 ms later: the mitten and the ghost `visibility: hidden`, the loop running, the robot's eyes on the card. Let go over the rail (a probe, no shot), the card slid back and both showed again mid-loop, the demo still on.
+  - `sort-demo-free`: a tap on a wrong bin (animals) at 1700 ms, shot 1011 ms after: the card back on the rail, the lamp red, 3 bulbs, misses 1, the mitten gone, his Wrong check look.
+  - `sort-demo-reduced-card`: reduced motion, 762 ms (duck): the mitten still on the card, 550 ms into its 2200 ms loop.
+  - `sort-demo-reduced-bin`: reduced motion, 1865 ms, the loop at 1650 ms: the mitten still at the bin (45°, its box from 19 px), the ghost standing in it at 0.6, the robot `pointTop`.
+  - `sort-crate`: 1276 ms after the sort crate started on the stage map: the lid off, the bins' icon rising.
+  - `sort-shelf`: 400 ms after that crate ended (it ran 2212 ms): the shelf with classic, the runner, the screw puzzle and the bins; no second crate.
+  - `sort-boss-waits`: the stage map 1.1 s after it showed: stage 3's boss waiting, stage 4's bulb holding the sealed crate, no crate playing.
+  - `sort-boss-part`: stage 3's boss played to a win, 909 ms after the end card showed: the bellows going into the machine (`fitting`), no crate, `moments` without 'sort'.
+  - `sort-boss-crate`: back to the stage map after it: the crate started at once (0 ms after the screen change), shot 1269 ms after it started.
+  - `play-empty`: classic (snake, stage 4), 900 ms after the lock, unchanged.
+  - `tutorial-drag`: a fresh player's first word (hen), 900 ms after the lock: the tutorial's mitten carrying a letter, unchanged; no ghost card made.
+- the page's scroll size, read on every animation frame (the mitten and the ghost are fixed and take no taps):
+  - 6 s from the play screen's start, through about 2.3 loops (359 to 361 frames each): `scrollWidth` 360 and `scrollHeight` 740 at 360x740 for 3 bins (the middle bin, the right bin) and 4 bins (the leftmost); 360 and 681 at 360x640 for 3 and 4 bins, the page's height at rest since B-257; 360 and 740 under reduced motion for 3 and 4 bins.
+  - The free wrong drop (61 frames) and the demo word's whole run (two wrong drops and a right one, 181 frames): 360 and 740.
+  - The crates (158 and 168 frames): 360 and 740.
+- reversible: n/a.
+
+## 2026-12-24 — B-259 review's rule suggestions: all three applied (B-259)
+- chose:
+  - [judgment] PROGRESSION.md "A new game": the sorting bins join the games with a demo ("the screw puzzle; the runner, B-241; the sorting bins, B-259"), the demo's line ("on the sorting bins it carries a ghost of the first card into the right bin, on a loop, until the kid drops the card into a bin or taps one, and the robot points at that bin") and "that word's first wrong pass or drop costs no bulb". Applied.
+  - [judgment] PROGRESSION.md "Guardrails": "nor does a new game's demo word's first wrong pass or drop (B-237, B-241, B-259)". Applied.
+  - [judgment] DESIGN.md "Screenshots": "A screenshot whose name or acceptance line has the robot pointing is taken after his pose has settled (character.js `TIMING.hands`, 350 ms after the point starts), so his finger is on its target in that frame (B-259)." Applied, and B-259's `sort-demo.png` and `sort-demo-side.png` were taken again under it.
+- because: the PROGRESSION.md lines are the progression source and no longer said what the game does once the bins have a demo; adding them drops no decision of the human's. The screenshot rule matches DESIGN's "a screenshot taken during motion is timed so that everything its name or the item lists shows in that one frame".
+- reversible: yes.

@@ -22,7 +22,7 @@ export const state = {
     // no word, cleared with the next word.
     tutorial: false,
     // The word showing is a new game's first-time demo (BACKLOG B-237,
-    // B-241): the first word of the player's first round of a game with a
+    // B-241, B-259): the first word of the player's first round of a game with a
     // demo (newgame.js needsDemo; its step coach.js demoCoach: the screw
     // puzzle's, screwCoach, BACKLOG B-248, the ghost mitten taps a plain
     // bolt, the word's first letter, a later letter, which goes to the
@@ -31,8 +31,10 @@ export const state = {
     // letter word first, screw.js demoFirst); the runner's,
     // runnerCoach, the word's first row waits at the track's right edge
     // while the mitten taps the right gate's lane, until the kid taps
-    // one), its first wrong pass, or its first letter to the screw
-    // puzzle's tray, free (newgame.js freeMiss). Set by main.js
+    // one; the sorting bins', sortCoach, BACKLOG B-259, the mitten carries
+    // a ghost of the card on the rail into the right bin, until the kid's
+    // first drop or bin tap), its first wrong pass or drop, or its first
+    // letter to the screw puzzle's tray, free (newgame.js freeMiss). Set by main.js
     // startRound, cleared with the next word and when the round is left.
     demo: false,
     themes: [],                 // [{ name, dataUrl, image, words: [{ word, image }], stages }] from themes.json and the data files; image is the first word's; stages: stage.js stagesOf(data), the stages the data has words in (BACKLOG B-217)
@@ -262,7 +264,7 @@ export const state = {
     // The round's bulbs still lit (BACKLOG B-231, bulbs.js): set to
     // round.bulbs when a round starts (3 and the player's spare bulbs), one
     // off per wrong check on any word (none on the tutorial word, nor on a
-    // new game's demo word's first wrong tap or pass, BACKLOG B-237, B-241), never
+    // new game's demo word's first wrong tap, pass or drop, BACKLOG B-237, B-241, B-259), never
     // refilled on a new word; the round ends after the word its last went
     // off on (revealed). The TV's bulbs are a render of it (card.js). In
     // the screw puzzle (BACKLOG B-248) the bulbs are the board's tray: its
