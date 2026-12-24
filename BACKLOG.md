@@ -1615,6 +1615,7 @@ Planned by Claude on 2026-12-24 (ROADMAP.md). M9, the music machine, comes first
     - purity; nothing imports `letterrun.js` yet.
   - Docs: PROGRESSION.md "Games" gets "**The runner, letters mode**" (the rules as in M8d above, with `LETTERS`). CLAUDE.md gets a `letterrun.js` bullet, and the runner.js bullet's `rowMs` (a row's own `ms`) and `nextRow` (it keeps it) and the round.js bullet's `solvedFirst`.
   - No screen change: screenshots are not needed beyond the checklist's `play-empty.png` and `runner-start.png`, unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/162
 
 ### B-261 Runner letters mode on the play screen
 - why: the kid plays it (ROADMAP "Later": M8d; M8's table, stage 5's game).
