@@ -1716,6 +1716,7 @@ Planned by Claude on 2026-12-24 (ROADMAP.md). M9, the music machine, comes first
     - `letters-reduced.png`;
     - the page's scroll size during a flight and during the reveal, read on every frame, stated.
     - Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/166
 
 ### B-263 The letters mode's first time
 - why: the kids can't read instructions, so the first letters round must show what to do without words, as the other games' do (B-237, B-241, B-259).
