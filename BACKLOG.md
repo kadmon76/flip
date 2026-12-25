@@ -1807,6 +1807,7 @@ Planned by Claude on 2026-12-25 (ROADMAP.md). M9, the music machine, comes first
     - games.js `playable` on a stand-in merge row (`minThemes` 2, `perTheme` 3) agrees with `binThemes(p, themes).length >= 2`.
   - Docs: PROGRESSION.md "Games" gets "**Merge sorting**" (the rules as in M8e above, with `MERGE`). CLAUDE.md gets a `merge.js` bullet.
   - No screen change: screenshots are not needed beyond the checklist's `play-empty.png`, unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/168
 
 ### B-265 Merge sorting on the play screen
 - why: the kid plays it (ROADMAP "Later": merge sorting; M8's table, the long stage's game).

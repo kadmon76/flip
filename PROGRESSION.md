@@ -374,6 +374,65 @@ is not unlock order):
   after a wrong or idle pass the next row comes `RUN.gapMs` (900) later,
   and the word's first row `RUN.leadMs` (600) after the picture's lock, as
   in gates mode.
+- **Merge sorting** (M8e, B-264; `merge.js`, its rules; its play screen is
+  B-265's, and until then no round plays it; it opens with the long
+  stage). It is a recognition game on the player's solved words across
+  themes: same-theme word cards merge into crates, crates into the full
+  bin. The play scene stays (the TV, the plate with the bulbs and the
+  counter, the rail, empty since there are no slots, and the console with
+  the robot behind it, the speaker and the dome), and a board fills the
+  bench's place. It has five places: two rows of two over the robot's
+  head, and a fifth at the bottom right, beside his head. His corner at
+  the bottom left stays empty, so at rest nothing covers him. The round's
+  five words are each on a card in the sorting card's look, dealt at
+  random into the five places: 3 random solved words of the round's theme
+  and 2 of one other such theme, picked at random; no word comes twice.
+  The cards have no picture, and the TV is off until a word is answered
+  (a picture would give the theme away). The kid drags a card onto another
+  card of the same theme, and they join. Two cards make a crate (the
+  sorting bin's wood, no label), both cards standing in it, the newest in
+  front and the other raised behind it, so both words show. A crate is
+  dragged like a card: a card dropped on a crate of its theme joins it,
+  and so does a crate dropped on a card. A pile that holds every card of
+  its theme on the board (3 for the round's theme, 2 for the other) is
+  **the full bin**: its label comes on with its theme's picture, its lamp
+  lights teal, and it takes no more drags. A pile let go anywhere else
+  slides back to its place, which counts as nothing. A right join answers
+  each card in it that had no answer yet (the dragged card, or the card a
+  crate was dropped on, and on two loose cards both): the TV tunes in to
+  the answered word's picture (on two loose cards the dragged one's), and
+  at its lock the word is correct (the TV's win, the robot's Correct
+  moment, in which he says the word and on two loose cards the other
+  card's word after it, and the gears). The board stays live: the kid can
+  join again at once, and a new answer cuts what is playing, as a new word
+  does. A join of another theme is a wrong check, as in classic: the
+  dragged pile springs back to its place and both piles flash red, a bulb
+  goes off, and one miss counts for the loose card in it (the dragged one
+  when both are loose); two crates, or a crate dropped on a full bin, cost
+  the bulb only, since their words are answered already. On a card's
+  second miss it glows amber with the pile of its theme it should join
+  (the biggest, ties the lower place: his hint), and the robot points at
+  that pile; on its third, or when the round's last bulb goes off, the
+  card flies onto that pile by itself and its word is revealed (missed),
+  and a loose card it lands on is answered. When the last bulb goes off
+  the board stops, and the cards not joined yet are words not reached:
+  they get no result. A tap on a card or a crate says its front card's
+  word, the way the speaker plays the word, and the speaker plays the word
+  on the TV, so the word is always hearable. It has no lever, no check
+  press and no boosts. The dome stays unlit while the board plays; it is
+  "next" once both bins are full, or once the round's last bulb has gone
+  off, and that press ends the round. The robot's Picture shown and its
+  Hebrew guess are left out, as in the sorting bins. A theme can play when
+  it has a sorting bin (at least 3 solved words that its data still has);
+  the game plays only with at least 2 such themes (`games.js` `playable`,
+  `minThemes`), and its crate comes only once it is both unlocked and
+  playable. A merge round needs the round's theme among them: when it is
+  not, that round is classic. A word joined wrong is a miss of its own
+  theme; a word joined right stays missed if it was. There is no struggle
+  swap: the cards are words the kid has already spelled. Its numbers are
+  starting values to tune in play (`MERGE`): `cards` [3, 2], the round's
+  theme's cards, then the other theme's; and `size` 5, their sum, the
+  board's places.
 - **A new game** (B-237; `newgame.js`). When a game unlocks (a boss won, or a round's end), the next stage map or round end the kid sees opens with its crate: about 2 s, the robot excited, the game's icon flying to the shelf of game icons under the stage map's picture; a tap skips it. The player's first round of a game with a demo (the screw puzzle; the runner, B-241; the sorting bins, B-259; the runner's letters mode, B-263) shows it on its first word with the ghost mitten (on the screw puzzle, B-248, its round serves first a word with 4 or more letters to place, and the mitten taps a plain bolt, the word's first letter, a later letter of the word, which goes to the tray, and then the next letter, which goes in as the tray's letter snaps in after it, then lets the kid go on; no tap of the mitten fills the word's last slot, so on a word with fewer letters to place it stops sooner and the kid's tap finishes it; on the runner the first row waits at the track's right edge while it taps the right gate's sign, until the kid taps a lane, and the robot points at that gate; on the sorting bins it carries a ghost of the first card into the right bin, on a loop, until the kid drops the card into a bin or taps one, and the robot points at that bin; on the runner's letters mode its first word's first two letter rows each wait at the track's right edge while it taps the right letter's block, until the kid taps a lane, and the robot points at that gate; from the third row on they roll), and that word's first wrong pass or drop costs no bulb (on the screw puzzle its first letter in the tray does not cost the word its sticker). Each is kept once per player (`flip.newgame.v1`); a player who had the game before B-237 gets both once, and one who played the runner before B-241 gets its demo once.
 
 ## Repetition and stickers
