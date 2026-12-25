@@ -51,7 +51,10 @@
 // word's first row waits for the kid's first tap while it shows the lane,
 // onTuned, B-241; on the sorting bins it carries a ghost of the card into
 // the right bin until the kid's first drop, whose first wrong one costs no
-// bulb, onBin, B-259).
+// bulb, onBin, B-259; on the runner's letters mode the word's first
+// LETTERS.demoRows rows each wait for the kid's tap while it shows the
+// right letter's lane, onTuned and lettersNext, its first wrong pass free,
+// letterPass, B-263).
 // The days played (BACKLOG B-250, daily.js): a round reaching its end or
 // a boss ending (won or lost) marks today played, for the streak and the
 // day's box (state.daily). The day's box on the theme screen (BACKLOG
@@ -460,9 +463,9 @@ async function startRound({ name, dataUrl }, chosen = null) {
     if (game === 'sort' && !files) game = CLASSIC;
     recordGame(game);
     // The player's first round of a new game with a demo (BACKLOG B-237,
-    // B-241, B-259; newgame.js needsDemo: the screw puzzle, the runner, the
-    // sorting bins): its first word is the game's demo (coach.js
-    // demoCoach).
+    // B-241, B-259, B-263; newgame.js needsDemo: the screw puzzle, the
+    // runner, the sorting bins, the runner's letters mode): its first word
+    // is the game's demo (coach.js demoCoach).
     const demo = !tutorial && needsDemo(state.newgame, game);
     // The screw puzzle's demo round (BACKLOG B-248, DECISIONS 2026-12-19)
     // serves first a word with at least 4 letters to place (screw.js
@@ -897,11 +900,11 @@ function lettersPlayWord(entry, stage, { lane } = {}) {
 // as its last letter in its slot. Another letter he was steered into is
 // classic's wrong check: one of the round's bulbs off (bulbs.js
 // afterCheck; none on the tutorial word, nor on a new game's demo word's
-// first wrong pass, newgame.js freeMiss), the word's own misses one more,
-// its result written as not correct (settle), nothing placed; its second
-// miss brings his hint, the right letter's block glowing on every row
-// until it is caught (letterrun.js hintLetter, in the same setState), its
-// third, or the round's last bulb gone, reveals it (letterrun.js
+// first wrong pass, newgame.js freeMiss, BACKLOG B-263), the word's own
+// misses one more, its result written as not correct (settle), nothing
+// placed; its second miss brings his hint, the right letter's block
+// glowing on every row until it is caught (letterrun.js hintLetter, in the
+// same setState), its third, or the round's last bulb gone, reveals it (letterrun.js
 // revealLetters: he takes the right lane himself and the word's empty
 // slots fill; the round then ends after it, onNext). Nobody steering at a
 // wrong letter: nothing is counted. `lastPass` keeps the row, the lane of
@@ -955,10 +958,15 @@ function letterGap(current) {
 // wrong pass the same letters, the lanes shuffled, rolling at once; after a
 // row nobody steered the same letters waiting at the right edge for a tap,
 // unless the kid tapped a lane since (`steered`): then they roll at once
-// too, so that tap is not lost (as runNext).
+// too, so that tap is not lost (as runNext). On a new game's demo word
+// (BACKLOG B-263, state.demo) each of its first LETTERS.demoRows rows waits
+// at the right edge for the kid's tap, whatever the row before did, while
+// coach.js's mitten taps the right letter's block (lettersCoach) and he
+// points at it (the first one from onTuned); the rows after it roll.
 function lettersNext() {
     const { current } = state;
-    const next = letterNext(current, performance.now(), Math.random, { wait: !caughtRow(current) && !current.steered });
+    const demo = !!state.demo && current.row.seq < LETTERS.demoRows;
+    const next = letterNext(current, performance.now(), Math.random, { wait: demo || (!caughtRow(current) && !current.steered) });
     if (next !== current) setState({ current: next });
 }
 
@@ -1405,7 +1413,9 @@ function onTuned() {
     // shows at the right edge now and rolls RUN.leadMs later; on a new
     // game's demo word (BACKLOG B-241, state.demo) it waits there until the
     // kid taps a lane (onLane, runner.js steer), while coach.js's mitten
-    // taps the right gate's lane (runnerCoach) and he points at it
+    // taps the right gate's lane (runnerCoach; on a letters word the right
+    // letter's block, lettersCoach, B-263, whose next rows lettersNext
+    // makes wait too) and he points at it
     const { current } = state;
     const started = current.row ? startRow(current, performance.now() + RUN.leadMs, { wait: !!state.demo }) : current;
     setState(started === current ? { tuned: true } : { tuned: true, current: started });
@@ -1997,7 +2007,9 @@ function onCrateSkip() {
 // its mitten only shows the kid the lane to tap, and the kid's own tap
 // moves him and starts the row; coach.js never calls onTap there), nor do
 // the sorting bins (B-259: its mitten only shows the card's ghost going
-// into the right bin; the kid's own drop sorts the card).
+// into the right bin; the kid's own drop sorts the card), nor the runner's
+// letters mode (B-263: as the runner's, one tap would catch the letter for
+// the kid).
 const DEMO_TAPS = { screw: (step) => tap('bolt', step.bolt) };
 
 // The demo's mitten taps its step (coach.js renderCoach): the round's game
@@ -2219,7 +2231,7 @@ subscribe(renderFeedback);    // after the card render: keys off its DOM (and th
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture
 subscribe((s) => renderPicture(s, winSound));   // after the TV: the picture's life once it has locked (BACKLOG B-221), its win (B-222; a word's own, B-228) and the win's sounds
 subscribe(renderControls);
-subscribe((s) => renderCoach(s, onDemoTap));   // after the card, the controls and the track: the ghost mitten finds the tiles, slots and dome (and a new game's demo: its bolts, B-237; the right gate's sign, B-241; the card and the right bin, after the card's slide, B-259; the first time, the day's box and the lab's bench, found 200 ms after their screen shows, B-255)
+subscribe((s) => renderCoach(s, onDemoTap));   // after the card, the controls and the track: the ghost mitten finds the tiles, slots and dome (and a new game's demo: its bolts, B-237; the right gate's sign, B-241, or letter block, B-263; the card and the right bin, after the card's slide, B-259; the first time, the day's box and the lab's bench, found 200 ms after their screen shows, B-255)
 subscribe((s) => renderRobot(s, peekLine));   // his idle peeks whisper (audio.js, B-224)
 subscribe(armPress);          // his press nudge, a while after every slot is filled (B-226)
 subscribe(armRun);            // the runner's rows: each one's pass and the next one (B-239; the letters mode's too, B-261)
