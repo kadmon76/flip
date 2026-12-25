@@ -5827,11 +5827,13 @@ body:is([data-game="runner"], [data-game="letters"]) .letter-boxes {
    brass rods, in the lane's middle, never closer to the bar's top than the
    sign's 9px. Its contact shadow is the block's own, so the gate's drop
    shadow goes to the posts, the bar and the rods. Its classes are the
-   signs' (signsOf, plain motion, BACKLOG B-262 adds the feel): the caught
-   one's bar teal, its block gone (the letter is in its slot); a wrong one
-   red, flashing, then flipping up; nobody steered, the block in his lane
-   flips up; the hinted one an amber ring and glow, pulsing as the sign's;
-   the revealed one amber, flipping up as he passes it. */
+   signs' (signsOf; the feel's one-shots are runnerfx.js's, BACKLOG B-262):
+   the caught one's bar teal, its block gone (a copy of it flies into its
+   slot) and its empty rods flipping up as a sign does; a wrong one red,
+   flashing, then flipping up; nobody steered, the block in his lane flips
+   up; the hinted one an amber ring and glow, pulsing as the sign's; the
+   revealed one amber (its block leaves as he passes it, runnerfx.js), its
+   rods flipping up then. */
 .runner-gate.is-letter {
     filter: none;
 }
@@ -5887,6 +5889,31 @@ body:is([data-game="runner"], [data-game="letters"]) .letter-boxes {
 
 .runner-gate.is-letter.is-right .gate-block {
     visibility: hidden;
+}
+
+/* the caught (or revealed) letter's gate flips up empty: its rods swing up
+   to the bar, as a sign flips, TRACK.rightFlipAt after he reached it
+   (--run-right), on the reveal as he passes it (--run-reveal; BACKLOG
+   B-262) */
+.runner-gate.is-letter.is-right .gate-hang,
+.runner-gate.is-letter.is-revealed .gate-hang {
+    transform-origin: 50% 0;
+    animation: runner-flip var(--run-flip, 200ms) ease-in var(--run-right, 80ms) both;
+}
+
+.runner-gate.is-letter.is-revealed .gate-hang {
+    animation-delay: var(--run-reveal, 740ms);
+}
+
+/* the bar's flash on a letter gate (runnerfx.js's run-burst, BACKLOG B-262:
+   teal as a letter is caught, amber on the reveal): over the bar, not the
+   sign's place */
+.runner-gate.is-letter .run-burst {
+    left: -2px;
+    right: -2px;
+    top: 0;
+    bottom: auto;
+    height: 6px;
 }
 
 .runner-gate.is-letter.is-hint .gate-block {
@@ -6070,6 +6097,46 @@ body:is([data-game="runner"], [data-game="letters"]) #screen-play .run-puffs {
     pointer-events: none;
 }
 
+/* a letters word's letter flying from its gate into its slot (BACKLOG
+   B-262): hidden until it sets off (its animation fills forwards only);
+   the reveal's in the revealed block's amber */
+.run-letter.run-catch {
+    opacity: 0;
+}
+
+.run-letter.is-amber {
+    background: var(--amber);
+    box-shadow:
+        inset -2px -3px 0 var(--amber-deep),
+        inset 1px 1px 0 var(--amber-hi),
+        0 0 12px 3px var(--glow-amber);
+}
+
+/* while a caught letter flies to its slot (BACKLOG B-262, runnerfx.js:
+   `run-await` on the slot, `run-catching` on the rail) the slot keeps the
+   next slot's amber ring, steady (it opens for the block), and the ring of
+   the slot after it waits until the block lands */
+.letter-box.run-await::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: 8px;
+    box-shadow: 0 0 0 2px var(--amber), 0 0 10px 3px var(--glow-amber);
+    pointer-events: none;
+}
+
+#letter-boxes.run-catching .letter-box.is-next:not(.run-await)::after {
+    visibility: hidden;
+}
+
+/* the word spelled (BACKLOG B-262): the ring of sparks round its last slot,
+   over the rail (runnerfx.js places it on the slot) */
+.run-burst.run-ring {
+    right: auto;
+    bottom: auto;
+    z-index: 30;
+}
+
 /* While runnerfx.js has anything in flight (a `runner-temp` in the scene),
    the play screen clips it, as the screw puzzle's (B-236), so nothing can
    widen or lengthen the page. */
@@ -6115,9 +6182,21 @@ body:is([data-game="runner"], [data-game="letters"]) #screen-play .run-puffs {
         animation: runner-fade var(--run-flip, 200ms) ease-in var(--run-hold, 360ms) both;
     }
 
-    /* the letters mode's blocks (BACKLOG B-261) fade out as the signs do */
+    /* the letters mode's blocks (BACKLOG B-261) fade out as the signs do;
+       a caught one at once, as its letter fades into its slot, and the
+       empty rods fade where they would flip (BACKLOG B-262) */
     .runner-gate.is-letter.is-revealed .gate-block {
         animation: runner-fade var(--run-flip, 200ms) ease-in var(--run-reveal, 740ms) both;
+    }
+
+    .runner-gate.is-letter.is-right .gate-block {
+        visibility: visible;
+        animation: runner-fade var(--run-flip, 200ms) ease-in both;
+    }
+
+    .runner-gate.is-letter.is-right .gate-hang,
+    .runner-gate.is-letter.is-revealed .gate-hang {
+        animation-name: runner-fade;
     }
 
     .runner-gate.is-letter.is-wrong .gate-block,

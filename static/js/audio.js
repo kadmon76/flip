@@ -84,8 +84,11 @@
 //     (RUNNER_SFX: a short whoosh on a lane change, a bright click as a
 //     right sign flips up, a hollow clang on a wrong bump (its bulb's
 //     fizzle is the lab's, B-246), a dull thud on a bump nobody steered, a
-//     rising whirr as the reveal steers him), through one gain of
-//     RUNNER_GAIN, quieter than his voice; runnerfx.js plays each
+//     rising whirr as the reveal steers him; in the letters mode, B-262,
+//     the click a major-scale step higher for each letter caught on the
+//     word, up to an octave, catchSteps, and the lab's clack as each
+//     caught letter lands in its slot), through one gain of RUNNER_GAIN,
+//     quieter than his voice; runnerfx.js plays each
 //     transition's at the times its motion has (runnerSound, its schedule:
 //     fxPlan's `sounds`). The win's chime still comes with the TV's win
 //     (winSound);
@@ -649,21 +652,27 @@ export const CRATE_SFX = {
 //   whoosh  a lane change: the boss's whoosh (a band of noise sweeping up)
 //           cut to the slide's length, `dur` s
 //   click   a right sign flipping up: a tick of bright noise and a short
-//           triangle ping gliding up
+//           triangle ping gliding up; `steps` semitones higher (the letters
+//           mode's catches, BACKLOG B-262: catchSteps)
 //   clang   a wrong bump: a hollow ring of three low metal partials and a
 //           knock (its low buzz, the boss's, is gone since B-246: the bulb
 //           it costs fizzles, LAB_SFX)
 //   thud    a bump nobody steered: a dull low knock, no ring
 //   whirr   the reveal steering him: the word wins' whirr (a sawtooth and a
 //           sine gliding up), `dur` s
+//   clack   a caught letter landing in its slot (the letters mode, BACKLOG
+//           B-262): the lab's clack of a block into a slot (LAB_SFX, B-246),
+//           at `pitch` (labPitch, at random, unless given)
 // RUNNER_GAIN is under SFX_GAIN (0.55), as the screw puzzle's, so the
-// runner stays quiet next to his voice.
+// runner stays quiet next to his voice (and as LAB_GAIN, so the clack is
+// as loud as a placed block's).
 export const RUNNER_GAIN = 0.35;
 export const RUNNER_SFX = {
     whoosh(k, t, dur = 0.18) { k.noise(t, { dur, peak: 0.22, f: 500, f1: 2600, q: 1.6 }); },
-    click(k, t) {
+    click(k, t, steps = 0) {
+        const up = 2 ** ((Number.isFinite(steps) ? steps : 0) / 12);
         k.noise(t, { dur: 0.018, peak: 0.2, type: 'highpass', f: 3800 });
-        k.tone(t, { type: 'triangle', f0: 1900, f1: 2500, dur: 0.06, peak: 0.14, a: 0.002 });
+        k.tone(t, { type: 'triangle', f0: 1900 * up, f1: 2500 * up, dur: 0.06, peak: 0.14, a: 0.002 });
     },
     clang(k, t) {
         for (const [f, p] of [[196, 0.22], [415, 0.12], [740, 0.06]]) k.tone(t, { type: 'sine', f0: f, f1: f * 0.96, dur: 0.42, peak: p, a: 0.003 });
@@ -674,7 +683,20 @@ export const RUNNER_SFX = {
         k.noise(t, { dur: 0.05, peak: 0.12, type: 'lowpass', f: 500 });
     },
     whirr(k, t, dur = 0.3) { SFX.whirr(k, t, dur); },
+    clack(k, t, pitch = labPitch()) { LAB_SFX.clack(k, t, pitch); },
 };
+
+// The click's steps for the letters mode's catches (BACKLOG B-262; pure):
+// the semitones over the first catch's click for the `caught`-th letter
+// caught on the word (the first is 1), one step of the major scale per
+// letter (CATCH_SCALE: 0, 2, 4, 5, 7, 9, 11, 12), up to an octave, then
+// held there; anything that is not a count of 1 or more reads as the
+// first. The run's pitch rises as the kid spells; each word starts low.
+export const CATCH_SCALE = [0, 2, 4, 5, 7, 9, 11, 12];
+export function catchSteps(caught) {
+    const n = Number.isFinite(caught) && caught >= 1 ? Math.floor(caught) : 1;
+    return CATCH_SCALE[Math.min(n, CATCH_SCALE.length) - 1];
+}
 
 // --- The sorting bins' sounds (BACKLOG B-258) ---
 

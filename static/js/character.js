@@ -1044,8 +1044,9 @@ export const MOMENTS = {
     // caught, the word not spelled yet (the last one is Correct): as Bolt
     // placed, his rest pose and a glance, here up at the rail (the slot it
     // went into is over him and to his right, the rail above the track),
-    // then ahead. Poses only: no line, no clip (B-262 times it to the
-    // block's landing; the clack as it lands is its motion's sound).
+    // as the block lands there (B-262: waitFor, the catch's flight and
+    // seat), then ahead at 0.6 s. Poses only: no line, no clip (the clack
+    // as it lands is its motion's sound, runnerfx.js).
     letterCaught: {
         steps: [
             { at: 0, sink: 0, head: -5, eyes: 'idle', brows: 'calm', hands: 'rest', look: [12, -22] },
@@ -1926,6 +1927,16 @@ export function blockEntered(before, after) {
     return after.split(',').some((id, i) => id !== '-' && id !== '' && id !== was[i]);
 }
 
+// Seconds from a letter caught in the runner's letters mode (BACKLOG
+// B-262) until its block has landed in its slot, when his letterCaught
+// glances up at it: its flight (motion.js flyIn) and its seat (snap), or
+// its fade under `reduced` motion (flyIn's); runnerfx.js catchLands in
+// ms, from the same numbers.
+export function catchLands(reduced = false) {
+    if (reduced) return motionFor('flyIn', true).fade;
+    return motionFor('flyIn', false).duration + motionFor('snap', false).duration;
+}
+
 // Seconds after a boost (between snapshots `prev` and `now`, BACKLOG
 // B-219) until what it did has landed, when his boostGiven starts:
 // feedback.js's motion, from motion.js's numbers. A boost's letter (its
@@ -2056,7 +2067,8 @@ export function picksFor(moments, now, prev = null) {
 const withWin = (m) => !!(MOMENTS[m] && MOMENTS[m].win);
 
 // Seconds from the state change until `moments` start (his steps and his
-// line): a boost's moment waits for what it did to land (boostLands); a
+// line): a boost's moment waits for what it did to land (boostLands), a
+// letter caught for its block to land in its slot (catchLands); a
 // correct check's for the TV's win to end (BACKLOG B-227: WIN_MS, under
 // reduced motion too, whose pulse lasts as long); the others start at
 // once. (The round end's line also waits for its fanfare, audio.js
@@ -2064,6 +2076,9 @@ const withWin = (m) => !!(MOMENTS[m] && MOMENTS[m].win);
 // B-243: menuStarts.)
 export function waitFor(moments, prev, now, reduced = false) {
     if (moments.includes('boostGiven')) return boostLands(prev, now, reduced);
+    // a letter caught in the letters mode (BACKLOG B-262): his glance up at
+    // its slot comes as its block lands there (catchLands)
+    if (moments.includes('letterCaught')) return catchLands(reduced);
     // the day's box's line waits for its gift to rise (BACKLOG B-254,
     // MOMENTS' `sayAt`)
     const at = moments.map((m) => (MOMENTS[m] && MOMENTS[m].sayAt) || 0);

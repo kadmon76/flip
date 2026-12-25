@@ -1989,3 +1989,4 @@ Planned by Claude on 2026-12-25 (ROADMAP.md). M9, the music machine, comes first
 - Boss screen: clip `#screen-play` (or the boss's fx box) while the entrance, a pair's zap and the burst play; the page's scroll size reaches 375x777 at 360x740 (B-241's measure).
 - Screw puzzle on short phones: size the board's rows (and the round's words) from the bench's height at round start, so a one-row round does not pan at 360x640 (B-248 pans 89–100px there to keep 48px bolt sites).
 - Sorting bins: a wrong tap's bulb fizzle and the robot's Wrong check look come at the tap, 420 ms before the card dips into the bin (B-258 kept B-257's timing); time them to the dip.
+- Runner gates mode: the right sign's ring of sparks (runnerfx.js `sparks`, B-240) uses `fill: 'both'` with its 80 ms delay, so its sparks stand on the sign before they burst; switch it to `'forwards'` (the sparks are already `opacity: 0` in game.css; B-262 review).

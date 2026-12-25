@@ -41,9 +41,10 @@
 // cream clay letter block (the bench's block look, TRACK.block px, Andika
 // Bold, ink) hanging from the brass bar on two short brass rods, the gate
 // as narrow as the block allows (letterGateWidth); its classes are the
-// signs' (signsOf): the caught one's bar teal and its block gone (the
-// letter is in its slot now), a wrong one red, the hinted one glowing
-// amber, the revealed one amber.
+// signs' (signsOf): the caught one's bar teal and its block gone (a copy
+// of it flies into its slot and its rods flip up empty, runnerfx.js,
+// B-262), a wrong one red, the hinted one glowing amber, the revealed one
+// amber.
 
 import { RUN, rowAt, rowMs } from './runner.js';
 
