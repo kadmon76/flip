@@ -1743,6 +1743,200 @@ Planned by Claude on 2026-12-24 (ROADMAP.md). M9, the music machine, comes first
     - `letters-demo-2.png`: the first letter in its slot, the second row waiting with the mitten on it.
     - Checklist passes.
 
+## M8e — Merge sorting (ROADMAP.md)
+Planned by Claude on 2026-12-25 (ROADMAP.md). M9, the music machine, comes first in the roadmap's order, but it still waits for its carousel mock and sounds (issue #131). M8a, M8b, M10, M11, M8c and M8d are in the backlog (M8d's B-262 and B-263 are still open). The next milestone of ROADMAP's "Later" is the other three theme machines, but they are M9's engine with a new look and new sounds, so they wait with M9, and issue #164 asks for their mocks and sounds. So this is merge sorting, the game M8's table opens with the long stage: "same-theme word cards merge into crates, crates into the full bin", reading for meaning, on the player's solved words across themes. It is the last game of M8's table and serves the roadmap's first goal, variety. Like the sorting bins, it is a recognition game (`spelling: false`): its words earn gears, bulbs and stars as in any round, but they do not count toward clearing a stage and earn no sticker (B-233). Everything is drawn and made in code, and it reuses the sorting bins' card, crate and sounds. No content, no asset, no new dependency. Values marked "starting value" go in DECISIONS; the human tunes them after playtests.
+
+**The game.** The play scene stays: the TV, the plate with the bulbs and the counter, the rail (empty: there are no slots), and the console with the robot behind it, the speaker and the dome.
+- **The board** fills the bench's place. It has five places: two rows of two over the robot's head, and a fifth at the bottom right, beside his head. His corner at the bottom left stays empty, so at rest nothing covers him (as the screw board's corner, B-248).
+- **The cards:** the round's five words, each on a card in the sorting card's look (a cream enamel sign 46px tall, a brass border, two rivets, the word in Andika Bold, `--ink`), dealt at random into the five places. Three come from the round's theme and two from another theme. There are no pictures: the TV is off until a word is answered, because a picture would give the theme away.
+- **Merging:** the kid drags a card onto another card of the same theme, and they join.
+  - Two cards make a crate: an open wooden crate (the sorting bin's wood and brass corners, no label), both cards standing in it, the newest in front and the other raised behind it, so both words show.
+  - A crate is dragged like a card. A card dropped on a crate of its theme joins it, and so does a crate dropped on a card.
+  - A pile that holds every card of its theme on the board (3 for the round's theme, 2 for the other) is **the full bin**: its label plate comes on with its theme's picture (the theme card's, as the sorting bins' labels), its lamp lights teal, and it takes no more drags.
+  - A pile let go anywhere else slides back to its place, and that counts as nothing.
+- **A right join answers** each card in it that had no answer yet: the dragged card, or the card a crate was dropped on, and on two loose cards both.
+  - The TV tunes in to the answered word's picture (on two loose cards, the dragged one's). At the lock the word is correct: the TV's win, the robot's Correct moment (he says the word, and on two loose cards the other card's word after it) and the gears.
+  - The board stays live: the kid can join again at once, and a new answer cuts what is playing, as a new word does.
+- **A wrong join** (another theme): the dragged pile springs back to its place, and both piles flash red. It is a wrong check, as in classic (bulbs.js `afterCheck`): one bulb off, and one miss for the loose card in it (the dragged one when both are loose). Two crates, or a crate dropped on a full bin, cost the bulb only: their words are answered already.
+  - On a card's second miss it glows amber with a pile of its theme (his hint), and the robot points at that pile.
+  - On its third miss, or when the round's last bulb goes off, the card flies onto that pile by itself and its word is revealed (missed). When the last bulb goes off the board stops, and the cards not joined yet are words not reached (B-231): they get no result.
+- **Hearing:** a tap on a card or a crate says its front card's word, the way the speaker plays the word. The speaker plays the word on the TV (it shows its cap before the first answer). This keeps PROGRESSION.md "Principles": the word is always hearable.
+- There is no lever (it is hidden), no check press and no boosts (the boost button is disabled). The dome stays unlit while the board plays. It is "next" once both bins are full, or once the round's last bulb has gone off, and that press ends the round.
+- The robot's Picture shown moment and its Hebrew guess are left out, as in the sorting bins: the TV comes on only with an answer, and that lock brings Correct.
+
+**Its words.**
+- A theme can play when it has a sorting bin (sort.js `binThemes`: at least 3 solved words that its data still has). The game plays only with at least 2 such themes, as the sorting bins do; until then games.js `playable` leaves it out.
+- Its crate (B-237) comes once the game is both unlocked (the long stage open in any theme) and playable.
+- A merge round needs the round's theme among those themes. When it is not, that round is classic, as a sorting round falls back.
+- The round's five cards: 3 random solved words of the round's theme, and 2 of one other such theme, picked at random. No word comes twice.
+- A word joined wrong is a miss of its own theme (missed.js by the result's `theme`, as the sorting bins'). A word joined right stays missed if it was (B-233).
+- There is no struggle swap: the cards are words the kid has already spelled.
+
+### B-264 Merge sorting: the board, the piles and the joins (pure)
+- why: the game's logic, tested on its own before any screen (ROADMAP "Later": merge sorting; M8's table), as the sorting bins' (B-256) and the letters mode's (B-260) were.
+- acceptance:
+  - New pure module `merge.js` (no DOM, no storage, no module state). It imports sort.js `binThemes` and `SORT`. `MERGE` is one table of starting values, logged in DECISIONS: `cards` [3, 2] (the round's theme's cards, then the other theme's) and `size` 5 (their sum; the board's places).
+  - `mergeRound(progress, themes, theme, rand)` returns `{ themes: [theme, other], words: [{ word, theme }] }`, or null when sort.js `binThemes` has fewer than 2 themes or `theme` is not among them.
+    - `other` is a random one of the other bin themes.
+    - The words are `cards[0]` random solved words of `theme` and `cards[1]` of `other`, only words the theme's `words` still has, then shuffled. No word comes twice. The same `rand` gives the same round.
+  - `makeBoard(words)` returns the round's board, `state.round.board`: `{ piles, misses, hint, answered, over }`.
+    - `piles`: one `{ id, theme, cards: [word], place, full }` per word, in place `i` for word `i` (the view maps the places, B-265). `full` is true for a pile that holds every card of its theme on the board.
+    - `misses`: per word, its own wrong joins. `hint`: the word whose hint shows, or null. `answered`: the words answered so far, in order. `over`: true once the board takes no more joins.
+  - Pure helpers: `pileAt(board, place)`, `fullOf(board, pile)`, `done(board)` (every pile full), `partnerOf(board, word)` (the pile of the word's theme it should join: the biggest one other than its own, ties the lower place) and `roundEnds(board, lives)` (done, or no bulb left).
+  - Transitions, each returning a new board and never changing the one given:
+    - `join(board, from, to)` returns `{ kind: 'right' | 'wrong' | 'none', board, answered, missed, full }`.
+      - `none`: `from` is `to`, either place is empty, `from` holds a full bin, or the board is `over`. Nothing changes.
+      - `right` (the same theme): the piles become one in place `to` (the target's cards, then the dragged pile's, so the dragged pile's newest card is in front), and place `from` empties. `answered` lists the cards of the two piles that were loose (the dragged one first), and they join `board.answered`. `full` is true when the pile is now its theme's full bin. A join of the hinted card clears `hint`.
+      - `wrong` (another theme): no pile moves. `missed` is the dragged pile's card when it is loose, else the target's when it is loose, else null; its `misses` count one more.
+    - `hintOn(board, word)`: `hint` is the word.
+    - `revealOf(board, word)`: as a right join of the word's pile onto `partnerOf(board, word)`, returning `{ board, answered }`.
+    - `stop(board)`: `over` true.
+  - `mergeWord(entry, theme, newId, { pair, status })`: the word on the TV as `state.current`. It has every field of round.js `makeWord`'s that shared code reads (as sort.js `sortWord`: an empty `tray`, `placed` slots that never fill, `misses`, `filledOnce`, boosts, the B-231 fields). It adds `merge: true`, `theme`, `held` false, `pair` (the other word a two-card join answered, or null) and its `status`.
+  - `mergeWait(newId)`: the waiting turn before the board's first answer: `merge: true`, `held` true, no word.
+  - Tests through `node` (`MergeTests`):
+    - `mergeRound` over 50 seeds on stand-in progress: null below 2 bin themes and when the round's theme has none; otherwise 5 different solved words, 3 of the round's theme and 2 of one other; the same seed gives the same round;
+    - over 50 seeds, every order of right joins of each theme's piles ends `done`, with two full piles, every word answered exactly once;
+    - `full` at 3 and at 2; a full bin dragged is `none`;
+    - `join` per kind, and `wrong`'s `missed` in each case (two loose cards, a crate on a card, a card on a crate, two crates, a crate on a full bin);
+    - `partnerOf`, `hintOn` cleared by the hinted card's join, `revealOf` (its `answered` with a loose partner);
+    - `stop` and `roundEnds`;
+    - the word's shape against `makeWord`'s and `sortWord`'s;
+    - no transition changes the board it is given; purity; nothing imports `merge.js` yet;
+    - games.js `playable` on a stand-in merge row (`minThemes` 2, `perTheme` 3) agrees with `binThemes(p, themes).length >= 2`.
+  - Docs: PROGRESSION.md "Games" gets "**Merge sorting**" (the rules as in M8e above, with `MERGE`). CLAUDE.md gets a `merge.js` bullet.
+  - No screen change: screenshots are not needed beyond the checklist's `play-empty.png`, unchanged.
+
+### B-265 Merge sorting on the play screen
+- why: the kid plays it (ROADMAP "Later": merge sorting; M8's table, the long stage's game).
+- needs: B-264.
+- acceptance:
+  - **The table.**
+    - games.js `GAMES` gets `{ id: 'merge', unlockStage: 'long', spelling: false, words: 'solved', minWords: 5, minThemes: 2, perTheme: 3 }` (`minThemes` and `perTheme` are sort.js `SORT`'s, `minWords` `MERGE.size`), and `NO_BOOSTS` gets `'merge'`.
+    - `pickGame` needs no change: merge sorting is one more recognition game (`RECOGNITION_SHARE`, one of them at random, never two recognition rounds in a row).
+    - newgame.js `newGames` and `nextGame` already count a game only once it is playable (B-257); a test checks it for `'merge'`.
+    - The merge icon for the shelf and the crate, drawn in code (gameicons.js `ICONS.merge`): two blank cream cards, each with three ink dashes, tilted toward each other over a small open wooden crate with brass corners; no letters.
+  - **The round.** main.js `startRound`, on `'merge'`:
+    - calls merge.js `mergeRound(state.progress, state.themes, name, Math.random)`; null plays classic;
+    - fetches the other theme's data and wins files as a sorting round's are (main.js `sortFiles`), so `state.data` and `state.wins` hold every card's entry; a file that cannot be fetched plays classic;
+    - progress.js `record` and keys.js read the round's theme's own data (`round.themeData`), as in a sorting round;
+    - `round.board` is `makeBoard`'s, and `current` is `mergeWait`'s.
+  - **The slot.** main.js `PLAYS.merge`:
+    - Its taps: `join` (a pile let go over another pile's place), `card` (a tap on a card or a crate: its front card's word, played as the speaker plays the word, the speaker lit meanwhile), `speak` (the word on the TV), and `dome` (as next only).
+    - It has `keepsWords` (no struggle swap) and `over` (merge.js `roundEnds`, in place of bulbs.js `roundOver`).
+    - **A right join:** the board in state at once, the answered words' results through `settle` (each with its `theme`, in `round.results` in the order the words are answered; clean when the word had no miss; `counts: false` from games.js `resultOf`, so gears but no sticker), and `current` the TV's word (`mergeWord` of the first answered word, with `pair`). The TV tunes in, and its lock brings the Correct moment and the cogs. `round.index` counts the words answered, and the plate's counter shows it over 5.
+    - **A wrong join:** the path of classic's wrong check (bulbs.js `afterCheck`, `missKind` on the missed card's `misses`), in the same setState: `hintOn` on its second miss, `revealOf` on its third or on the last bulb (the TV tunes in to the revealed word, its result revealed at once), and `stop` on the last bulb. A wrong join with no loose card costs the bulb only, and on the last bulb it stops the board with nothing to reveal.
+    - The dome is `next` once the board is `done` or stopped; its press ends the round through `onNext`. The words not joined get no result (B-231), unlike the screw puzzle's.
+    - missed.js records each result under its own `theme` (B-257's `byTheme`).
+  - **The TV.** While `current.held`, the TV is off (the lab screen's dark screen), as in a sorting round. tv.js plays the tune-in on each new answered word. audio.js `holdsPools` does not hold the pools for a held word. `wordFetches` asks for each card's clip under its own theme as the board is dealt (no Hebrew guess).
+  - **His voice.** On a two-card join's Correct he says the TV's word, then `pair`'s (both the words' own clips, as his voice) and no line after them. Otherwise Correct plays as ever.
+  - **The screen.** New `mergeview.js` (a subscriber, DOM cache only). New id: `merge-board` (DECISIONS; CLAUDE.md's list of ids). game.css on `body[data-game="merge"]` hides the bench's blocks and the lever and shows the board. card.js shows no slots on a merge word.
+    - **The places** (starting values, `MERGEVIEW`): the board fills the bench's box from the rail's bottom to the console's top, 8px in from its sides. Two columns split its width (about 156px each at 360). Rows 1 and 2 share the height above the robot's head (the left column's bottom at least 82px over the bench's bottom, the sorting bins' `clear`). The fifth place is the right column's bottom, down to the bench's bottom. A pile stands on its place's bottom line, centred.
+    - **A card:** the sorting card's look (sortview.js), as wide as its place less 8px, its word at sortview.js `cardFit`'s size for that width (26px down to 20px).
+    - **A crate:** an open wooden crate (sortview.js's bin drawing: its back, the cards standing in it, its front), as wide as the card, its front 24px tall. Its cards stand in it, the newest in front, each one before it raised 24px behind it, so every word shows. Its lamp sits on its top right corner: dark; teal after a right join; red after a wrong one until the next join; amber with the hint, pulsing on the dome's 1.2 s.
+    - **The full bin:** the crate with its cream label plate on its front holding its theme's picture (the theme card's `image`, 34px, rounded, as a sorting bin's label), its lamp teal. Its cards stand deeper in it, only their tops showing.
+    - **The hint:** the hinted card and its partner pile glow amber (`--glow-amber`), pulsing together on the dome's 1.2 s.
+    - Each pile is a GSAP Draggable (not a full bin), as drag.js's blocks are: picked up at 1.08 with the shadow (120 ms), the robot's eyes on it (character.js `followBlock`). While it is held over another pile's place, that pile lifts 3px with a cream edge glow (a drop cue that judges nothing). Let go with its centre over another pile's place, it calls `taps.onJoin(from, to)` (main.js `tap('join', ...)`); anywhere else it slides back to its place (200 ms). A press with no move is a tap: `taps.onCard(place)`. The drop rule `placeAt(x, y, places)` is pure and tested.
+    - A wrong join's piles stay in their places. A right join's pile shows in the target's place, and the dragged pile's place empties.
+    - Plain motion only in this item: piles show in their places, the lamps, the label and the glows by class, the slide back and the pick-up. B-266 adds the feel.
+    - At 360x640 the rows shrink to the cards' least (a crate's back card raised 18px), and the page pans there no more than classic's 9–10 letter words do (93px; DESIGN checklist, B-248).
+  - **The robot.** character.js `GAME_MOMENTS.merge` plays classic's moments where they mean the same: round start, a wrong check, his second-miss peek, the reveal, correct, 3 in a row, kid idle and wake, and the dome nudge.
+    - Left out: Picture shown (and its Hebrew guess), Block placed, All slots filled and the press nudge.
+    - On the hint, after his peek, he points at the partner pile (`mergeHint`: happy, eyebrows up, a small pop, his eyes and a pointing mitten on it, as Bin hint; rest at 1.6 s). A table per place (`MERGE_AIM`, as `BIN_AIM`) aims his finger within 15° of the pile's centre at 360x740 and 360x640, and a test places the finger.
+    - No new lines.
+  - The pick follows B-233: a recognition round 1 in 4, never two in a row, the runner, the bins or merge sorting at random among the recognition games the player has; from the long stage on, once playable. The tutorial word stays classic.
+  - Tests through `node`:
+    - `GAMES` (merge at `'long'`, `'solved'`, its numbers) and `NO_BOOSTS`;
+    - `newGames` and `nextGame` wait until it is playable;
+    - `PLAYS.merge` and `GAME_MOMENTS.merge` are wired;
+    - `startRound` on merge: the board, the merged data, classic when the round's theme has no bin;
+    - a right join: the results with `counts: false`, their `theme` and their gears, no sticker, two results on two loose cards, `current` the dragged card's word with `pair`;
+    - a wrong join costs a bulb and the loose card's miss; two crates cost the bulb only; the second miss brings the hint; the third brings the reveal; the last bulb brings the reveal, stops the board, and the dome's press ends the round with no results for the cards not joined;
+    - the dome is `next` once both bins are full, and not before;
+    - missed.js records by theme; progress.js reads the round's own data;
+    - `placeAt`, and the places at 360 and 480 wide (inside the bench's box, the left column's bottom clear of his head);
+    - `MERGE_AIM`'s finger within 15° at 360x740 and 360x640;
+    - the subscriber with a stand-in DOM: one pile per board pile, in its place; a crate with both words; a full bin with its label; nothing rebuilt on a re-render.
+  - Docs:
+    - PROGRESSION.md "Games": merge sorting built, and the table's line.
+    - DESIGN.md: an Exception line (the board, its crates and full bins, and the merge icon, drawn in code); "Words on screen" (the cards' and the crates' words: the player's solved words of two themes); "Controls and states" (the dome on a merge round); "Layout" (the TV off until a word is answered).
+    - CHARACTER.md: "Presence on the play screen" (his moments in a merge round) and a Merge hint row.
+    - CLAUDE.md: a `mergeview.js` bullet; the new id; games.js's row; `PLAYS.merge`; tv.js's held picture; screens.js's `data-game` hook; the robot rule's "never covers a bench block" holds for the board's piles.
+  - Screenshots at 360x740:
+    - `merge-start.png`: five cards on the board, the TV off, his corner empty;
+    - `merge-drag.png`: a card mid-drag over a card of its theme, that card lifted with its edge glow;
+    - `merge-pair.png`: two cards joined in a crate, both words showing, the lamp teal, the TV with the dragged word's picture;
+    - `merge-full.png`: a full bin with its theme's picture on its label, its lamp teal;
+    - `merge-wrong.png`: both piles back in their places, red, a bulb off;
+    - `merge-hint.png`: the card and its partner glowing amber, the robot pointing (after his pose has settled, DESIGN "Screenshots");
+    - `merge-reveal.png`;
+    - `merge-done.png`: both bins full, the dome next;
+    - `merge-long.png`: a 10-letter word's card, and a crate holding it;
+    - `merge-640.png` at 360x640, its pan next to classic's in DECISIONS.
+    - Checklist passes; `play-empty.png` (classic), `runner-start.png`, `screw-start.png`, `sort-start.png` and `letters-start.png` unchanged.
+
+### B-266 Merge sorting: the feel
+- why: joining cards should feel like packing real crates, and every outcome should read at a glance with the sound off too (ROADMAP "Later": merge sorting; the polish M10 gave the other games).
+- needs: B-265.
+- acceptance:
+  - New `mergefx.js` (one-shot motion on transitions, Web Animations, render cache only), after mergeview.js. Starting values, one table (`MERGEFX`):
+    - **The deal:** as the round starts the five cards drop onto their places one after another (each from 24px above, 240 ms, ease-out, a 4px bump, 80 ms apart), each with a soft paper slide.
+    - **A right join:** the dragged pile glides onto the target (120 ms, ease-out).
+      - Two cards: the crate rises round them from its place's bottom line (200 ms, `back.out(1.4)`) as the cards settle into it, the newest in front.
+      - A card into a crate: it drops in (200 ms, ease-in), and the crate squashes (0.94 tall and 1.03 wide about its bottom, and back, 160 ms).
+      - Then its lamp lights teal with a flare (600 ms, as a sorting bin's), six cream specks of dust puff from its lip, and a hollow wooden thunk sounds with the lamp's tick.
+    - **A full bin:** after the join, the crate swells to 1.08 and back (300 ms), its label plate flips down into place with its theme's picture (rotateX, 200 ms), and a ring of 8 cream and teal sparks bursts from it; a bright ding.
+    - **A wrong join:** the dragged pile dips onto the target (120 ms, ease-in) and springs back on an arc to its place (400 ms, `back.out(1.4)`, its top 30px up). The target rattles ±4° twice (300 ms), and both flash red twice (400 ms: a crate's lamp, a card's border `--error`). A softer thunk, the tick and the sorting bins' boing sound. The bulb fizzles (B-246).
+    - **The hint:** the amber glow's pulse period is set on the board (`--merge-hint`, the dome's 1.2 s).
+    - **The reveal:** after the wrong join's spring back, the card lifts by itself (14px, 1.08, 200 ms, ease-out), glows amber, and flies on an arc onto its partner (400 ms, ease-in-out, its top 48px up), then joins as on a right join, its lamp amber; the runner's whirr as it flies.
+    - **Reduced motion:** fades only. The deal fades the cards in (200 ms). A join fades the dragged pile out (200 ms) and the joined pile in at the target (200 ms) as the lamp lights; a full bin's label fades in. A wrong join dims both piles to 0.35 and back (400 ms) with the red flash. The reveal glows the card amber, then fades it out and the pile in. No arc, bump, squash, rattle, dust or sparks; the lamps' light and flashes stay and the hint's glow is steady. The same sounds.
+    - What flies is a copy (`merge-temp`), and the real pile is held hidden until its copy lands. Each copy goes when its motion ends or the board changes. While one is in the scene, game.css clips `#screen-play` (`overflow: clip`).
+  - audio.js: the sorting bins' sounds (`SORT_SFX`'s slide, thunk, tick, boing and whirr, through `SORT_GAIN`, kept in `live` as `'sort'` so the mute stops them), called through `sortSound` with mergefx.js's plan, and one new sound in `SORT_SFX`: `fill`, a full bin's bright ding (three quick sine pings rising, about G5, C6 and E6, 60 ms apart, about 300 ms; starting values). `stopSortSound` on a new round or when the round is left. The win's chime comes with the TV's win, as ever.
+  - character.js: one merge moment, poses only, no line (`GAME_MOMENTS.merge`): `boardIn`, as the cards are dealt (after his round-start wave): eyebrows up, his eyes sweeping the board place by place as if reading (the top row left to right, then the second, then the bottom right card), his head tilted 6°, his hands at rest; then rest at 1.6 s.
+  - Without sound, every outcome still shows: the crate rising and the teal lamp, and the TV coming on; the label and the sparks of a full bin; the red flash, the spring back and the bulb; the amber glow; the card flying by itself.
+  - Tests through `node`:
+    - the motion's numbers in one table (`MERGEFX`) and its plan per kind (`fxPlan(prev, now, { reduced })`: `{ steps, sounds, length }`);
+    - mergefx.js plays each one-shot once per transition and not on a re-render (a stand-in DOM);
+    - the sounds' schedule per kind, and `fill` on a stand-in context;
+    - `boardIn`.
+  - Docs:
+    - DESIGN.md: a "Merge sorting" section (the look and motion, the joins, the full bin, reduced motion, the sounds), and "Sound".
+    - CHARACTER.md: a Board in row.
+    - CLAUDE.md: the feedback.js bullet gains mergefx.js as one more place where one-shot motion starts; a mergefx.js bullet; audio.js's `fill`.
+  - Screenshots at 360x740 (frames during the motion, their times in DECISIONS):
+    - `merge-deal.png`: the cards mid-deal;
+    - `merge-join.png`: the crate rising round two cards, the dust, the lamp teal;
+    - `merge-fill.png`: a full bin's label flipping in, the sparks;
+    - `merge-bounce.png`: the pile mid-arc back, the target rattling, both red;
+    - `merge-reveal-fly.png`;
+    - `merge-reduced.png`;
+    - the page's scroll size during a bounce, a full bin's sparks and the reveal, read on every frame, stated.
+    - Checklist passes.
+
+### B-267 Merge sorting's first time
+- why: the kids can't read instructions, so the first merge round must show what to do without words, as the other games' do (B-237, B-241, B-259, B-263).
+- needs: B-265, B-263 (it adds to the demos B-263 extends).
+- acceptance:
+  - **The demo.** A player's first merge round plays a ghost-mitten demo (coach.js's mitten; once per player: newgame.js `DEMOS` gets `'merge'`).
+    - Once the cards are dealt, the mitten fades in with its fingertip on a card of the other theme (the theme with 2 cards, so the join it shows fills a bin), presses, and carries a ghost copy of it (the card at 0.6, lifted to the pick-up's 1.08) onto the other card of that theme. It lets go, the ghost fades onto that card, and both fade. Then it starts over, on a loop (`COACH.merge`, starting values).
+    - It loops until the kid's first join, right or wrong. While the kid holds a pile, the mitten and the ghost hide.
+    - Its moves only show: the move would answer the words, so the kid makes it (DESIGN "Tutorial", B-241).
+    - The robot points at the target card meanwhile (`mergeDemo`: after Board in, his tutorial point, aimed as Merge hint, his finger wagging; rest at 2.4 s).
+    - `state.demo` holds until the kid's first join. No bulb goes off on the round's first wrong join (newgame.js `freeMiss`, bulbs.js `afterCheck`).
+    - Reduced motion: the mitten shows still on the card, then still on the target with the ghost standing on it, fading in and out.
+  - **The new-game moment.** The merge crate is B-237's, with the merge icon (B-265). This item checks that it plays once, after the stage 5 boss's part when both come together, and only once the game is playable; and that the sealed crate on the long station's bulb (B-244, newgame.js `nextGame`) holds it while stage 5's boss waits.
+  - **The shelf** holds the six icons (classic, the runner, the screw puzzle, the bins, the letters mode, merge sorting) inside the safe area at 360 and 480 wide, at their 32px (measured; DECISIONS).
+  - Pure parts, tested through `node`:
+    - `mergeCoach(state)`: `{ kind: 'carry', from, to }` (the places of the demo's pair) while the demo round's board has no join yet, else null;
+    - coach.js `DEMO_STEPS.merge` and the mitten's keyframes from the two places' boxes (`carryFrames`, as the sorting demo's);
+    - once per player; the free first miss; `mergeDemo`.
+  - Docs: DESIGN.md "Tutorial" (the merge demo's line); CHARACTER.md a Merge demo row; CLAUDE.md the coach.js and newgame.js bullets.
+  - Screenshots at 360x740:
+    - `merge-crate.png`: the crate opening with the merge icon;
+    - `merge-sealed.png`: the stage map with stage 5's boss waiting and the sealed crate on the long station's bulb;
+    - `merge-shelf.png`: the shelf with the six icons;
+    - `merge-demo.png`: the mitten carrying the ghost card onto its partner, the robot pointing (after his pose has settled).
+    - Checklist passes.
+
 ## Later / not now
 - Boss: show the kid once that a second tap calls a fake (the robot's ghost mitten taps a word card twice the first time a boss deals fakes); B-234 ships without it.
 - Robot says the chunks of a broken word ("heli… copter!") while the brass joint glows; needs the new voice clips (B-213 ships without it).
