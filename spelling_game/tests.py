@@ -25818,9 +25818,11 @@ class SortTests(TestCase):
         for name in ('SORT', 'binThemes', 'sortRound', 'sortWord', 'drop', 'hintBin', 'revealSort', 'mergeData', 'mergeWins'):
             self.assertRegex(code, rf'export (const|function) {name}\b', name)
         # BACKLOG B-257 wires it: main.js plays it (PLAYS.sort; sortview.js
-        # draws the word main.js makes), and the sorting bins are a game
+        # draws the word main.js makes), and the sorting bins are a game;
+        # BACKLOG B-264: merge.js reads its bins (binThemes) and SORT
         users = sorted(p.name for p in self.JS.glob('*.js') if re.search(r"sort\.js'", p.read_text()))
-        self.assertEqual(users, ['main.js'])
+        self.assertEqual(users, ['main.js', 'merge.js'])
+        self.assertIn("import { binThemes, SORT } from './sort.js';", self.code('merge.js'))
         # (B-261 adds the letters mode after it)
         self.assertEqual(self.run_node("out(G.GAMES.map((g) => g.id));"), ['classic', 'runner', 'screw', 'sort', 'letters'])
 
@@ -30329,4 +30331,585 @@ class LettersDemoTests(TestCase):
         claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
         for phrase in ("`DEMOS` (the games with a first-time demo: `['runner', 'screw', 'sort', 'letters']`", "The runner's letters mode's (B-263): `lettersCoach(state)`",
                        '`DEMO_STEPS.letters`', '`demoRows` 2'):
+            self.assertIn(phrase, claude, phrase)
+
+
+class MergeTests(TestCase):
+    """Merge sorting's pure part (BACKLOG B-264, M8e; PROGRESSION.md
+    "Games"): static/js/merge.js. The numbers (MERGE); the round (mergeRound
+    over 50 seeds on stand-in progress: null below 2 bin themes and when the
+    round's theme has none, else 5 different solved words, 3 of the round's
+    theme and 2 of one other, the same seed the same round); the board
+    (makeBoard, pileAt, fullOf, done, partnerOf, roundEnds); every order of
+    right joins over 50 seeds ending done, two full piles, every word
+    answered once; the joins per kind and the wrong join's missed card in
+    each case; hintOn, revealOf and stop; the TV's word (mergeWord,
+    mergeWait) against round.js makeWord's and sort.js sortWord's shape; no
+    transition changes the board it is given; purity, nothing imports it
+    yet; games.js playable on a stand-in merge row against sort.js
+    binThemes; and the docs."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    PRELUDE = """
+        const out = (v) => console.log(JSON.stringify(v));
+        // a seeded random (mulberry32), so the runs are the same every time
+        const seeded = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        let seq = 0;
+        const newId = () => `t${++seq}`;
+        const freeze = (o) => { Object.values(o).forEach((v) => { if (v && typeof v === 'object') freeze(v); }); return Object.freeze(o); };
+        const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        // the words of THEMES' theme `name`, the first `n` (in its data's order)
+        const first = (name, n) => THEMES.find((t) => t.name === name).words.slice(0, n).map((w) => w.word);
+        const prog = (solved) => Object.fromEntries(Object.entries(solved).map(([name, words]) => [name, { solved: words, cleared: [], bosses: [], bossLosses: {} }]));
+        const count = (words) => words.reduce((n, w) => ({ ...n, [w.theme]: (n[w.theme] || 0) + 1 }), {});
+        // a hand-made board: places 0 to 4 cat, jam, dog, pie, hen
+        const W = (pairs) => pairs.map(([word, theme]) => ({ word, theme }));
+        const CAT = () => M.makeBoard(W([['cat', 'animals'], ['jam', 'food'], ['dog', 'animals'], ['pie', 'food'], ['hen', 'animals']]));
+        // a pile as [place, id, cards, full], every pile of a board
+        const piles = (b) => b.piles.map((p) => [p.place, p.id, p.cards, p.full]);
+    """
+
+    def themes(self):
+        # state.themes as main.js loadThemes builds it: themes.json's order,
+        # each theme's words in its data file's order
+        index = json.loads((self.ROOT / 'static' / 'config' / 'themes.json').read_text())
+        out = []
+        for name, url in index.items():
+            data = json.loads((self.ROOT / url.lstrip('/')).read_text())
+            out.append({'name': name, 'words': [{'word': w, 'image': data[w].get('image')} for w in data], 'stages': []})
+        return out
+
+    def run_node(self, body, timeout=60):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = (
+            f"const M = await import('{(self.JS / 'merge.js').as_uri()}');"
+            f"const S = await import('{(self.JS / 'sort.js').as_uri()}');"
+            f"const Rd = await import('{(self.JS / 'round.js').as_uri()}');"
+            f"const G = await import('{(self.JS / 'games.js').as_uri()}');"
+            f"const THEMES = {json.dumps(self.themes())};"
+            + self.PRELUDE + body
+        )
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=timeout)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    # --- the table ---
+
+    def test_the_merge_table(self):
+        table, total, min_themes, per_theme = self.run_node(
+            "out([M.MERGE, M.MERGE.cards.reduce((a, b) => a + b, 0), S.SORT.minThemes, S.SORT.perTheme]);")
+        self.assertEqual(table, {'cards': [3, 2], 'size': 5})
+        self.assertEqual(total, table['size'])                    # their sum: the board's places
+        self.assertEqual(len(table['cards']), min_themes)          # two themes: the sorting bins' least
+        self.assertGreaterEqual(per_theme, max(table['cards']))    # a bin theme has its cards' words
+        self.assertGreaterEqual(min(table['cards']), 2)            # every card has a pile to join
+
+    # --- the round ---
+
+    def test_merge_round_is_null_below_two_bin_themes_or_without_the_rounds(self):
+        res = self.run_node(
+            "const two = prog({ animals: first('animals', 3), food: first('food', 3), home: first('home', 2) });"
+            "const fails = [];"
+            "for (let s = 1; s <= 50; s++) {"
+            "  const r = () => { throw new Error('no draw expected'); };"
+            "  for (const [p, theme] of [[prog({}), 'animals'], [prog({ animals: first('animals', 9) }), 'animals'],"
+            "      [prog({ animals: first('animals', 9), food: first('food', 2) }), 'animals'],"
+            # words the data no longer has do not count
+            "      [prog({ animals: [...first('animals', 2), 'unicorn'], food: first('food', 3) }), 'food'],"
+            "      [two, 'home'], [two, 'transportation'], [two, 'nope'], [two, null], [null, 'animals']]) {"
+            "    if (M.mergeRound(p, THEMES, theme, r) !== null) fails.push([s, theme]);"
+            "  }"
+            "}"
+            "out([fails, M.mergeRound(two, THEMES, 'animals', seeded(1)) !== null, M.mergeRound(two, THEMES, 'food', seeded(1)) !== null,"
+            " M.mergeRound(two, null, 'animals', seeded(1))]);")
+        fails, animals, food, no_themes = res
+        self.assertEqual(fails, [])
+        self.assertTrue(animals)
+        self.assertTrue(food)
+        self.assertIsNone(no_themes)
+
+    def test_merge_round_over_50_seeds(self):
+        # 2 bin themes (the least case: 3 and 3 words, plus a word the data
+        # no longer has), 3 and 4 bin themes, each bin theme as the round's
+        # theme: 5 different solved words, 3 of the round's theme and 2 of
+        # one other bin theme, the same seed the same round
+        res = self.run_node(
+            "const cases = {"
+            "  two: prog({ animals: [...first('animals', 3), 'unicorn'], food: first('food', 3), home: first('home', 2) }),"
+            "  three: prog({ animals: first('animals', 12), transportation: first('transportation', 4), food: first('food', 3) }),"
+            "  four: prog({ animals: first('animals', 5), transportation: first('transportation', 3), food: first('food', 8), home: first('home', 30) }),"
+            "};"
+            "const bad = []; const others = {}; const words = {}; const leads = new Set(); let rounds = 0;"
+            "for (const [label, p] of Object.entries(cases)) {"
+            "  const bins = S.binThemes(p, THEMES);"
+            "  for (const theme of bins) for (let s = 1; s <= 50; s++) {"
+            "    const r = M.mergeRound(p, THEMES, theme, seeded(s * 7 + theme.length));"
+            "    const f = [];"
+            "    if (!same(r, M.mergeRound(p, THEMES, theme, seeded(s * 7 + theme.length)))) f.push('seed');"
+            "    if (Object.keys(r).sort().join() !== 'themes,words') f.push('keys');"
+            "    const [own, other] = r.themes;"
+            "    if (r.themes.length !== 2 || own !== theme || other === theme || !bins.includes(other)) f.push('themes ' + r.themes);"
+            "    if (r.words.length !== 5) f.push('size ' + r.words.length);"
+            "    if (new Set(r.words.map((w) => w.word)).size !== r.words.length) f.push('twice');"
+            "    for (const w of r.words) {"
+            "      const t = THEMES.find((x) => x.name === w.theme);"
+            "      if (!p[w.theme].solved.includes(w.word) || !t.words.some((x) => x.word === w.word)) f.push('word ' + w.word);"
+            "      if (Object.keys(w).sort().join() !== 'theme,word') f.push('word keys');"
+            "    }"
+            "    const n = count(r.words);"
+            "    if (n[own] !== 3 || n[other] !== 2 || Object.keys(n).length !== 2) f.push('count ' + JSON.stringify(n));"
+            "    (others[label + ':' + theme] = others[label + ':' + theme] || new Set()).add(other);"
+            "    r.words.forEach((w) => { words[w.theme] = (words[w.theme] || new Set()).add(w.word); });"
+            "    leads.add(r.words[0].theme === theme);"
+            "    if (f.length) bad.push([label, theme, s, f]);"
+            "    rounds += 1;"
+            "  }"
+            "}"
+            "out([rounds, bad.slice(0, 10), Object.fromEntries(Object.entries(others).map(([k, v]) => [k, [...v].sort()])),"
+            " Object.fromEntries(Object.entries(words).map(([k, v]) => [k, v.size])), [...leads].sort(), words.animals.has('unicorn')]);",
+            timeout=120)
+        rounds, bad, others, words, leads, unicorn = res
+        self.assertEqual(rounds, (2 + 3 + 4) * 50)
+        self.assertEqual(bad, [])
+        # the other theme is a random one of the other bin themes: each comes
+        self.assertEqual(others, {
+            'two:animals': ['food'], 'two:food': ['animals'],
+            'three:animals': ['food', 'transportation'], 'three:transportation': ['animals', 'food'],
+            'three:food': ['animals', 'transportation'],
+            'four:animals': ['food', 'home', 'transportation'], 'four:transportation': ['animals', 'food', 'home'],
+            'four:food': ['animals', 'home', 'transportation'], 'four:home': ['animals', 'food', 'transportation'],
+        })
+        # random words of each theme: every solved word comes over the seeds
+        self.assertEqual(words, {'animals': 12, 'transportation': 4, 'food': 8, 'home': 30})
+        # never a word the data no longer has
+        self.assertFalse(unicorn)
+        # shuffled: either theme's card may come first
+        self.assertEqual(leads, [False, True])
+
+    # --- the board ---
+
+    def test_make_board_and_its_helpers(self):
+        res = self.run_node(
+            "const b = CAT();"
+            "out(["
+            "  Object.keys(b).sort(), piles(b), b.misses, b.hint, b.answered, b.over,"
+            "  [0, 1, 2, 3, 4, 5, -1, null, '2'].map((i) => (M.pileAt(b, i) || {}).id || null),"
+            "  b.piles.map((p) => M.fullOf(b, p)), M.done(b),"
+            # a theme with one card on the board is its full bin at once (never with MERGE's cards)
+            "  piles(M.makeBoard(W([['cat', 'animals'], ['jam', 'food'], ['pie', 'food']]))),"
+            # an entry that is not { word } leaves its place empty
+            "  piles(M.makeBoard([{ word: 'cat', theme: 'animals' }, null, { word: 'dog', theme: 'animals' }])),"
+            "  piles(M.makeBoard(null)), M.done(M.makeBoard([])),"
+            "  [M.fullOf(b, null), M.fullOf(null, b.piles[0]), M.pileAt(null, 0), M.done(null)],"
+            "]);")
+        (keys, ps, misses, hint, answered, over, at, fulls, done, single, gap, empty, done_empty, broken) = res
+        self.assertEqual(keys, ['answered', 'hint', 'misses', 'over', 'piles'])
+        self.assertEqual(ps, [[0, 'p0', ['cat'], False], [1, 'p1', ['jam'], False], [2, 'p2', ['dog'], False],
+                              [3, 'p3', ['pie'], False], [4, 'p4', ['hen'], False]])
+        self.assertEqual(misses, {'cat': 0, 'jam': 0, 'dog': 0, 'pie': 0, 'hen': 0})
+        self.assertEqual([hint, answered, over], [None, [], False])
+        self.assertEqual(at, ['p0', 'p1', 'p2', 'p3', 'p4', None, None, None, None])
+        self.assertEqual(fulls, [False] * 5)
+        self.assertFalse(done)
+        self.assertEqual(single, [[0, 'p0', ['cat'], True], [1, 'p1', ['jam'], False], [2, 'p2', ['pie'], False]])
+        self.assertEqual(gap, [[0, 'p0', ['cat'], False], [2, 'p2', ['dog'], False]])
+        self.assertEqual(empty, [])
+        self.assertTrue(done_empty)
+        self.assertEqual(broken, [False, False, None, False])
+
+    def test_every_order_of_right_joins_ends_done(self):
+        # over 50 seeds, each seed's board (a round of a bin theme, the bin
+        # themes in turn) joined in every order of right joins (every pair of
+        # piles of a theme, either way, until none is left): 72 orders a
+        # board (the 3 cards' theme: 6 then 2; the 2 cards': 2; their
+        # 3 interleavings). Each ends done with two full piles and every
+        # word answered exactly once; each join answers the loose cards of
+        # its two piles, the dragged one first, into its place `to`, the
+        # dragged pile's card in front
+        res = self.run_node(
+            "const p = prog({ animals: first('animals', 12), transportation: first('transportation', 4), food: first('food', 3), home: first('home', 6) });"
+            "const bins = S.binThemes(p, THEMES);"
+            "const bad = []; let leaves = 0; let joins = 0; const fulls = {};"
+            "const walk = (b, path) => {"
+            "  let moved = false;"
+            "  for (const a of b.piles) for (const t of b.piles) {"
+            "    if (a === t || a.theme !== t.theme || a.full) continue;"
+            "    const j = M.join(b, a.place, t.place); joins += 1; moved = true;"
+            "    const f = [];"
+            "    const loose = [a, t].filter((x) => x.cards.length === 1).map((x) => x.cards[0]);"
+            "    const pile = M.pileAt(j.board, t.place);"
+            "    if (j.kind !== 'right' || j.missed !== null) f.push('kind ' + j.kind);"
+            "    if (!same(j.answered, loose) || !same(j.board.answered, [...b.answered, ...loose])) f.push('answered');"
+            "    if (M.pileAt(j.board, a.place) !== null || !same(pile.cards, [...t.cards, ...a.cards]) || pile.id !== t.id) f.push('pile');"
+            "    if (pile.cards[pile.cards.length - 1] !== a.cards[a.cards.length - 1]) f.push('front');"
+            "    if (j.full !== pile.full || j.full !== M.fullOf(j.board, pile)) f.push('full');"
+            "    if (j.board.piles.length !== b.piles.length - 1) f.push('count');"
+            "    if (f.length) bad.push([path, a.place, t.place, f]);"
+            "    walk(j.board, [...path, [a.place, t.place, j.full]]);"
+            "  }"
+            "  if (moved) return;"
+            "  leaves += 1;"
+            "  const f = [];"
+            "  if (!M.done(b) || b.piles.length !== 2 || !b.piles.every((x) => x.full)) f.push('not done');"
+            "  if (b.answered.length !== 5 || new Set(b.answered).size !== 5 || !same([...b.answered].sort(), Object.keys(b.misses).sort())) f.push('answered ' + b.answered);"
+            "  const filled = path.filter((x) => x[2]).length;"
+            "  fulls[filled] = (fulls[filled] || 0) + 1;"
+            "  if (f.length) bad.push([path, f]);"
+            "};"
+            "for (let s = 1; s <= 50; s++) {"
+            "  const r = M.mergeRound(p, THEMES, bins[s % bins.length], seeded(s));"
+            "  const b = M.makeBoard(r.words);"
+            "  if (M.done(b) || !same(Object.keys(b.misses).sort(), r.words.map((w) => w.word).sort())) bad.push([s, 'start']);"
+            "  walk(b, []);"
+            "}"
+            "out([leaves, joins, fulls, bad.slice(0, 5)]);", timeout=120)
+        leaves, joins, fulls, bad = res
+        self.assertEqual(leaves, 50 * 72)
+        self.assertGreater(joins, leaves)
+        self.assertEqual(fulls, {'2': 50 * 72})     # each order fills exactly two bins
+        self.assertEqual(bad, [])
+
+    def test_full_at_three_and_at_two_and_a_full_bin_dragged_is_none(self):
+        res = self.run_node(
+            "const b = CAT();"
+            "const food = M.join(b, 1, 3);"                       # jam onto pie: the 2 cards' bin
+            "const crate = M.join(food.board, 0, 2);"             # cat onto dog: a crate, 2 of 3
+            "const animals = M.join(crate.board, 4, 2);"          # hen onto the crate: the 3 cards' bin
+            "out(["
+            "  [food.kind, food.full, piles(food.board), M.done(food.board)],"
+            "  [crate.kind, crate.full, M.pileAt(crate.board, 2).full, M.done(crate.board)],"
+            "  [animals.kind, animals.full, piles(animals.board), M.done(animals.board)],"
+            # a full bin dragged: none, the same board, whether onto its own theme's place or another's
+            "  [[food.board, 3, 0], [food.board, 3, 2], [animals.board, 2, 3], [animals.board, 3, 2]].map(([x, f, t]) => {"
+            "    const n = M.join(x, f, t); return [n.kind, n.board === x, n.answered, n.missed, n.full]; }),"
+            "]);")
+        food, crate, animals, dragged = res
+        self.assertEqual(food, ['right', True, [[0, 'p0', ['cat'], False], [2, 'p2', ['dog'], False], [3, 'p3', ['pie', 'jam'], True],
+                                                [4, 'p4', ['hen'], False]], False])
+        self.assertEqual(crate, ['right', False, False, False])
+        self.assertEqual(animals, ['right', True, [[2, 'p2', ['dog', 'cat', 'hen'], True], [3, 'p3', ['pie', 'jam'], True]], True])
+        self.assertEqual(dragged, [['none', True, [], None, False]] * 4)
+
+    # --- the joins ---
+
+    def test_join_per_kind(self):
+        res = self.run_node(
+            "const b = CAT();"
+            "const view = (j) => [j.kind, j.answered, j.missed, j.full, piles(j.board), j.board.answered];"
+            # right: two loose cards (both answered, the dragged first), a card onto a crate, a crate onto a card
+            "const two = M.join(b, 0, 2);"
+            "const onCrate = M.join(two.board, 4, 2);"
+            "const crateOn = M.join(two.board, 2, 4);"
+            # two crates of a theme (a hand board of 4 animals): no loose card, nothing answered
+            "const four = M.makeBoard(W([['cat', 'animals'], ['dog', 'animals'], ['hen', 'animals'], ['cow', 'animals'], ['jam', 'food'], ['pie', 'food']]));"
+            "const c1 = M.join(four, 0, 1).board; const c2 = M.join(c1, 2, 3).board; const crates = M.join(c2, 1, 3);"
+            # none: the same place, an empty place either way, not a place, an over board
+            "const nones = [[b, 0, 0], [two.board, 0, 2], [two.board, 2, 0], [b, 0, 7], [b, -1, 0], [b, null, 0], [b, 0, '2'],"
+            "  [M.stop(b), 0, 2], [M.stop(b), 0, 1]].map(([x, f, t]) => { const n = M.join(x, f, t); return [n.kind, n.board === x, n.answered, n.missed, n.full]; });"
+            "out([view(two), two.board.misses, view(onCrate), view(crateOn), [crates.kind, crates.answered, crates.full, piles(crates.board)],"
+            " nones, [M.join(null, 0, 1).kind, M.join(null, 0, 1).board]]);")
+        two, misses, on_crate, crate_on, crates, nones, null_board = res
+        self.assertEqual(two, ['right', ['cat', 'dog'], None, False,
+                               [[1, 'p1', ['jam'], False], [2, 'p2', ['dog', 'cat'], False], [3, 'p3', ['pie'], False], [4, 'p4', ['hen'], False]],
+                               ['cat', 'dog']])
+        self.assertEqual(misses, {'cat': 0, 'jam': 0, 'dog': 0, 'pie': 0, 'hen': 0})
+        self.assertEqual(on_crate, ['right', ['hen'], None, True,
+                                    [[1, 'p1', ['jam'], False], [2, 'p2', ['dog', 'cat', 'hen'], True], [3, 'p3', ['pie'], False]],
+                                    ['cat', 'dog', 'hen']])
+        # the crate dropped on the card: the card answered, the pile in the card's place, the crate's newest in front
+        self.assertEqual(crate_on, ['right', ['hen'], None, True,
+                                    [[1, 'p1', ['jam'], False], [3, 'p3', ['pie'], False], [4, 'p4', ['hen', 'dog', 'cat'], True]],
+                                    ['cat', 'dog', 'hen']])
+        self.assertEqual(crates, ['right', [], True, [[3, 'p3', ['cow', 'hen', 'dog', 'cat'], True], [4, 'p4', ['jam'], False],
+                                                      [5, 'p5', ['pie'], False]]])
+        self.assertEqual(nones, [['none', True, [], None, False]] * 9)
+        self.assertEqual(null_board, ['none', None])
+
+    def test_a_wrong_join_and_its_missed_card(self):
+        res = self.run_node(
+            "const b = CAT();"
+            "const crate = M.join(b, 0, 2).board;"                 # cat and dog: a crate in place 2
+            "const bin = M.join(crate, 1, 3).board;"               # jam and pie: the food bin in place 3
+            "const six = M.makeBoard(W([['cat', 'animals'], ['jam', 'food'], ['dog', 'animals'], ['pie', 'food'], ['hen', 'animals'], ['egg', 'food']]));"
+            "const crates = M.join(M.join(six, 0, 2).board, 1, 3).board;"   # two crates, neither full
+            "const cases = {"
+            "  looseOnLoose: [b, 0, 1], crateOnCard: [crate, 2, 1], cardOnCrate: [crate, 1, 2],"
+            "  twoCrates: [crates, 2, 3], crateOnBin: [bin, 2, 3], cardOnBin: [bin, 4, 3],"
+            "};"
+            "const res = {};"
+            "for (const [name, [x, f, t]] of Object.entries(cases)) {"
+            "  const j = M.join(x, f, t);"
+            "  const changed = Object.entries(j.board.misses).filter(([w, n]) => n !== x.misses[w]).map(([w, n]) => [w, n]);"
+            "  res[name] = [j.kind, j.missed, j.answered, j.full, changed, same(j.board.piles, x.piles), j.board === x, j.board.answered.length === x.answered.length];"
+            "}"
+            # misses count up per wrong join; a later right join keeps them
+            "const once = M.join(b, 0, 1).board; const twice = M.join(once, 0, 3).board; const right = M.join(twice, 0, 2).board;"
+            "out([res, [once.misses.cat, twice.misses.cat, right.misses.cat, right.misses.jam]]);")
+        cases, counts = res
+        # the dragged pile's card when it is loose, else the target's when it is loose, else none (the bulb only)
+        self.assertEqual(cases['looseOnLoose'], ['wrong', 'cat', [], False, [['cat', 1]], True, False, True])
+        self.assertEqual(cases['crateOnCard'], ['wrong', 'jam', [], False, [['jam', 1]], True, False, True])
+        self.assertEqual(cases['cardOnCrate'], ['wrong', 'jam', [], False, [['jam', 1]], True, False, True])
+        self.assertEqual(cases['twoCrates'], ['wrong', None, [], False, [], True, True, True])
+        self.assertEqual(cases['crateOnBin'], ['wrong', None, [], False, [], True, True, True])
+        self.assertEqual(cases['cardOnBin'], ['wrong', 'hen', [], False, [['hen', 1]], True, False, True])
+        self.assertEqual(counts, [1, 2, 2, 0])
+
+    def test_partner_of(self):
+        res = self.run_node(
+            "const b = CAT();"
+            "const at = (pile) => (pile ? pile.place : null);"
+            "const five = M.makeBoard(W([['cat', 'animals'], ['dog', 'animals'], ['hen', 'animals'], ['cow', 'animals'], ['pig', 'animals'], ['jam', 'food']]));"
+            "const crate = M.join(five, 3, 4).board;"              # cow onto pig: a crate in place 4
+            "const bin = M.join(b, 1, 3).board;"
+            "out(["
+            # ties: the lower place
+            "  ['cat', 'dog', 'hen', 'jam', 'pie'].map((w) => at(M.partnerOf(b, w))),"
+            # the biggest first; a word in a crate: the biggest other pile
+            "  ['cat', 'dog', 'hen', 'pig', 'cow'].map((w) => at(M.partnerOf(crate, w))),"
+            # none: its theme's other pile is gone (its bin is full), not on the board, a theme of one
+            "  [at(M.partnerOf(bin, 'jam')), at(M.partnerOf(b, 'unicorn')), at(M.partnerOf(five, 'jam')), at(M.partnerOf(null, 'cat'))],"
+            "  M.partnerOf(b, 'cat') === M.pileAt(b, 2),"
+            "]);")
+        ties, biggest, none, the_pile = res
+        self.assertEqual(ties, [2, 0, 0, 3, 1])
+        self.assertEqual(biggest, [4, 4, 4, 0, 0])
+        self.assertEqual(none, [None, None, None, None])
+        self.assertTrue(the_pile)
+
+    def test_hint_on_and_its_clearing(self):
+        res = self.run_node(
+            "const b = CAT();"
+            "const h = M.hintOn(b, 'cat');"
+            "const answered = M.join(b, 2, 4).board;"              # dog and hen answered
+            "out(["
+            "  [h.hint, b.hint, h === b, same({ ...h, hint: null }, b)],"
+            "  [M.hintOn(h, 'cat') === h, M.hintOn(b, 'unicorn') === b, M.hintOn(answered, 'dog') === answered, M.hintOn(h, 'hen').hint],"
+            # the hinted card's join clears it: dragged, the target, a crate dropped on it, its reveal
+            "  [M.join(h, 0, 2).board.hint, M.join(h, 2, 0).board.hint, M.join(M.hintOn(answered, 'cat'), 4, 0).board.hint,"
+            "   M.revealOf(h, 'cat').board.hint],"
+            # another join keeps it: another theme's right join, another card's right join, a wrong join
+            "  [M.join(h, 1, 3).board.hint, M.join(h, 2, 4).board.hint, M.join(h, 0, 1).board.hint, M.join(h, 1, 0).board.hint],"
+            "]);")
+        on, same_board, cleared, kept = res
+        self.assertEqual(on, ['cat', None, False, True])
+        self.assertEqual(same_board, [True, True, True, 'hen'])
+        self.assertEqual(cleared, [None, None, None, None])
+        self.assertEqual(kept, ['cat', 'cat', 'cat', 'cat'])
+
+    def test_reveal_of(self):
+        res = self.run_node(
+            "const b = CAT();"
+            "const missed = M.join(M.join(b, 0, 1).board, 0, 3).board;"   # cat joined wrong twice
+            "const r = M.revealOf(missed, 'cat');"
+            "const crate = M.join(b, 2, 4).board;"                        # hen and dog: a crate in place 4
+            "const c = M.revealOf(crate, 'cat');"
+            "const stopped = M.revealOf(M.stop(b), 'cat');"
+            "const one = M.makeBoard(W([['cat', 'animals'], ['jam', 'food'], ['pie', 'food']]));"
+            "out(["
+            # a loose partner: as a right join of the card's pile onto it, the partner's card answered after it
+            "  [Object.keys(r).sort(), r.answered, same(r.board, { ...M.join(missed, 0, 2).board }), piles(r.board), r.board.misses.cat, r.board.answered],"
+            # a crate partner: only the card
+            "  [c.answered, piles(c.board), M.done(c.board)],"
+            # a stopped board too (main.js may stop it on the same wrong join)
+            "  [stopped.answered, stopped.board.over, piles(stopped.board)],"
+            # no answer, the same board: answered already, not on the board, no partner, a crate's word
+            "  [[crate, 'dog'], [c.board, 'cat'], [b, 'unicorn'], [one, 'cat'], [null, 'cat']].map(([x, w]) => { const n = M.revealOf(x, w); return [n.board === x, n.answered]; }),"
+            "]);")
+        loose, crate, stopped, nothing = res
+        self.assertEqual(loose, [['answered', 'board'], ['cat', 'dog'], True,
+                                 [[1, 'p1', ['jam'], False], [2, 'p2', ['dog', 'cat'], False], [3, 'p3', ['pie'], False], [4, 'p4', ['hen'], False]],
+                                 2, ['cat', 'dog']])
+        self.assertEqual(crate, [['cat'], [[1, 'p1', ['jam'], False], [3, 'p3', ['pie'], False], [4, 'p4', ['hen', 'dog', 'cat'], True]], False])
+        self.assertEqual(stopped, [['cat', 'dog'], True, [[1, 'p1', ['jam'], False], [2, 'p2', ['dog', 'cat'], False],
+                                                          [3, 'p3', ['pie'], False], [4, 'p4', ['hen'], False]]])
+        self.assertEqual(nothing, [[True, []]] * 5)
+
+    def test_stop_and_round_ends(self):
+        res = self.run_node(
+            "const b = CAT();"
+            "const s = M.stop(b);"
+            "const bin = M.join(b, 1, 3).board;"
+            "const whole = M.join(M.join(bin, 0, 2).board, 4, 2).board;"
+            "out(["
+            "  [s.over, b.over, s === b, same({ ...s, over: false }, b), M.stop(s) === s, M.stop(null)],"
+            "  [M.roundEnds(b, 3), M.roundEnds(b, 1), M.roundEnds(b, 0), M.roundEnds(b, -1), M.roundEnds(b, undefined), M.roundEnds(b, 5)],"
+            "  [M.roundEnds(s, 3), M.roundEnds(bin, 3), M.roundEnds(whole, 3), M.roundEnds(null, 3), M.roundEnds(null, 0)],"
+            "  [M.done(b), M.done(bin), M.done(whole), M.done(s)],"
+            "]);")
+        stop, bulbs, boards, done = res
+        self.assertEqual(stop, [True, False, False, True, True, None])
+        self.assertEqual(bulbs, [False, False, True, True, True, False])
+        self.assertEqual(boards, [True, False, True, False, True])
+        self.assertEqual(done, [False, False, True, False])
+
+    # --- the word ---
+
+    def test_the_word_keeps_classics_and_the_sorting_words_shape(self):
+        res = self.run_node(
+            "const entry = { word: 'helicopter', image: 'h.webp', audio: 'h.mp3', break: 4 };"
+            "const w = M.mergeWord(entry, 'transportation', newId);"
+            "const c = Rd.makeWord(entry, 'long', newId, seeded(1));"
+            "const s = S.sortWord(entry, 'transportation', ['animals', 'transportation'], newId);"
+            "const p = M.mergeWord(entry, 'transportation', newId, { pair: 'jet', status: 'revealed', misses: 3 });"
+            "const wait = M.mergeWait(newId);"
+            "const shared = [...Object.keys(c), 'misses'];"
+            "out(["
+            "  Object.keys(c).filter((k) => !(k in w)), Object.keys(w).filter((k) => !(k in c)),"
+            "  Object.keys(s).filter((k) => !(k in w)), shared.filter((k) => !same(w[k], s[k])),"
+            "  [w.word, w.image, w.audio, w.break, w.tray, w.placed, w.status, w.rightAtCheck, w.justPulled, w.filledOnce, w.boosts, w.misses],"
+            "  [w.merge, w.theme, w.held, w.pair, typeof w.turn, w.turn !== p.turn],"
+            "  [p.pair, p.status, p.misses, p.held],"
+            # nothing reads it as spelled (controls.js, character.js read every slot filled)
+            "  [w, wait].map((x) => x.placed.length > 0 && x.placed.every(Boolean)),"
+            "  [Object.keys(wait).sort().join() === Object.keys(w).sort().join(), wait.word, wait.image, wait.audio, wait.break, wait.tray, wait.placed,"
+            "   wait.filledOnce, wait.status, wait.misses, wait.boosts, wait.merge, wait.theme, wait.held, wait.pair, typeof wait.turn, wait.turn !== M.mergeWait(newId).turn],"
+            "  [M.mergeWord({ word: 'kangaroo' }, 'animals', newId).break, M.mergeWord({ word: 'cat', break: 3 }, 'animals', newId).break,"
+            "   M.mergeWord({ word: 'cat', break: 0 }, 'animals', newId).break, M.mergeWord({ word: 'cat', break: 2 }, 'animals', newId).break],"
+            "  (() => { const x = M.mergeWord({ word: 'cat' }, 7, newId, { pair: 7, status: 5, misses: -1 }); return [x.theme, x.pair, x.status, x.misses]; })(),"
+            "]);")
+        (missing, added, sort_only, unlike_sort, fields, own, given, spelled, wait, breaks, junk) = res
+        self.assertEqual(missing, [])
+        self.assertEqual(sorted(added), ['held', 'merge', 'misses', 'pair', 'theme', 'turn'])
+        # what sortWord has and the merge word leaves out is the sorting bins' own
+        self.assertEqual(sorted(sort_only), ['bin', 'bins', 'card', 'hint', 'sort', 'tried'])
+        self.assertEqual(unlike_sort, [])
+        self.assertEqual(fields, ['helicopter', 'h.webp', 'h.mp3', 4, [], [None] * 10, 'playing', None, False, [False] * 10, 0, 0])
+        self.assertEqual(own, [True, 'transportation', False, None, 'string', True])
+        self.assertEqual(given, ['jet', 'revealed', 3, False])
+        self.assertEqual(spelled, [False, False])
+        self.assertEqual(wait, [True, None, None, None, None, [], [], [], 'playing', 0, 0, True, None, True, None, 'string', True])
+        self.assertEqual(breaks, [None, None, None, 2])
+        self.assertEqual(junk, [None, None, 'playing', 0])
+
+    # --- purity ---
+
+    def test_no_transition_changes_the_board_it_is_given(self):
+        res = self.run_node(
+            "const boards = [];"
+            "let b = freeze(CAT()); boards.push(b);"
+            "b = freeze(M.join(b, 0, 1).board); boards.push(b);"            # a wrong join
+            "b = freeze(M.hintOn(b, 'cat')); boards.push(b);"
+            "b = freeze(M.join(b, 2, 4).board); boards.push(b);"            # a crate
+            "b = freeze(M.join(b, 1, 3).board); boards.push(b);"            # the food bin
+            "boards.push(freeze(M.revealOf(b, 'cat').board));"
+            "boards.push(freeze(M.stop(b)));"
+            "const before = boards.map((x) => JSON.stringify(x));"
+            "for (const x of boards) {"
+            "  for (let f = -1; f <= 5; f++) for (let t = -1; t <= 5; t++) { const j = M.join(x, f, t); M.join(j.board, t, f); }"
+            "  for (const w of ['cat', 'jam', 'dog', 'pie', 'hen', 'unicorn']) {"
+            "    M.hintOn(x, w); M.revealOf(x, w); M.partnerOf(x, w); M.revealOf(M.hintOn(x, w), w);"
+            "  }"
+            "  M.stop(x); M.done(x); M.roundEnds(x, 0); M.roundEnds(x, 3); x.piles.forEach((p) => M.fullOf(x, p)); [0, 1, 2, 3, 4].forEach((i) => M.pileAt(x, i));"
+            "}"
+            # mergeRound and makeBoard leave the progress, the themes and the words as they are
+            "const p = freeze(prog({ animals: first('animals', 4), food: first('food', 3) }));"
+            "const themes = freeze(JSON.parse(JSON.stringify(THEMES)));"
+            "const pBefore = JSON.stringify(p), tBefore = JSON.stringify(themes);"
+            "const r = freeze(M.mergeRound(p, themes, 'animals', seeded(1))); M.mergeRound(p, themes, 'food', seeded(2));"
+            "const rBefore = JSON.stringify(r); M.makeBoard(r.words);"
+            "const entry = freeze({ word: 'cat', image: 'c.webp', audio: 'c.mp3' }); M.mergeWord(entry, 'animals', newId, freeze({ pair: 'dog' }));"
+            # a change is a new board, its piles new arrays; nothing changed, the same board
+            "const x = CAT(); const right = M.join(x, 0, 2).board; const wrong = M.join(x, 0, 1).board;"
+            "out([boards.every((y, i) => JSON.stringify(y) === before[i]), JSON.stringify(p) === pBefore, JSON.stringify(themes) === tBefore,"
+            " JSON.stringify(r) === rBefore, boards.length,"
+            " [right !== x, right.piles !== x.piles, right.answered !== x.answered, wrong !== x, wrong.misses !== x.misses, wrong.piles === x.piles,"
+            "  M.hintOn(x, 'cat').piles === x.piles, M.stop(x).piles === x.piles]]);")
+        self.assertEqual(res, [True, True, True, True, 7, [True, True, True, True, True, True, True, True]])
+
+    def test_merge_js_is_pure_and_nothing_imports_it_yet(self):
+        code = self.code('merge.js')
+        for word in ('document', 'window', 'localStorage', 'setState', 'state.', 'Math.random()', 'gsap', 'console.',
+                     'performance', 'Date', 'setTimeout', 'requestAnimationFrame', 'fetch', 'muted'):
+            self.assertNotIn(word, code, word)
+        self.assertNotRegex(code, r'\n(let|var) ')
+        self.assertEqual(re.findall(r'^import .*$', code, flags=re.M), ["import { binThemes, SORT } from './sort.js';"])
+        self.assertEqual(re.findall(r'^export (?:const|function) (\w+)', code, flags=re.M), [
+            'MERGE', 'mergeRound', 'makeBoard', 'pileAt', 'fullOf', 'done', 'partnerOf', 'roundEnds',
+            'join', 'hintOn', 'revealOf', 'stop', 'mergeWord', 'mergeWait'])
+        # BACKLOG B-265 wires it; until then no module imports it and the page does not load it
+        users = sorted(p.name for p in self.JS.rglob('*.js') if p.name != 'merge.js'
+                       and re.search(r'merge\.js', re.sub(r'/\*.*?\*/|//[^\n]*', '', p.read_text(), flags=re.S)))
+        self.assertEqual(users, [])
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        self.assertNotIn('merge.js', html)
+        # no games.js row yet (B-265 adds it)
+        ids, no_boosts = self.run_node("out([G.GAMES.map((g) => g.id), G.NO_BOOSTS]);")
+        self.assertEqual(ids, ['classic', 'runner', 'screw', 'sort', 'letters'])
+        self.assertNotIn('merge', no_boosts)
+
+    # --- games.js: playable on a stand-in merge row ---
+
+    def test_playable_on_a_stand_in_merge_row_agrees_with_bin_themes(self):
+        # the row B-265 adds (minWords MERGE.size), with sort.js SORT's
+        # minThemes 2 and perTheme 3: over 50 seeds of stand-in progress (0 to
+        # 5 solved words a theme, now and then a word the data no longer has,
+        # a word twice, a theme not in state.themes) and the hand cases,
+        # playable lets it play exactly while binThemes has 2 themes or more,
+        # and then a round of a bin theme can be dealt
+        res = self.run_node(
+            "const ROW = { id: 'merge', unlockStage: 'long', spelling: false, words: 'solved', minWords: 5, minThemes: 2, perTheme: 3 };"
+            "const TABLE = [{ id: 'classic', unlockStage: 1, spelling: true, words: 'round' }, ROW];"
+            "const progresses = [];"
+            "for (let s = 1; s <= 50; s++) {"
+            "  const r = seeded(s); const solved = {};"
+            "  for (const t of THEMES) {"
+            "    const n = Math.floor(r() * 6); const words = Rd.shuffle(t.words.map((w) => w.word), r).slice(0, n);"
+            "    if (r() < 0.3) words.push('unicorn'); if (r() < 0.3 && words.length) words.push(words[0]);"
+            "    if (words.length) solved[t.name] = words;"
+            "  }"
+            "  if (r() < 0.3) solved.toys = ['ball', 'kite', 'yoyo'];"
+            "  progresses.push(prog(solved));"
+            "}"
+            "progresses.push(prog({}), prog({ animals: first('animals', 3), food: first('food', 3) }), prog({ animals: first('animals', 4), food: first('food', 2) }),"
+            "  prog({ animals: [...first('animals', 2), 'unicorn'], food: first('food', 3) }), prog({ animals: first('animals', 3), toys: ['ball', 'kite', 'yoyo'] }),"
+            "  prog({ animals: first('animals', 3), food: [...first('food', 2), first('food', 1)[0]] }),"
+            "  prog({ animals: first('animals', 3), transportation: first('transportation', 3), food: first('food', 3), home: first('home', 3) }));"
+            "const bad = []; const seen = new Set();"
+            "progresses.forEach((p, i) => {"
+            "  const bins = S.binThemes(p, THEMES);"
+            "  const plays = G.playable(['classic', 'merge'], p, TABLE, THEMES).includes('merge');"
+            "  const enough = bins.length >= 2;"
+            "  seen.add(enough);"
+            "  if (plays !== enough) bad.push([i, bins, plays]);"
+            "  const dealt = THEMES.filter((t) => M.mergeRound(p, THEMES, t.name, seeded(i + 1)) !== null).map((t) => t.name);"
+            "  if (!same(dealt, enough ? bins : [])) bad.push([i, 'dealt', dealt]);"
+            "});"
+            "out([progresses.length, bad, [...seen].sort()]);")
+        n, bad, seen = res
+        self.assertEqual(n, 57)
+        self.assertEqual(bad, [])
+        self.assertEqual(seen, [False, True])
+
+    # --- the docs ---
+
+    def test_docs(self):
+        progression = (self.ROOT / 'PROGRESSION.md').read_text()
+        games = ' '.join(progression[progression.index('## Games'):progression.index('## Repetition and stickers')].split())
+        for phrase in ('**Merge sorting** (M8e, B-264', 'a recognition game', 'same-theme word cards merge into crates, crates into the full bin',
+                       'two rows of two over the robot', 'His corner at the bottom left stays empty', 'no picture', 'the TV is off',
+                       '3 random solved words of the round\'s theme and 2 of one other', 'Two cards make a crate',
+                       'A crate is dragged like a card', '**the full bin**', 'takes no more drags', 'slides back to its place',
+                       'A right join answers each card in it that had no answer yet', 'The board stays live',
+                       'a wrong check, as in classic', 'one miss counts for the loose card in it', 'cost the bulb only', 'glows amber',
+                       'the biggest, ties the lower place', 'the card flies onto that pile by itself', 'words not reached',
+                       'says its front card\'s word', 'no lever, no check press and no boosts', 'both bins are full',
+                       'at least 2 such themes', 'that round is classic', 'a miss of its own theme', 'no struggle swap',
+                       '(`MERGE`)', '`cards` [3, 2]', '`size` 5'):
+            self.assertIn(phrase, games, phrase)
+        claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
+        for phrase in ("- `merge.js` is merge sorting's pure part (B-264", '`MERGE`', '`mergeRound(progress, themes, theme, rand)`',
+                       '`makeBoard(words)`', '`{ piles, misses, hint, answered, over }`', '`pileAt(board, place)`', '`fullOf(board, pile)`',
+                       '`done(board)`', '`partnerOf(board, word)`', '`roundEnds(board, lives)`', '`join(board, from, to)`',
+                       "`{ kind: 'right' | 'wrong' | 'none', board, answered, missed, full }`", '`hintOn(board, word)`',
+                       '`revealOf(board, word)`', '`stop(board)`', '`mergeWord(entry, theme, newId, { pair, status, misses })`',
+                       '`mergeWait(newId)`', 'It imports only sort.js `binThemes` and `SORT`', '50 seeds', 'Nothing imports it yet',
+                       'merge.js imports its `binThemes` and `SORT` (B-264)'):
             self.assertIn(phrase, claude, phrase)
