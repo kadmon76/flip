@@ -4,7 +4,7 @@
 // and they do not refill on a new word; every wrong check turns one off,
 // on any word, except on the first word's tutorial (coach.js), which
 // costs none (nor does a new game's demo word's first wrong tap, pass or
-// drop, BACKLOG B-237, B-241, B-259). When the last one goes off the word on screen is revealed
+// drop, BACKLOG B-237, B-241, B-259, B-263). When the last one goes off the word on screen is revealed
 // (as on a third miss) and the round ends after it. Per word the rest
 // stays: the robot's letter after the word's own second miss (B-206,
 // HINT_AT), the reveal after its own third miss (WORD_MISSES), the lever
@@ -105,8 +105,8 @@ export function startBulbs(spares) {
 // The round's bulbs left after a check: a wrong check turns one off,
 // except on the tutorial word (`tutorial`, coach.js), which costs none,
 // and a new game's demo word's first wrong tap, pass or drop (BACKLOG
-// B-237, B-241, B-259: main.js onBolt, runPass and onBin pass newgame.js
-// freeMiss here); a correct check none. Never below 0.
+// B-237, B-241, B-259, B-263: main.js onBolt, runPass, onBin and letterPass
+// pass newgame.js freeMiss here); a correct check none. Never below 0.
 export function afterCheck(bulbs, correct, tutorial = false) {
     const lit = Number.isInteger(bulbs) && bulbs > 0 ? bulbs : 0;
     return correct === true || tutorial ? lit : Math.max(0, lit - 1);

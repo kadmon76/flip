@@ -32,7 +32,7 @@
 import { starsFor } from './score.js';
 import { domeAction } from './controls.js';
 import { motionFor } from './motion.js';
-import { coachStep, runnerCoach, sortCoach } from './coach.js';
+import { coachStep, runnerCoach, sortCoach, lettersCoach } from './coach.js';
 import { WIN_MS } from './picture.js';
 import { HINT_AT } from './bulbs.js';
 import { ENTRANCE } from './boss.js';
@@ -952,7 +952,9 @@ export const MOMENTS = {
     // The runner's first-time demo (BACKLOG B-241; runnerMoments; coach.js
     // runnerCoach): the demo word's first row waits at the track's right
     // edge while the ghost mitten taps the right gate's lane, and he points
-    // at that gate: his tutorial point (tutorialDrag's: happy eyes,
+    // at that gate (in the letters mode, BACKLOG B-263, lettersCoach, on
+    // each of the demo word's first two waiting rows, at the right letter's
+    // gate): his tutorial point (tutorialDrag's: happy eyes,
     // eyebrows up, a pop, his finger wagging, then rest at 2.4 s, while
     // the mitten goes on), aimed as gateHint's, up, ahead or down from his
     // lane (picksFor, by the snapshot's `gateDir`). After the picture's
@@ -1584,7 +1586,7 @@ export function snapshot(state) {
     const { screen, current, round, lives } = state;
     const onWord = screen === 'play' && !!current.word;
     const results = round.results || [];
-    const demo = onWord ? runnerCoach(state) : null;
+    const demo = onWord ? runnerCoach(state) || lettersCoach(state) : null;
     const carry = onWord ? sortCoach(state) : null;
     return {
         screen,
@@ -1632,7 +1634,10 @@ export function snapshot(state) {
         // the runner's first-time demo (BACKLOG B-241, coach.js
         // runnerCoach): the lane of the right gate the ghost mitten taps
         // while the demo word's first row waits for the kid's first tap
-        // (a new one: runnerDemo), else null
+        // (a new one: runnerDemo), else null; in its letters mode
+        // (BACKLOG B-263, lettersCoach) the right letter's lane while each
+        // of the demo word's first LETTERS.demoRows rows waits, so he
+        // points again on each
         demoTap: demo ? demo.lane : null,
         // the sorting bins' first-time demo (BACKLOG B-259, coach.js
         // sortCoach): the right bin the ghost mitten carries the card's
@@ -1857,7 +1862,8 @@ function screwMoments(prev, now) {
 // first (runnerBump, then the wrong or the reveal, or alone). The demo
 // word's first row come to wait for the kid's first tap (BACKLOG B-241,
 // the snapshot's `demoTap`): his point at the right gate (runnerDemo),
-// after the picture's look, which comes with it. Then, a row
+// after the picture's look, which comes with it (in the letters mode,
+// BACKLOG B-263, also as its second waiting row comes, alone). Then, a row
 // with the glowing right sign come, his point at it (gateHint); else a
 // lane change (B-240: the kid steered him; not the reveal's, which is in
 // its bump), his glance toward it (runnerLane). No lines of their own.
@@ -1877,8 +1883,11 @@ function runnerMoments(prev, now) {
 // the runner's (runnerMoments) where they mean the same (round start; the
 // picture, with its Hebrew guess, which says what the word means, not how
 // it is spelt; correct; 3 in a row; a wrong check; the reveal; the dome
-// nudge; Runner bump; Runner lane; and Gate hint, his point at the hinted
-// letter's glowing block on each of its rows); then a letter caught on the
+// nudge; Runner bump; Runner lane; Gate hint, his point at the hinted
+// letter's glowing block on each of its rows; and Runner demo, BACKLOG
+// B-263, his point at the right letter's gate as each of the demo word's
+// first LETTERS.demoRows rows comes to wait, the snapshot's `demoTap`,
+// coach.js lettersCoach); then a letter caught on the
 // same word, the word still playing (letterCaught: a glance up at its slot;
 // the last letter is Correct). No lines of their own.
 function lettersMoments(prev, now) {
@@ -2051,8 +2060,8 @@ export function picksFor(moments, now, prev = null) {
     // his glance on a lane change (BACKLOG B-240) goes toward the new lane,
     // from his lane before (`prev`, the snapshot before; 0 the top lane)
     if (moments.includes('runnerLane')) picks.runnerLane = now && prev && now.lane < prev.lane ? 'up' : 'down';
-    // his point at the right gate in the runner's demo (BACKLOG B-241), as
-    // gateHint's
+    // his point at the right gate in the runner's demo (BACKLOG B-241; and
+    // in its letters mode's, B-263), as gateHint's
     if (moments.includes('runnerDemo')) picks.runnerDemo = (now && now.gateDir) || 'ahead';
     // his point at the glowing bin (BACKLOG B-257) goes where the right bin
     // is from him

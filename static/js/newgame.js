@@ -29,9 +29,10 @@ export const KEY = 'flip.newgame.v1';
 
 // The games with a first-time demo on their first word (coach.js
 // demoCoach: the runner's runnerCoach, BACKLOG B-241, the screw puzzle's
-// screwCoach, B-237, and the sorting bins' sortCoach, B-259), in GAMES
-// order; a later game adds its id with its own.
-export const DEMOS = ['runner', 'screw', 'sort'];
+// screwCoach, B-237, the sorting bins' sortCoach, B-259, and the runner's
+// letters mode's lettersCoach, B-263), in GAMES order; a later game adds
+// its id with its own.
+export const DEMOS = ['runner', 'screw', 'sort', 'letters'];
 
 const EMPTY = { moments: [], demos: [] };
 
@@ -107,10 +108,11 @@ export function needsDemo(record, game) {
 
 // Whether a wrong tap is free (bulbs.js afterCheck's third argument, as on
 // the tutorial word): on the demo word (`demo`, state.demo), its first
-// wrong tap (the runner's wrong pass, BACKLOG B-241; the sorting bins'
-// wrong drop or bin tap, B-259; the screw puzzle's first letter into the
-// tray, which then does not make the word unclean, BACKLOG B-248: main.js
-// passes the word's `trays`), the word's count before it 0.
+// wrong tap (the runner's wrong pass, BACKLOG B-241, and its letters
+// mode's, B-263; the sorting bins' wrong drop or bin tap, B-259; the
+// screw puzzle's first letter into the tray, which then does not make the
+// word unclean, BACKLOG B-248: main.js passes the word's `trays`), the
+// word's count before it 0.
 export function freeMiss(demo, misses) {
     return !!demo && !(misses > 0);
 }

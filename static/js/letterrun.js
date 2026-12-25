@@ -31,7 +31,9 @@
 // is given (the same word comes back when nothing changes). A Django test
 // runs it through node. Its play screen is BACKLOG B-261's: main.js plays
 // it (PLAYS.letters: its words, its row timers, letterPass on each pass),
-// and runnerview.js draws its rows as gates of letter blocks.
+// and runnerview.js draws its rows as gates of letter blocks. Its first time
+// is BACKLOG B-263's: the demo word's first LETTERS.demoRows rows wait at the
+// right edge (main.js), and coach.js lettersCoach reads LETTERS for them.
 //
 // The row (`current.row`): runner.js's row (words, right, seq, startAt,
 // heldMs, heldAt, waiting, passed; see its header), with `words` one letter
@@ -59,11 +61,20 @@ export { RUN, rowAt, passAt, holdRow, resumeRow, startRow, steer };
 //               TRACK.exitMs), so one row is on the track at a time (main.js,
 //               BACKLOG B-261; after a wrong or idle pass the gap is
 //               RUN.gapMs, as in gates mode)
+//   demoRows    on a new game's demo word (BACKLOG B-263, the player's first
+//               letters round's first word), its first that many rows (by
+//               `seq`, 1 and up) wait at the track's right edge for the kid's
+//               tap while coach.js's ghost mitten taps the right letter's
+//               block (lettersCoach); from the next one on they roll. The
+//               first waits as the runner's demo row does (main.js onTuned,
+//               startRow's `wait`), the later ones by main.js lettersNext
+//               (letterNext's `wait`); at least 1
 export const LETTERS = {
     approachMs: 3600,
     stepMs: 150,
     minMs: 2700,
     catchGapMs: 500,
+    demoRows: 2,
 };
 
 // A letter row's trip (ms) once the kid has caught `caught` letters on the

@@ -7,7 +7,7 @@
 // tutorialDrag, tutorialPress, tutorialDone). After the word the tutorial
 // never comes back for that player (players.js markTutored).
 //
-// A new game's first-time demo (BACKLOG B-237, B-241, B-259; newgame.js
+// A new game's first-time demo (BACKLOG B-237, B-241, B-259, B-263; newgame.js
 // needsDemo): on a player's first round of a game with a demo
 // (newgame.js DEMOS), its first word (`state.demo`, main.js), the same
 // ghost mitten shows the game. Its step is the round's game's (demoCoach,
@@ -34,7 +34,14 @@
 // answer the word): the kid's own drop is the one that sorts the card;
 // while the kid holds the card the mitten and the ghost hide (game.css,
 // on the card's `is-moving`); the robot points at the right bin
-// meanwhile (character.js sortDemo).
+// meanwhile (character.js sortDemo). The runner's letters mode's
+// (lettersCoach, BACKLOG B-263): as on the runner, but on each of the
+// word's first LETTERS.demoRows rows (letterrun.js; main.js onTuned and
+// lettersNext make them wait at the right edge), the mitten tapping the
+// right letter's block, over and over, until the kid taps a lane; its taps
+// only show (one would catch the letter for the kid), and the robot points
+// at that gate meanwhile (character.js runnerDemo). From the next row on
+// the rows roll.
 //
 // The first time on the menu screens (BACKLOG B-255): the first time a
 // player's day's box is ready (daily.js `boxes` 0), on the theme screen,
@@ -45,10 +52,10 @@
 // onLabTap then notes it, lab.js afterCoach). Their taps only show: the
 // gears and the choice are the kid's.
 //
-// coachStep, dragTarget, screwCoach, runnerCoach, sortCoach, demoCoach,
-// boxCoach, labCoach, menuCoach, carryFrames, reachOf and turnAt are pure
-// (no DOM), so character.js reads the same step for the robot and a Django
-// test runs them through node.
+// coachStep, dragTarget, screwCoach, runnerCoach, sortCoach, lettersCoach,
+// demoCoach, boxCoach, labCoach, menuCoach, carryFrames, reachOf and
+// turnAt are pure (no DOM), so character.js reads the same step for the
+// robot and a Django test runs them through node.
 // renderCoach is a subscriber; it
 // never mutates state. Its DOM cache is the mitten (one fixed image on
 // <body>) and the sorting demo's ghost card (one fixed sign on <body>,
@@ -61,6 +68,7 @@
 import { free, spelled } from './screw.js';
 import { boxState, clean as cleanDay } from './daily.js';
 import { firstToBuy, clean as cleanLab } from './lab.js';
+import { LETTERS } from './letterrun.js';
 
 // The ghost mitten: the robot's pointing mitten (a puppet part), its
 // fingertip at the target. Its numbers: shown this wide (CSS px), the
@@ -81,7 +89,9 @@ import { firstToBuy, clean as cleanLab } from './lab.js';
 // readable), turned `turn`; then it taps there on a loop of `loop` ms, as
 // the tutorial's taps at the dome (pressed to `demo.scale`, lifted
 // `demo.lift` px). Reduced motion: still there, fading in and out on the
-// tutorial's `loop.drag`.
+// tutorial's `loop.drag`. The runner's letters mode's demo (BACKLOG B-263)
+// takes the same numbers, its fingertip `inset` px inside the left edge of
+// the right gate's letter block, at its middle (the letter left readable).
 // The first time on the menu screens (BACKLOG B-255, starting values,
 // DECISIONS 2026-12-22): `wait` ms after its screen shows (the screen's
 // fade, screens.js FADE, so it comes once the screen is clear), the mitten
@@ -213,12 +223,13 @@ export function screwCoach(state) {
 // The runner's demo step for `state` (BACKLOG B-241): `{ kind: 'tap',
 // lane }`, the lane of the right gate the mitten taps, while the demo
 // word's first row waits at the track's right edge for the kid's first
-// tap; else null (no demo, not on the play screen, not a runner word, the
+// tap; else null (no demo, not on the play screen, not a runner word of
+// gates mode (a letters word's is lettersCoach's, BACKLOG B-263), the
 // picture not tuned in yet, the row rolling (the kid tapped a lane, so
 // the demo is over), a later row, or the word answered).
 export function runnerCoach(state) {
     const current = state && state.current;
-    if (!state || !state.demo || state.screen !== 'play' || !current || !current.row || !state.tuned) return null;
+    if (!state || !state.demo || state.screen !== 'play' || !current || !current.row || current.letters || !state.tuned) return null;
     if (current.status !== 'playing') return null;
     const { row } = current;
     if (row.seq !== 1 || !row.waiting || row.passed) return null;
@@ -242,9 +253,27 @@ export function sortCoach(state) {
     return { kind: 'carry', bin: current.theme };
 }
 
+// The runner's letters mode's demo step for `state` (BACKLOG B-263):
+// `{ kind: 'tap', lane }`, the lane of the right letter's gate the mitten
+// taps, while the demo word's row waits at the track's right edge for the
+// kid's tap on one of its first LETTERS.demoRows rows (`seq` 1 up to it:
+// the first one waits from the picture's lock, main.js onTuned, each later
+// one from its coming, main.js lettersNext); else null (no demo, not on the
+// play screen, not a letters word, the picture not tuned in yet, the row
+// rolling (the kid tapped a lane: that row's demo is over), passed, a later
+// row, which rolls, or the word answered).
+export function lettersCoach(state) {
+    const current = state && state.current;
+    if (!state || !state.demo || state.screen !== 'play' || !current || !current.letters || !current.row || !state.tuned) return null;
+    if (current.status !== 'playing') return null;
+    const { row } = current;
+    if (!Number.isInteger(row.seq) || row.seq < 1 || row.seq > LETTERS.demoRows || !row.waiting || row.passed) return null;
+    return { kind: 'tap', lane: row.right };
+}
+
 // Each game's demo step (newgame.js DEMOS has their ids): the runner's,
-// the screw puzzle's and the sorting bins'.
-export const DEMO_STEPS = { runner: runnerCoach, screw: screwCoach, sort: sortCoach };
+// the screw puzzle's, the sorting bins' and the runner's letters mode's.
+export const DEMO_STEPS = { runner: runnerCoach, screw: screwCoach, sort: sortCoach, letters: lettersCoach };
 
 // The demo's step for `state`, by the round's game (`state.round.game`,
 // DEMO_STEPS; BACKLOG B-241): null for a game with no demo, or with no
@@ -403,10 +432,11 @@ function demoStep(step, key, onTap) {
 
 // The runner demo's mitten (BACKLOG B-241) on lane `step.lane`: once the
 // row has slid in to the track's right edge (runnerview.js's entry on
-// `.runner-row-in`), it fades in near the right gate's sign, moves onto
-// it and taps it, over and over (COACH.run), until the step is gone (the
-// kid tapped a lane: demoOut). Its taps call nothing: they only show the
-// kid where to tap. Reduced motion: still on the sign, fading in and out.
+// `.runner-row-in`), it fades in near the right gate's sign (on a letters
+// word, BACKLOG B-263, its letter block), moves onto it and taps it, over
+// and over (COACH.run), until the step is gone (the kid tapped a lane:
+// demoOut). Its taps call nothing: they only show the kid where to tap.
+// Reduced motion: still on the sign or the block, fading in and out.
 function laneTap(step, key) {
     pressedAt = null;
     const gate = document.querySelector(`#runner-gates .runner-gate[data-lane="${step.lane}"]`);
@@ -418,7 +448,7 @@ function laneTap(step, key) {
     const slid = inner ? inner.getAnimations().map((a) => a.finished.catch(() => {})) : [];
     Promise.all(slid).then(() => {
         if (shown !== key) return;
-        const sign = gate.querySelector('.runner-sign') || gate;
+        const sign = gate.querySelector('.runner-sign') || gate.querySelector('.gate-block') || gate;
         const r = sign.getBoundingClientRect();
         const at = { x: r.left + COACH.run.inset, y: r.top + r.height / 2 };
         const d = COACH.demo;
@@ -819,8 +849,8 @@ function fadeFrom(el) {
 
 // `onTap(step)`: the demo's tap of its step (main.js onDemoTap; BACKLOG
 // B-237, B-248: the screw puzzle's bolt); the runner's mitten calls none
-// (B-241), nor does the sorting bins' (B-259). The demo's step is the
-// round's game's (demoCoach).
+// (B-241), nor do its letters mode's (B-263) and the sorting bins' (B-259).
+// The demo's step is the round's game's (demoCoach).
 export function renderCoach(state, onTap = () => {}) {
     // the first time on the menu screens (BACKLOG B-255): the first box,
     // the lab's bench
