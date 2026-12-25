@@ -319,8 +319,9 @@ is not unlock order):
   `maxBins` 4, the bins at most.
 - **The runner, letters mode** (M8d, B-260; `letterrun.js`, its rules, on
   the runner's clock and steering; its play screen, built (B-261): the
-  runner's track, `runnerview.js`, each gate a letter block; its feel, the
-  letters' flight and the pace's sounds, is B-262's; it opens at stage 5).
+  runner's track, `runnerview.js`, each gate a letter block; its feel,
+  built (B-262): the letters' flight, the pace and its sounds; it opens at
+  stage 5).
   It is a spelling game on the
   runner's track: the TV shows the word's picture, and the kid steers the
   robot through the gates that carry the word's letters, in order. The play

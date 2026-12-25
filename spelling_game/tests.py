@@ -12124,8 +12124,9 @@ class PictureWinTests(TestCase):
         for word in ('tv-flash', 'confetti', 'flashTv', 'burstConfetti'):
             self.assertNotIn(word, celebrate, word)
         # the slots' pulse and the cogs stay there
-        # (B-261: a letters word's slots pulse at once; its letters are in)
-        self.assertIn('pulseBoxes(current.row && !current.letters ? lettersLand(current.word.length, reducedMotion()) / 1000 : 0);', celebrate)
+        # (B-261: a letters word's slots pulse at once; B-262: once its last
+        # letter has landed in its slot, runnerfx.js catchLands)
+        self.assertIn('pulseBoxes(current.row ? (current.letters ? catchLands(reducedMotion()) : lettersLand(current.word.length, reducedMotion())) / 1000 : 0);', celebrate)
         self.assertIn('flyGears(', celebrate)
         for f in sorted(self.JS.glob('*.js')):
             if f.name != 'picture.js':
@@ -18894,8 +18895,9 @@ class RunnerFeelTests(TestCase):
             "A.runnerSound([['click', 0]]);"
             "out([Object.keys(A.RUNNER_SFX), counts, A.RUNNER_GAIN, A.SFX_GAIN, made.every((t) => t >= 1)]);")
         names, counts, gain, sfx_gain, in_time = res
-        # (no buzz since BACKLOG B-246: the bulb a wrong pass costs fizzles)
-        self.assertEqual(names, ['whoosh', 'click', 'clang', 'thud', 'whirr'])
+        # (no buzz since BACKLOG B-246: the bulb a wrong pass costs fizzles;
+        # B-262: the letters mode's clack as a caught letter lands)
+        self.assertEqual(names, ['whoosh', 'click', 'clang', 'thud', 'whirr', 'clack'])
         for name in names:
             self.assertGreater(counts[name], 0, name)
         self.assertEqual(gain, 0.35)
@@ -18911,7 +18913,9 @@ class RunnerFeelTests(TestCase):
             "out([F.fxPlan(v({ lane: 2 }), F.fxView(st({}, { current: revealed() }))), F.fxPlan(v(), v({ lane: 0 })),"
             " F.fxPlan(v(), F.fxView(st({}, { current: passed('idle', 1) })))].flatMap((p) => p.sounds.map((s) => s[0])));")
         self.assertTrue(set(plan) <= set(names))
-        self.assertEqual(set(plan), set(names))
+        # gates mode's plans name all but the letters mode's clack
+        # (LettersFeelTests plays that one)
+        self.assertEqual(set(plan), set(names) - {'clack'})
 
     # --- character.js ---
 
@@ -18976,12 +18980,16 @@ class RunnerFeelTests(TestCase):
             self.assertNotIn(word, code, word)
         self.assertIn('// Render cache:', (self.JS / 'runnerfx.js').read_text())
         self.assertEqual(re.findall(r'(?m)^let ([\w$]+)', code), ['last'])
+        # (B-262: the row's own trip, runner.js rowMs, and the letters mode's
+        # LETTERS for the pace and the lean; audio.js catchSteps for the click)
         self.assertEqual(re.findall(r'^import .*$', code, flags=re.M), [
-            "import { RUN } from './runner.js';", "import { TRACK, passKind, onTrack } from './runnerview.js';",
+            "import { RUN, rowMs } from './runner.js';", "import { TRACK, passKind, onTrack } from './runnerview.js';",
+            "import { LETTERS } from './letterrun.js';",
             "import { MOTION } from './motion.js';", "import { CANVAS } from './character.js';",
-            "import { runnerSound } from './audio.js';"])
+            "import { runnerSound, catchSteps } from './audio.js';"])
         render = self.function('renderRunnerFx', 'runnerfx.js')
-        self.assertIn('const plan = fxPlan(prev, now);', render)
+        # (B-262: with reduced motion, a letters word's clack as its fade ends)
+        self.assertIn('const plan = fxPlan(prev, now, { reduced });', render)
         self.assertIn('runnerSound(plan.sounds);', render)
         self.assertIn("window.matchMedia('(prefers-reduced-motion: reduce)').matches", code)
         # without sound every outcome still shows: nothing of the runner reads the mute
@@ -18998,8 +19006,9 @@ class RunnerFeelTests(TestCase):
         self.assertLess(main.index('subscribe((s) => renderRunner(s, RUNNER_TAPS));'), main.index('subscribe(renderRunnerFx);'))
         self.assertLess(main.index('subscribe(renderRunnerFx);'), main.index('subscribe(renderCelebrate);'))
         # celebrate.js: a runner word's slots pulse once its letters have landed
+        # (a letters word's once its last letter has, B-262)
         celebrate = self.code('celebrate.js')
-        self.assertIn("import { lettersLand } from './runnerfx.js';", celebrate)
+        self.assertIn("import { lettersLand, catchLands } from './runnerfx.js';", celebrate)
         self.assertIn('const later = delay > 0 ? { delay, immediateRender: false } : {};', self.function('pulseBoxes', 'celebrate.js'))
         # runnerview.js: the calm dashes, the reveal's slide after the bump,
         # the flips' waits
@@ -28551,11 +28560,13 @@ class LetterRunTests(TestCase):
         for name in ('LETTERS', 'letterMs', 'letterRow', 'lettersWord', 'catchPass', 'letterNext', 'hintLetter', 'revealLetters'):
             self.assertRegex(code, rf'export (const|function) {name}\b', name)
         # BACKLOG B-261 wires it: main.js plays it (PLAYS.letters) and the
-        # page loads it only through main.js
+        # page loads it only through main.js; B-262: runnerfx.js reads its
+        # LETTERS (the pace and the run's lean), nothing else of it
         def strip(path):   # comments aside
             return re.sub(r'/\*.*?\*/|//[^\n]*', '', path.read_text(), flags=re.S)
         users = sorted(p.name for p in self.JS.rglob('*.js') if p.name != 'letterrun.js' and 'letterrun' in strip(p))
-        self.assertEqual(users, ['main.js'])
+        self.assertEqual(users, ['main.js', 'runnerfx.js'])
+        self.assertIn("import { LETTERS } from './letterrun.js';", strip(self.JS / 'runnerfx.js'))
         html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
         self.assertNotIn('letterrun', html)
         # gates mode plays as before; the letters mode joins the games after
@@ -29085,3 +29096,640 @@ class LettersPlayTests(TestCase):
         # no module global for the letters mode: its rows live on the word
         for name in ('lettersPlayWord', 'letterPass', 'letterGap', 'lettersNext'):
             self.assertNotRegex(main, rf'\n(let|var) \w*[Ll]etter', name)
+
+
+class LettersFeelTests(TestCase):
+    """The runner's letters mode's feel (BACKLOG B-262, M8d): runnerfx.js's
+    letters numbers (RUNFX catch, spelled, runLean) and leanOf, its plan per
+    pass of a letters row (the catch, the word spelled, a wrong letter,
+    nobody steered, the reveal; the sounds' schedule), its render with a
+    stand-in DOM (each one-shot once per transition, nothing on a
+    re-render, the run's lean and pace, fades only under reduced motion),
+    audio.js's catchSteps and the click's and the clack's recipes,
+    character.js's letterCaught timing, celebrate.js's wait, game.css and
+    the docs."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def function(self, name, file):
+        js = self.code(file)
+        start = re.search(rf'\n(export )?(async )?function {name}\(', js).start()
+        return js[start:js.index('\n}\n', start) + 2]
+
+    def run_node(self, body):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = "const out = (v) => console.log(JSON.stringify(v));" + body
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    # a letters word 'cat' in state: slot `slot`'s row (its seq slot + 1,
+    # its trip MS[slot]), its right letter in lane 0
+    WORDS = """
+        const MS = [3600, 3450, 3300];
+        const row = (o = {}) => ({ words: ['c', 'k', 'a'], right: 0, seq: 1, startAt: 1, heldMs: 0, heldAt: null, waiting: false, passed: false,
+            ms: 3600, slot: 0, ...o });
+        const rowOf = (slot, o = {}) => row({ slot, seq: slot + 1, ms: MS[slot], ...o });
+        const blk = (i) => ({ letter: 'cat'[i], tileId: 't' + (i + 1), locked: true });
+        const fill = (n) => [0, 1, 2].map((i) => (i < n ? blk(i) : null));
+        const cur = (o = {}) => ({ word: 'cat', letters: true, status: 'playing', lane: 1, row: row(), hint: false, tileIds: ['t1', 't2', 't3'],
+            placed: [null, null, null], tray: [], misses: 0, lastPass: null, ...o });
+        const play = (slot, o = {}) => cur({ placed: fill(slot), row: rowOf(slot), ...o });
+        const caught = (slot, o = {}) => cur({ lane: 0, placed: fill(slot + 1), row: rowOf(slot, { passed: true }),
+            lastPass: { seq: slot + 1, lane: 0, kind: 'right' }, status: slot === 2 ? 'correct' : 'playing', ...o });
+        const missed = (slot, kind, lane, o = {}) => cur({ lane, placed: fill(slot), row: rowOf(slot, { passed: true }),
+            lastPass: { seq: slot + 1, lane, kind }, ...(kind === 'wrong' ? { status: 'wrong', misses: 1 } : {}), ...o });
+        const revealed = (slot) => cur({ lane: 0, status: 'revealed', misses: 3, placed: fill(3), row: rowOf(slot, { passed: true }),
+            lastPass: { seq: slot + 1, lane: 2, kind: 'wrong' } });
+        const st = (c, o = {}) => ({ screen: 'play', roundsStarted: 2, lives: 3, tuned: true, idleBeat: null, nudges: 0,
+            round: { index: 0, size: 5, results: [], game: 'letters' }, current: c, ...o });
+    """
+
+    def fx(self, body):
+        return self.run_node(
+            f"const F = await import('{(self.JS / 'runnerfx.js').as_uri()}');"
+            f"const V = await import('{(self.JS / 'runnerview.js').as_uri()}');"
+            f"const L = await import('{(self.JS / 'letterrun.js').as_uri()}');"
+            f"const M = await import('{(self.JS / 'motion.js').as_uri()}');"
+            f"const A = await import('{(self.JS / 'audio.js').as_uri()}');"
+            f"const C = await import('{(self.JS / 'character.js').as_uri()}');"
+            + self.WORDS + body)
+
+    # --- the numbers and the plan ---
+
+    def test_the_letters_numbers_in_one_table_and_the_lean(self):
+        res = self.fx(
+            "out([F.RUNFX, M.MOTION, L.LETTERS, [3600, 3450, 3300, 3150, 3000, 2850, 2700, 2000, 5000, null, NaN, undefined].map(F.leanOf),"
+            " [F.catchLands(), F.catchLands(true)], [C.catchLands(), C.catchLands(true)]]);")
+        fx, motion, letters, leans, lands, char_lands = res
+        catch = fx['catch']
+        # the flight: motion.js flyIn's 300ms, arriving lifted (the pick-up's
+        # 1.08) 4px over its slot; the seat: snap's 200ms, back.out(1.4) (the
+        # runner's letters' bezier for it)
+        self.assertEqual(catch['fly'], motion['flyIn']['duration'] * 1000)
+        self.assertEqual(catch['fly'], 300)
+        self.assertEqual(catch['snap'], motion['snap']['duration'] * 1000)
+        self.assertEqual(catch['snap'], 200)
+        self.assertEqual(motion['snap']['ease'], 'back.out(1.4)')
+        self.assertEqual(catch['snapEase'], fx['letters']['ease'])
+        self.assertEqual(catch['lift'], motion['pickup']['scale'])
+        self.assertEqual(catch['drop'], 4)
+        # the reveal's fly-in: 120ms apart; a fade of flyIn's under reduced motion
+        self.assertEqual([catch['stagger'], catch['fade']], [motion['flyIn']['stagger'] * 1000, motion['flyIn']['fade'] * 1000])
+        self.assertEqual(catch['stagger'], 120)
+        # the word spelled: the runner's ring of 8 sparks round its last slot
+        self.assertEqual(fx['sparks']['count'], 8)
+        self.assertEqual(fx['spelled'], {'from': 0.9, 'to': 2})
+        # the run's lean: 6 degrees at its quickest, turning over 400ms
+        self.assertEqual(fx['runLean'], {'deg': 6, 'ms': 400})
+        # the runner's zip, bump, shake, hint and reveal pause, as in gates mode
+        self.assertEqual([fx['zip']['push'], fx['bump']['back'], fx['shake']['px'], fx['hint']['ms'], fx['reveal']['pause']], [12, 14, 4, 1200, 300])
+        # 0 at approachMs, 6 at minMs, in a line between, never past either
+        self.assertEqual([letters['approachMs'], letters['minMs']], [3600, 2700])
+        self.assertEqual(leans, [0, 1, 2, 3, 4, 5, 6, 6, 0, 0, 0, 0])
+        # a block lands 500ms after its catch (200 under reduced motion), the
+        # same numbers as character.js's, in seconds
+        self.assertEqual(lands, [500, 200])
+        self.assertEqual(char_lands, [0.5, 0.2])
+
+    def test_the_view_of_a_letters_word(self):
+        res = self.fx(
+            "const v = (c, o) => F.fxView(st(c, o));"
+            "const pick = (x) => [x.letters, x.ms, x.slot, x.caught, x.empty, Math.round(x.speed * 1000) / 1000, x.lean, x.pace];"
+            "const fast = play(1, { row: rowOf(1, { ms: 2700 }) });"
+            "const given = caught(1, { tray: [{ id: 't1', given: true }, { id: 't2' }] });"
+            "out([pick(v(play(0))), pick(v(fast)), pick(v(caught(0))), pick(v(caught(2))), pick(v(given)),"
+            " pick(v(play(1, { row: rowOf(1, { ms: 2700, waiting: true, startAt: null }) }))),"
+            " pick(v(play(1, { row: rowOf(1, { ms: 2700, heldAt: 5 }) }))), pick(v(revealed(1))),"
+            " pick(v(play(0), { round: { index: 0, size: 5, results: [], game: 'runner' } }))]);")
+        first, fast, one, spelled, given, waiting, held, reveal, gates = res
+        # the word's first row: no lean, the puffs at their pace
+        self.assertEqual(first, [True, 3600, 0, 0, [0, 1, 2], 1, 0, 'run'])
+        # a quick row: its trip, the puffs quicker, his lean
+        self.assertEqual(fast, [True, 2700, 1, 1, [1, 2], 1.333, 6, 'run'])
+        # a letter caught: counted, its slot no longer empty; the row still
+        # runs (it rolls off) and he still leans its lean
+        self.assertEqual(one, [True, 3600, 0, 1, [1, 2], 1, 0, 'run'])
+        # the word spelled: calm, no lean
+        self.assertEqual(spelled, [True, 3300, 2, 3, [], 1.091, 0, 'calm'])
+        # stage 1's given letter is not a letter caught
+        self.assertEqual(given[3], 1)
+        # a row waiting or held: calm, no lean
+        self.assertEqual([waiting[6], waiting[7], held[6], held[7]], [0, 'calm', 0, 'calm'])
+        self.assertEqual([reveal[6], reveal[7]], [0, 'calm'])
+        # gates mode reads none of it (the same word in a runner round reads
+        # its letters flag only from the word)
+        gates_word = self.fx(
+            "const g = { ...play(0), letters: false, row: { ...rowOf(0), ms: undefined, slot: undefined } };"
+            "const x = F.fxView(st(g, { round: { index: 0, size: 5, results: [], game: 'runner' } }));"
+            "out([x.letters, x.slot, x.caught, x.empty, x.speed, x.lean]);")
+        self.assertEqual(gates_word, [False, None, 0, [], 1, 0])
+        self.assertTrue(gates[0])
+
+    def test_the_plan_per_pass_and_its_sounds(self):
+        res = self.fx(
+            "const v = (c, o) => F.fxView(st(c, o));"
+            "const P = (a, b) => F.fxPlan(v(a), v(b));"
+            "const kinds = (p) => p.steps.map((s) => [s.kind, s.at]);"
+            "const first = P(play(0, { lane: 0 }), caught(0));"
+            "const second = P(play(1, { lane: 0 }), caught(1));"
+            "const spelled = P(play(2, { lane: 0 }), caught(2));"
+            "const given = P(play(2, { lane: 0, tray: [{ id: 't1', given: true }] }), caught(2, { tray: [{ id: 't1', given: true }] }));"
+            "const wrong = P(play(1, { lane: 2 }), missed(1, 'wrong', 2));"
+            "const idle = P(play(1), missed(1, 'idle', 1));"
+            "const reveal = P(play(1, { lane: 2 }), revealed(1));"
+            "const lane = P(play(1), play(1, { lane: 0 }));"
+            "const nextRow = P(caught(0), play(1, { lane: 0 }));"
+            "const again = P(caught(0), caught(0));"
+            "const calm = F.fxPlan(v(play(2, { lane: 0 })), v(caught(2)), { reduced: true });"
+            "const sounds = [first, second, spelled, wrong, idle, reveal, lane].flatMap((p) => p.sounds.map((s) => s[0]));"
+            "out([[kinds(first), first.sounds, first.steps.find((s) => s.kind === 'catch'), first.steps.find((s) => s.kind === 'flash'), first.length],"
+            " [second.sounds, second.steps.find((s) => s.kind === 'catch').tile],"
+            " [kinds(spelled), spelled.sounds, spelled.steps.find((s) => s.kind === 'ring'), spelled.length],"
+            " given.sounds, [kinds(wrong), wrong.sounds, wrong.steps.find((s) => s.kind === 'shake').lane],"
+            " [kinds(idle), idle.sounds, idle.steps[0].back],"
+            " [kinds(reveal), reveal.sounds, reveal.steps.filter((s) => s.kind === 'catch').map((s) => [s.slot, s.tile, s.tone, s.own, s.hold]),"
+            "  reveal.steps.find((s) => s.kind === 'flash').tone, reveal.length],"
+            " [kinds(lane), lane.sounds], [kinds(nextRow), nextRow.sounds], [kinds(again), again.sounds],"
+            " [...new Set(sounds)], Object.keys(A.RUNNER_SFX), [kinds(calm), calm.sounds, calm.steps.find((s) => s.kind === 'catch').ms]]);")
+        (first, second, spelled, given, wrong, idle, reveal, lane, next_row, again, names, sfx, calm) = res
+        # a letter caught: he zips through at once and the block sets off;
+        # the bar flashes teal TRACK.rightFlipAt later with the click; the
+        # block lands 500ms after the catch (flyIn's flight, snap's seat)
+        # with the clack; no sparks per letter
+        steps, sounds, catch, flash, length = first
+        self.assertEqual(steps, [['zip', 0], ['flash', 80], ['catch', 0]])
+        self.assertEqual(sounds, [['click', 0.08, 0], ['clack', 0.5]])
+        self.assertEqual([catch['slot'], catch['tile'], catch['lane'], catch['ms'], catch['tone'], catch['own'], catch['hold']],
+                         [0, 't1', 0, 500, 'teal', True, True])
+        self.assertEqual([flash['lane'], flash['tone']], [0, 'teal'])
+        self.assertEqual(length, 500)
+        # the second letter: its click a major-scale step higher
+        self.assertEqual(second, [[['click', 0.08, 2], ['clack', 0.5]], 't2'])
+        # the word spelled: the ring of sparks round its last slot as its
+        # letter lands
+        steps, sounds, ring, length = spelled
+        self.assertEqual(steps, [['zip', 0], ['flash', 80], ['catch', 0], ['ring', 500]])
+        self.assertEqual(sounds, [['click', 0.08, 4], ['clack', 0.5]])
+        self.assertEqual([ring['slot'], ring['tone'], ring['ms']], [2, 'teal', 420])
+        self.assertEqual(length, 920)
+        # stage 1's given letter does not raise the click
+        self.assertEqual(given[0], ['click', 0.08, 2])
+        # a wrong letter: the runner's bump, the block of his lane shakes, the clang
+        self.assertEqual(wrong, [[['bump', 0], ['shake', 0]], [['clang', 0]], 2])
+        # nobody steered: the soft bump, the thud
+        self.assertEqual(idle, [[['bump', 0]], [['thud', 0]], 6])
+        # the reveal: the bump, his slide into the right lane with the
+        # whirr, the pause; then he catches the row's letter in amber at
+        # TRACK.revealMs (the click at the first's pitch, no clack, as
+        # classic's reveal fly-in), the other empty slot's letter 120ms later
+        steps, sounds, catches, tone, length = reveal
+        self.assertEqual(steps, [['bump', 0], ['shake', 0], ['lean', 180], ['zip', 660], ['flash', 740], ['catch', 660], ['catch', 780]])
+        self.assertEqual(sounds, [['clang', 0], ['whirr', 0.18, 0.3], ['click', 0.74, 0]])
+        self.assertEqual(catches, [[1, 't2', 'amber', True, False], [2, 't3', 'amber', False, False]])
+        self.assertEqual(tone, 'amber')
+        self.assertEqual(length, 780 + 500)
+        # a lane change: the runner's lean and whoosh
+        self.assertEqual(lane, [[['lean', 30]], [['whoosh', 0]]])
+        # the next row, and a re-read of a caught row: no one-shot
+        self.assertEqual([next_row, again], [[[], []], [[], []]])
+        # under reduced motion the block lands as its fade ends: the clack
+        # (and the ring's place in the plan) then
+        self.assertEqual(calm, [[['zip', 0], ['flash', 80], ['catch', 0], ['ring', 200]], [['click', 0.08, 4], ['clack', 0.2]], 200])
+        # every sound is one of the runner's, the letters mode's clack too
+        self.assertTrue(set(names) <= set(sfx))
+        self.assertEqual(set(names), {'click', 'clack', 'clang', 'thud', 'whirr', 'whoosh'})
+
+    def test_the_slots_pulse_once_the_last_letter_has_landed(self):
+        celebrate = self.code('celebrate.js')
+        self.assertIn("import { lettersLand, catchLands } from './runnerfx.js';", celebrate)
+        self.assertIn('pulseBoxes(current.row ? (current.letters ? catchLands(reducedMotion()) : lettersLand(current.word.length, reducedMotion())) / 1000 : 0);',
+                      celebrate)
+
+    def test_the_dashes_follow_the_rows_speed(self):
+        res = self.fx(
+            "const g = V.geometry(332, 242.5);"
+            "out([V.dashSpeed(play(0), 64, g), V.dashSpeed(play(1, { row: rowOf(1, { ms: 2700 }) }), 64, g), V.dashSpeed(caught(2), 64, g),"
+            " V.rowSpeed(rowOf(2), 64, g), V.TRACK.calm]);")
+        slow, fast, done, last_row, calm = res
+        self.assertAlmostEqual(fast / slow, 3600 / 2700, places=6)
+        self.assertAlmostEqual(done, last_row * calm, places=6)
+
+    # --- audio.js ---
+
+    def test_catch_steps_and_the_letters_sounds_made_in_code(self):
+        res = self.fx(
+            "const kit = () => { const calls = []; return { calls, tone: (t, o) => calls.push(['tone', t, o]), noise: (t, o) => calls.push(['noise', t, o]) }; };"
+            "const a = kit(), b = kit(), c = kit(), d = kit(), e = kit();"
+            "A.RUNNER_SFX.click(a, 1); A.RUNNER_SFX.click(b, 1, 12); A.RUNNER_SFX.click(c, 1, 7);"
+            "A.RUNNER_SFX.clack(d, 2, 1.03); A.LAB_SFX.clack(e, 2, 1.03);"
+            "const f = kit(); A.RUNNER_SFX.clack(f, 2);"
+            "out([A.CATCH_SCALE, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 20, 2.5, -1, NaN, null, '3'].map(A.catchSteps),"
+            " [a.calls, b.calls, c.calls], [d.calls, e.calls], f.calls.length, A.RUNNER_GAIN, A.LAB_GAIN]);")
+        scale, steps, clicks, clacks, n_clack, runner_gain, lab_gain = res
+        # the major scale up an octave
+        self.assertEqual(scale, [0, 2, 4, 5, 7, 9, 11, 12])
+        # the first letter caught at the click's own pitch, a step higher per
+        # letter, then held at the octave; anything else reads as the first
+        self.assertEqual(steps, [0, 0, 2, 4, 5, 7, 9, 11, 12, 12, 12, 2, 0, 0, 0, 0])
+        # the click's triangle moves by the steps; its noise does not
+        base, octave, fifth = clicks
+        tone = lambda calls: next(c[2] for c in calls if c[0] == 'tone')
+        noise = lambda calls: next(c[2] for c in calls if c[0] == 'noise')
+        self.assertEqual([tone(base)['f0'], tone(base)['f1']], [1900, 2500])
+        self.assertAlmostEqual(tone(octave)['f0'], 3800)
+        self.assertAlmostEqual(tone(octave)['f1'], 5000)
+        self.assertAlmostEqual(tone(fifth)['f0'], 1900 * 2 ** (7 / 12))
+        self.assertEqual(noise(base), noise(octave))
+        # the clack is B-246's (LAB_SFX), as loud as a placed block's
+        self.assertEqual(clacks[0], clacks[1])
+        self.assertEqual(n_clack, 3)
+        self.assertEqual(runner_gain, lab_gain)
+        audio = self.code('audio.js')
+        # through runnerSound: the runner's gain, kept in `live` as 'runner'
+        sound = self.function('runnerSound', 'audio.js')
+        self.assertIn('out.gain.value = RUNNER_GAIN;', sound)
+        self.assertIn('kit = sfxKit(ctx, out, keepRunner);', sound)
+        self.assertIn('RUNNER_SFX[name](kit, t0 + at, ...args);', sound)
+        self.assertIn("const entry = { src, kind: 'runner' };", audio)
+        self.assertIn('clack(k, t, pitch = labPitch()) { LAB_SFX.clack(k, t, pitch); },', audio)
+
+    # --- character.js ---
+
+    def test_letter_caught_waits_for_the_block_to_land(self):
+        res = self.fx(
+            "out([C.waitFor(['letterCaught'], null, null), C.waitFor(['letterCaught'], null, null, true), C.MOMENTS.letterCaught,"
+            " C.linesOf('letterCaught'), C.waitFor(['runnerBump'], null, null)]);")
+        wait, wait_reduced, moment, lines, other = res
+        # his glance up at the slot as the block lands (its flight and its
+        # seat; its fade under reduced motion), then rest 600ms later
+        self.assertEqual([wait, wait_reduced], [0.5, 0.2])
+        steps = moment['steps']
+        self.assertEqual([s['at'] for s in steps], [0, 0.6])
+        self.assertEqual(steps[0]['look'], [12, -22])
+        self.assertEqual(steps[1]['look'], [0, 0])
+        self.assertIsNone(moment['sound'])
+        # poses only
+        self.assertEqual(lines, [])
+        self.assertEqual(other, 0)
+
+    # --- his lean stays on the track (CLAUDE.md's rotation rule) ---
+
+    # The drawn outline of the robot's puppet on his 505 canvas, from his
+    # parts' own pixels: per row of head.png and body.png, and of his rest
+    # mittens (placed and turned as character.js handPose('rest') puts
+    # them), the outer corners of its leftmost and rightmost pixel that is
+    # not fully transparent (8-bit RGBA PNGs, decoded with node's zlib).
+    OUTLINE = """
+        const fs = await import('node:fs'); const zlib = await import('node:zlib');
+        const outline = (file) => {
+            const b = fs.readFileSync(file); let o = 8, w = 0, h = 0; const idat = [];
+            while (o < b.length) {
+                const len = b.readUInt32BE(o); const t = b.toString('ascii', o + 4, o + 8); const d = b.subarray(o + 8, o + 8 + len);
+                if (t === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); if (d[8] !== 8 || d[9] !== 6 || d[12] !== 0) throw new Error('not 8-bit RGBA: ' + file); }
+                if (t === 'IDAT') idat.push(d);
+                o += 12 + len;
+            }
+            const raw = zlib.inflateSync(Buffer.concat(idat)); const stride = w * 4; let prev = new Uint8Array(stride); const pts = [];
+            for (let y = 0; y < h; y++) {
+                const f = raw[y * (stride + 1)]; const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)); const cur = new Uint8Array(stride);
+                for (let i = 0; i < stride; i++) {
+                    const a = i >= 4 ? cur[i - 4] : 0, up = prev[i], c = i >= 4 ? prev[i - 4] : 0; let v = line[i];
+                    if (f === 1) v += a; else if (f === 2) v += up; else if (f === 3) v += (a + up) >> 1;
+                    else if (f === 4) { const q = a + up - c, pa = Math.abs(q - a), pb = Math.abs(q - up), pc = Math.abs(q - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? up : c; }
+                    cur[i] = v & 255;
+                }
+                let l = -1, r = -1;
+                for (let x = 0; x < w; x++) if (cur[x * 4 + 3] > 0) { if (l < 0) l = x; r = x; }
+                if (l >= 0) pts.push([l, y], [r + 1, y], [l, y + 1], [r + 1, y + 1]);
+                prev = cur;
+            }
+            return { w, h, pts };
+        };
+        const puppet = ['head', 'body'].flatMap((n) => outline(IMG + n + '.png').pts);
+        const rest = C.handPose('rest');
+        for (const side of ['L', 'R']) {
+            const p = rest[side]; const o = outline(IMG + p.file); const k = p.width / o.w;
+            const cx = C.REST[side].x + p.x, cy = C.REST[side].y + p.y, a = (p.rotation * Math.PI) / 180;
+            for (const [u, v] of o.pts) {
+                const dx = (u - o.w / 2) * k, dy = (v - o.h / 2) * k;
+                puppet.push([cx + dx * Math.cos(a) - dy * Math.sin(a), cy + dx * Math.sin(a) + dy * Math.cos(a)]);
+            }
+        }
+    """
+
+    def test_his_largest_lean_keeps_him_on_the_track(self):
+        img = (self.ROOT / 'static' / 'images' / 'ui' / 'robot').as_posix() + '/'
+        res = self.fx(
+            f"const IMG = {json.dumps(img)};" + self.OUTLINE +
+            # his lean into the run on every row trip a word can have, and
+            # the lane lean's keyframes (none, toward the lane below, the
+            # one above) on top of it: one angle about TRACK.centre (both
+            # turn his inner layers about it, game.css)
+            "const runs = [...new Set(Array.from({ length: 12 }, (_, n) => F.leanOf(L.letterMs(n))))];"
+            "const lanes = [0, F.RUNFX.lean.deg, -F.RUNFX.lean.deg];"
+            "const T = V.TRACK; const ys = puppet.map((q) => q[1]);"
+            # the tracks: 360x740 with a word in one rail row and in two,
+            # 360x640 (the lanes at their 56px least)
+            "const rows = [];"
+            "for (const h of [242.5, 190.4, 176]) {"
+            "  const g = V.geometry(332, h);"
+            "  for (const lane of [0, 1, 2]) {"
+            "    const s = V.robotSpot(g, lane); const ox = s.x + T.centre[0] * g.scale, oy = s.y + T.centre[1] * g.scale;"
+            "    for (const run of runs) for (const turn of lanes) {"
+            "      const a = ((run + turn) * Math.PI) / 180;"
+            "      const y = puppet.map(([px, py]) => oy + (px - T.centre[0]) * g.scale * Math.sin(a) + (py - T.centre[1]) * g.scale * Math.cos(a));"
+            "      rows.push([h, lane, run, turn, Math.min(...y), g.height - Math.max(...y)]);"
+            "    }"
+            "  }"
+            "}"
+            "out([rows, runs, F.leanOf(L.LETTERS.minMs), F.RUNFX.lean.deg, [Math.min(...ys), Math.max(...ys)], [T.top, T.base], T.centre]);")
+        rows, runs, largest, lane_deg, drawn, ends, centre = res
+        # his outline is his cap (TRACK.top) to his base ring (TRACK.base),
+        # with their faintest edge pixels (any not fully transparent)
+        self.assertAlmostEqual(drawn[0], ends[0], delta=3)
+        self.assertAlmostEqual(drawn[1], ends[1], delta=3)
+        # every lean he can show: 0 to 6 degrees into the run, the lane lean
+        # of 8 either way on top
+        self.assertEqual([largest, lane_deg, min(runs), max(runs)], [6, 8, 0, 6])
+        self.assertEqual(len(rows), 3 * 3 * len(runs) * 3)
+        for h, lane, run, turn, cap, base in rows:
+            # his cap under the track's top (the rail is over it) and his
+            # base ring over its bottom (the console is under it)
+            self.assertGreaterEqual(cap, 0, (h, lane, run, turn))
+            self.assertGreaterEqual(base, 0, (h, lane, run, turn))
+        # the worst case is checked: his largest lean with the lane lean, in
+        # the top and the bottom lanes
+        worst = [r for r in rows if r[2] == largest and abs(r[3]) == lane_deg and r[1] in (0, 2)]
+        self.assertEqual(len(worst), 3 * 2 * 2)
+        # both his layers turn about TRACK.centre (game.css)
+        css = (self.ROOT / 'static' / 'css' / 'game.css').read_text()
+        self.assertIn('transform-origin: calc(100% * {} / 505) calc(100% * {} / 505);'.format(*centre), css)
+
+    # --- the render, with a stand-in DOM ---
+
+    @property
+    def DOM(self):
+        dom = RunnerFeelTests.DOM
+        signs = (
+            "        const signs = gates.map((g, i) => make('sign' + i, 'runner-sign', g, { rect: { left: 109, top: 429 + 82 * i, width: 122, height: 64 } }));\n"
+            "        const words = signs.map((s, i) => { const w = make('word' + i, 'sign-word', s, { rect: { left: 140, top: 449 + 82 * i, width: 60, height: 24 } }); w.font = 24; return w; });\n")
+        blocks = (
+            "        const blocks = gates.map((g, i) => { g.className = 'runner-gate is-letter'; make('hang' + i, 'gate-hang', g);"
+            " return make('block' + i, 'gate-block', g, { rect: { left: 148, top: 437 + 82 * i, width: 44, height: 44 } }); });\n")
+        self.assertIn(signs, dom)
+        dom = dom.replace(signs, blocks)
+        has = "contains: (c) => el.className.split(' ').includes(c) }; }"
+        self.assertIn(has, dom)
+        return dom.replace(has, "contains: (c) => el.className.split(' ').includes(c),"
+                           " remove: (...c) => { el.className = el.className.split(' ').filter((x) => x && !c.includes(x)).join(' '); } }; }")
+
+    def dom(self, body):
+        return self.run_node(self.WORDS + self.DOM.replace('RUNNERFX', (self.JS / 'runnerfx.js').as_uri()) + body)
+
+    def test_each_one_shot_plays_once_per_transition_and_never_on_a_re_render(self):
+        res = self.dom(
+            "const R = (c, o) => F.renderRunnerFx(st(c, o));"
+            "const rates = () => puffs().map((p) => Math.round(p.anims[0].rate * 1000) / 1000);"
+            "const leanOn = () => [puppet, handsRun].map((el) => el.getAnimations().filter((a) => a.id === 'run-pace').map((a) => a.frames.map((f) => f.transform)));"
+            "R(play(0, { lane: 0 })); const start = take();"
+            "R(play(0, { lane: 0 })); const rerender = take();"
+            # a letter caught
+            "R(caught(0)); const one = take();"
+            "const copy = root.querySelectorAll('.run-catch')[0];"
+            "const fly = copy.anims[0];"
+            "const held = [boxes[0].className, rail.className, boxes[1].className];"
+            "const caughtTemps = temps().filter((c) => !c.includes('run-mark')).sort(); const sparkCount = root.querySelectorAll('.run-spark').length;"
+            "R(caught(0)); const again = take();"
+            "tiles[0].anims.find((a) => a.id === 'run-land').done(); await null; await null;"
+            "const landed = [boxes[0].className, rail.className];"
+            # the next row, quicker: the puffs quicken, he leans into the run
+            "R(play(1, { lane: 0 })); const quick = [take(), rates(), leanOn()];"
+            "R(play(1, { lane: 0, row: rowOf(1, { ms: 2700 }) })); const quicker = [take(), rates(), leanOn()];"
+            # the word spelled: the ring round its last slot, as its letter lands
+            "R(play(2, { lane: 0, row: rowOf(2, { ms: 2700 }) })); take();"
+            "R(caught(2, { row: rowOf(2, { ms: 2700, passed: true }) })); const done = take();"
+            "const ring = root.querySelector('.run-ring');"
+            "const ringInfo = [ring.parentElement.name, ring.className, ring.style.left, ring.style.width, ring.children.length,"
+            " ring.children.map((s) => [s.anims[0].opts.delay, s.anims[0].opts.fill])[0]];"
+            "const calm = [rates(), leanOn()];"
+            # a new word: what was in flight goes
+            "R(play(0, { word: 'cow' }), { round: { index: 1, size: 5, results: [], game: 'letters' } }); const next = [take(), temps(), root.querySelectorAll('.run-await').length];"
+            "out([start, rerender, one, [fly.frames, fly.opts], held, caughtTemps, sparkCount, again, landed, quick, quicker, done, ringInfo, calm, next]);")
+        (start, rerender, one, fly, held, caught_temps, sparks, again, landed, quick, quicker, done, ring, calm, nxt) = res
+        # a letters round: he rises, the puffs start (the runner's)
+        self.assertEqual(start[:2], [['robot', 'run-rise'], ['hands', 'run-rise']])
+        self.assertEqual(start[-4:], [['span', 'run-puff']] * 4)
+        self.assertEqual(rerender, [])
+        # a letter caught: the zip, the bar's flash, the slot's block held
+        # hidden until its copy lands, the copy's flight; no sparks
+        self.assertEqual(one, [['puppet', 'run-zip'], ['handsRun', 'run-zip'], ['span', '-'], ['tile0', 'run-land'], ['tile0-copy', 'run-catch']])
+        self.assertEqual(sparks, 0)
+        frames, opts = fly
+        # from the gate's block (its middle, its size) to just over the slot,
+        # lifted, then seated
+        self.assertEqual(frames[0]['translate'], '47.0px 76.0px')
+        self.assertAlmostEqual(frames[0]['scale'], 44 / 46)
+        self.assertEqual([frames[1]['translate'], frames[1]['scale'], frames[1]['offset']], ['0px -4px', 1.08, 0.6])
+        self.assertEqual([frames[2]['translate'], frames[2]['scale']], ['0px 0px', 1])
+        self.assertEqual([frames[0]['easing'], frames[1]['easing']], ['cubic-bezier(0.25, 0.46, 0.45, 0.94)', 'cubic-bezier(0.3, 1.4, 0.6, 1)'])
+        self.assertEqual([opts['id'], opts['duration'], opts['delay'], opts['fill']], ['run-catch', 500, 0, 'forwards'])
+        # the slot keeps its ring until the block lands, the next one's held off
+        self.assertEqual(held, ['letter-box run-await', 'letter-boxes run-catching', 'letter-box'])
+        # (the rise's mark, in the track, goes when he is up)
+        self.assertEqual(caught_temps, ['draggable-letter runner-temp run-letter run-catch', 'runner-temp run-burst is-teal'])
+        self.assertEqual(again, [])
+        # it lands: the ring moves on
+        self.assertEqual(landed, ['letter-box', 'letter-boxes'])
+        # the next row (3450ms): the puffs at its speed, he leans 1 degree
+        moves, rates, lean = quick
+        self.assertEqual(moves, [['puppet', 'run-pace'], ['handsRun', 'run-pace']])
+        self.assertEqual(rates, [round(3600 / 3450, 3)] * 4)
+        self.assertEqual(lean, [[['rotate(0deg)', 'rotate(1deg)']]] * 2)
+        # at minMs: 6 degrees, the old turn replaced
+        moves, rates, lean = quicker
+        self.assertEqual(moves, [['puppet', 'run-pace'], ['handsRun', 'run-pace']])
+        self.assertEqual(rates, [round(3600 / 2700, 3)] * 4)
+        self.assertEqual(lean, [[['rotate(1deg)', 'rotate(6deg)']]] * 2)
+        # spelled: the catch, then the ring of 8 sparks round the last slot
+        # (over the rail, in the play screen), waiting hidden until it lands
+        self.assertEqual(done[:5], [['puppet', 'run-zip'], ['handsRun', 'run-zip'], ['span', '-'], ['tile2', 'run-land'], ['tile2-copy', 'run-catch']])
+        self.assertEqual(done[5:13], [['span', '-']] * 8)
+        self.assertEqual(done[13:], [['puppet', 'run-pace'], ['handsRun', 'run-pace']])
+        self.assertEqual(ring, ['screen', 'runner-temp run-burst run-ring is-teal', '204.0px', '46.0px', 8, [500, 'forwards']])
+        # answered: the calm pace (at the row's speed), the lean back to none
+        rates, lean = calm
+        self.assertEqual(rates, [round(0.35 * 3600 / 2700, 3)] * 4)
+        self.assertEqual(lean, [[['rotate(6deg)', 'rotate(0deg)']]] * 2)
+        # a new word: the temps and the held ring gone, nothing plays
+        self.assertEqual(nxt, [[], [], 0])
+
+    def test_a_wrong_letter_nobody_steered_and_the_reveal(self):
+        res = self.dom(
+            "const R = (c, o) => F.renderRunnerFx(st(c, o));"
+            "R(play(1, { lane: 2 })); take();"
+            "R(missed(1, 'wrong', 2)); const wrong = made.splice(0).map((a) => [a.el.name, a.id || '-', a.frames.map((f) => f.translate)]);"
+            "const wrongTemps = temps().filter((c) => !c.includes('run-mark'));"
+            "R(play(1, { lane: 1, row: rowOf(1, { seq: 5 }) })); take();"
+            "R(missed(1, 'idle', 1, { row: rowOf(1, { seq: 5, passed: true }), lastPass: { seq: 5, lane: 1, kind: 'idle' } })); const idle = take();"
+            "out([wrong, wrongTemps, idle]);")
+        wrong, wrong_temps, idle = res
+        # a wrong letter: his bump and bounce (14px back), the block he hit shakes ±4px
+        self.assertEqual([w[:2] for w in wrong], [['puppet', 'run-bump'], ['handsRun', 'run-bump'], ['block2', '-']])
+        self.assertEqual(wrong[0][2], ['0px 0px', '3px 0px', '-14px 0px', '0px 0px'])
+        self.assertEqual(wrong[2][2], ['0px 0px', '-4px 0px', '4px 0px', '-3px 0px', '3px 0px', '-1.6px 0px', '0px 0px'])
+        # no copy, no flash: the block's red is game.css's (is-wrong)
+        self.assertEqual(wrong_temps, [])
+        # nobody steered: the soft bump only
+        self.assertEqual(idle, [['puppet', 'run-bump'], ['handsRun', 'run-bump']])
+
+    def test_the_reveal_catches_in_amber_then_flies_the_other_letters_in(self):
+        res = self.dom(
+            "const R = (c, o) => F.renderRunnerFx(st(c, o));"
+            "R(play(1, { lane: 2 })); take();"
+            "R(revealed(1)); const reveal = made.splice(0);"
+            "const byId = (id) => reveal.filter((a) => a.id === id).map((a) => [a.el.name, a.opts.delay]);"
+            "const lands = reveal.filter((a) => a.id === 'run-land').map((a) => [a.el.name, a.opts.duration]);"
+            "const copies = root.querySelectorAll('.run-catch').map((c) => [c.className, c.anims[0].opts.delay, c.anims[0].frames[0].translate]);"
+            "const took = reveal.filter((a) => a.id === 'run-took').map((a) => [a.el.name, a.opts.delay, a.opts.fill, a.frames]);"
+            "out([byId('run-bump'), byId('run-lean'), byId('run-zip'), lands, copies, took, temps().filter((t) => t.includes('burst')),"
+            " root.querySelectorAll('.run-ring').length, root.querySelectorAll('.run-await').length]);")
+        bump, lean, zip, land, copies, took, bursts, rings, held = res
+        self.assertEqual(bump, [['puppet', 0], ['handsRun', 0]])
+        self.assertEqual(lean, [['puppet', 180], ['handsRun', 180]])
+        self.assertEqual(zip, [['puppet', 660], ['handsRun', 660]])
+        # the row's letter caught at 660, the other one 120ms later, each
+        # slot's block shown as its copy lands
+        self.assertEqual(land, [['tile1', 660 + 500], ['tile2', 780 + 500]])
+        self.assertEqual(copies, [['draggable-letter runner-temp run-letter run-catch is-amber', 660, '-5.0px 76.0px'],
+                                  ['draggable-letter runner-temp run-letter run-catch is-amber', 780, '-57.0px 76.0px']])
+        # the gate's block leaves as he catches it
+        self.assertEqual(took, [['block0', 660, 'forwards', [{'opacity': 0}, {'opacity': 0}]]])
+        self.assertEqual(bursts, ['runner-temp run-burst is-amber'])
+        # no ring of sparks, and no held ring (the reveal is not the kid's)
+        self.assertEqual([rings, held], [0, 0])
+
+    def test_under_reduced_motion_fades_only(self):
+        res = self.dom(
+            "reduced = true; const R = (c, o) => F.renderRunnerFx(st(c, o));"
+            "R(play(0, { lane: 0 })); const start = made.splice(0).map((a) => [a.el.name, a.id, Object.keys(a.frames[0])]);"
+            "R(caught(0)); const one = made.splice(0).map((a) => [a.el.name, a.id || '-', Object.keys(a.frames[0]).sort(), a.opts.duration, a.opts.delay]);"
+            "const n = [root.querySelectorAll('.run-catch').length, root.querySelectorAll('.run-spark').length, puffs().length];"
+            "R(play(1, { lane: 0, row: rowOf(1, { ms: 2700 }) })); const quick = take();"
+            "R(play(2, { lane: 2, row: rowOf(2, { ms: 2700 }) })); take();"
+            "R(missed(2, 'wrong', 2, { row: rowOf(2, { ms: 2700, passed: true }) })); const wrong = take();"
+            "R(play(2, { lane: 2, row: rowOf(2, { ms: 2700, seq: 7 }) })); take();"
+            "R(revealed(2)); const reveal = made.splice(0).map((a) => [a.el.name, a.id || '-', a.frames, a.opts.duration, a.opts.delay]);"
+            "out([start, one, n, quick, wrong, reveal, root.querySelectorAll('.run-ring').length]);")
+        start, one, n, quick, wrong, reveal, rings = res
+        # he fades in where he stands: no rise, no puffs
+        self.assertEqual(start, [['robot', 'run-rise', ['opacity']], ['hands', 'run-rise', ['opacity']]])
+        # a catch: the bar's flash (a light), and the block fading into its
+        # slot at once (the gate's fades out, game.css); no zip, no copy
+        self.assertEqual(one, [['span', '-', ['opacity'], 260, 80], ['tile0', 'run-land', ['opacity'], 200, 0]])
+        self.assertEqual(n, [0, 0, 0])
+        # the rows quicken: no lean into the run
+        self.assertEqual(quick, [])
+        # no bump, no shake
+        self.assertEqual(wrong, [])
+        # the reveal: the amber flash, the gate's block fading out as he
+        # takes it, the slot's block fading in; no ring
+        self.assertEqual(reveal, [['span', '-', [{'opacity': 0}, {'opacity': 1, 'offset': 0.3}, {'opacity': 0}], 260, 740],
+                                  ['block0', 'run-took', [{'opacity': 1}, {'opacity': 0}], 200, 660],
+                                  ['tile2', 'run-land', [{'opacity': 0}, {'opacity': 1}], 200, 660]])
+        self.assertEqual(rings, 0)
+
+    def test_off_the_letters_round_its_motion_stops(self):
+        res = self.dom(
+            "const R = (c, o) => F.renderRunnerFx(st(c, o));"
+            "R(play(0, { lane: 0 })); R(play(1, { lane: 0, row: rowOf(1, { ms: 2700 }) })); R(caught(1, { row: rowOf(1, { ms: 2700, passed: true }) })); take();"
+            "const before = [temps().length > 0, root.querySelectorAll('.run-await').length, puffs().length];"
+            "R(play(2), { screen: 'round-end' }); const after = [take(), temps(), root.querySelectorAll('.run-await').length, rail.className, puffs().length,"
+            " [puppet, handsRun].map((e) => e.getAnimations().filter((a) => a.id.startsWith('run-')).length)];"
+            "out([before, after]);")
+        before, after = res
+        self.assertEqual(before, [True, 1, 4])
+        self.assertEqual(after, [[], [], 0, 'letter-boxes', 0, [0, 0]])
+
+    # --- game.css, the wiring, the docs ---
+
+    def test_the_css_of_the_catch(self):
+        css = (self.ROOT / 'static' / 'css' / 'game.css').read_text()
+
+        def rule(sel):   # every rule whose selector line is `sel`, joined
+            found = re.findall(r'(?m)^' + re.escape(sel) + r'\s*\{([^}]*)\}', css)
+            self.assertTrue(found, sel)
+            return ''.join(found)
+        # the copy waits hidden until it sets off (fill forwards only)
+        self.assertIn('opacity: 0;', rule('.run-letter.run-catch'))
+        self.assertIn('var(--amber)', rule('.run-letter.is-amber'))
+        # the slot keeps its ring while its block flies; the next one's waits
+        self.assertIn('var(--amber)', rule('.letter-box.run-await::after'))
+        self.assertIn('pointer-events: none;', rule('.letter-box.run-await::after'))
+        self.assertIn('visibility: hidden;', rule('#letter-boxes.run-catching .letter-box.is-next:not(.run-await)::after'))
+        # the gate flips up empty, 200ms, after the flip's wait
+        hang = re.search(r'\.runner-gate\.is-letter\.is-right \.gate-hang,\s*\.runner-gate\.is-letter\.is-revealed \.gate-hang\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(hang)
+        self.assertIn('animation: runner-flip var(--run-flip, 200ms) ease-in var(--run-right, 80ms) both;', hang.group(1))
+        self.assertIn('animation-delay: var(--run-reveal, 740ms);', rule('.runner-gate.is-letter.is-revealed .gate-hang'))
+        # the bar's flash and the ring's sparks
+        self.assertIn('height: 6px;', rule('.runner-gate.is-letter .run-burst'))
+        self.assertIn('z-index: 30;', rule('.run-burst.run-ring'))
+        # the play screen clips while a runner-temp is in it (the copies, the ring)
+        self.assertRegex(css, r'#screen-play:has\(\.runner-temp\)[^{]*\{[^}]*overflow: clip;')
+        # reduced motion: the caught block fades out, the rods fade
+        self.assertIn('.runner-gate.is-letter.is-right .gate-block {\n        visibility: visible;\n        animation: runner-fade var(--run-flip, 200ms) ease-in both;', css)
+        self.assertRegex(css, r'\.runner-gate\.is-letter\.is-revealed \.gate-hang \{\n        animation-name: runner-fade;')
+        # the palette only
+        new = ''.join(m.group(0) for m in re.finditer(r'[^{}]*(?:run-catch|run-await|run-catching|run-ring|is-amber)[^{}]*\{[^}]*\}', css))
+        self.assertTrue(new)
+        self.assertNotRegex(new, r'#[0-9a-fA-F]{3,6}\b')
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", html).group(1)), 64)
+
+    def test_the_wiring(self):
+        code = self.code('runnerfx.js')
+        for word in ('setState', 'localStorage', 'gsap.', 'muted', 'Math.random'):
+            self.assertNotIn(word, code, word)
+        self.assertEqual(re.findall(r'(?m)^let ([\w$]+)', code), ['last'])
+        render = self.function('renderRunnerFx', 'runnerfx.js')
+        self.assertIn('const plan = fxPlan(prev, now, { reduced });', render)
+        self.assertIn('pace(now.pace, now.speed);', render)
+        self.assertIn('if (was !== now.lean) runLean(was, now.lean, reduced);', render)
+        # the lean into the run is on his inner layers' transform (the lane
+        # lean's rotate adds to it), never on a layer GSAP tweens
+        lean = self.function('runLean', 'runnerfx.js')
+        self.assertIn('innerEls().forEach', lean)
+        self.assertIn("{ transform: `rotate(${to}deg)` }", lean)
+        self.assertNotIn('composite', code)
+        fly = self.function('catchFly', 'runnerfx.js')
+        # what flies is a copy; the block in the slot is only held hidden
+        self.assertIn('const copy = tile.cloneNode(true);', fly)
+        self.assertNotRegex(fly, r'(tile|box)\.animate\(\[\{ (translate|scale|rotate)')
+        self.assertIn("copy.classList.add('runner-temp', 'run-letter', 'run-catch');", fly)
+        # nothing of the runner reads the mute
+        for name in ('runner.js', 'runnerview.js', 'runnerfx.js', 'letterrun.js'):
+            self.assertNotIn('muted', self.code(name), name)
+        # only runnerfx.js adds the catch's temps and classes
+        for path in sorted(self.JS.glob('*.js')):
+            if path.name != 'runnerfx.js':
+                for word in ('run-catch', 'run-await', 'run-catching', 'run-ring'):
+                    self.assertNotIn(word, self.code(path.name), (path.name, word))
+        # character.js times letterCaught from motion.js, not runnerfx.js
+        self.assertNotIn("from './runnerfx.js'", self.code('character.js'))
+        self.assertIn("if (moments.includes('letterCaught')) return catchLands(reduced);", self.function('waitFor', 'character.js'))
+
+    def test_the_docs(self):
+        design = (self.ROOT / 'DESIGN.md').read_text()
+        claude = (self.ROOT / 'CLAUDE.md').read_text()
+        character = (self.ROOT / 'CHARACTER.md').read_text()
+        self.assertIn('**Letters mode** (BACKLOG B-261, B-262)', design)
+        for word in ('`leanOf`', '`catchSteps`', '`catchLands`', '`RUNFX.catch`'):
+            self.assertIn(word, claude, word)
+        self.assertIn('as the block lands there (B-262', character)
+        self.assertIn('the letters mode (B-262) the click', claude)

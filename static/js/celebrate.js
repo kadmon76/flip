@@ -1,7 +1,7 @@
 // celebrate.js — one-shot motion for the two reward beats (DESIGN
 // "Feedback", "Motion"): a correct check pulses the slots once (a runner
 // word's once its letters have flown in from its sign, BACKLOG B-240; a
-// letters word's at once, B-261) and
+// letters word's once its last letter has landed in its slot, B-262) and
 // small cogs, one per gear the word earns, fly from the TV into the console's
 // gear counter, whose count flips up as they land (BACKLOG B-218), setting
 // off as the TV's win ends (B-227: picture.js WIN_MS), each landing with a
@@ -43,7 +43,7 @@ import { motionFor } from './motion.js';
 import { wordGears } from './gears.js';
 import { cog, countText, showCount } from './cogs.js';
 import { WIN_MS } from './picture.js';
-import { lettersLand } from './runnerfx.js';
+import { lettersLand, catchLands } from './runnerfx.js';
 import { thiefSvg } from './thief.js';
 import { cheerOf } from './decorview.js';
 import { stageSound, stopStageSound, cogSound, stopCogSound } from './audio.js';
@@ -67,9 +67,9 @@ export function renderCelebrate(state) {
     if (status === 'correct' && prev.status !== 'correct') {
         // a runner word's letters fly from its sign into the slots first
         // (BACKLOG B-240, runnerfx.js): the slots pulse once they have landed;
-        // a letters word's (BACKLOG B-261) are in their slots already, so its
-        // slots pulse at once, as classic's
-        pulseBoxes(current.row && !current.letters ? lettersLand(current.word.length, reducedMotion()) / 1000 : 0);
+        // a letters word's last letter flies from its gate into its slot
+        // (BACKLOG B-262, runnerfx.js): they pulse once it has landed
+        pulseBoxes(current.row ? (current.letters ? catchLands(reducedMotion()) : lettersLand(current.word.length, reducedMotion())) / 1000 : 0);
         const gears = wordGears((state.round.results || [])[state.round.index]);
         flyGears(prev.gears, state.gears, gears);
         // a clink as each cog lands (BACKLOG B-246), also under reduced motion
@@ -192,8 +192,8 @@ function pulseBoxes(delay = 0) {
     const m = motionFor('pulse', reducedMotion());
     gsap.killTweensOf(boxes);
     const done = () => gsap.set(boxes, { clearProps: 'transform,opacity' });
-    // `delay` seconds from now (a runner word's letters landing); nothing
-    // is set on the slots before it
+    // `delay` seconds from now (a runner word's letters landing, or a
+    // letters word's last one); nothing is set on the slots before it
     const later = delay > 0 ? { delay, immediateRender: false } : {};
     if (m.duration > 0) {
         gsap.fromTo(boxes, { scale: 1 }, {

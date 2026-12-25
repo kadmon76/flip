@@ -94,7 +94,9 @@ spells the word; 3 in a row; a wrong check; the reveal; the dome nudge;
 Runner bump; Runner lane; and Gate hint, his point at the hinted letter's
 glowing block on each of its rows), with no sink, no peek duck and no kid
 idle. Each letter he catches that does not finish the word is Letter
-caught: a glance up at its slot on the rail. No lines of his own.
+caught: a glance up at its slot on the rail as the block lands there
+(B-262). As the rows quicken he leans into the run, up to 6° (B-262,
+runnerfx.js; not under reduced motion). No lines of his own.
 
 In a sorting round (B-257) he stays behind the console, and the bins stand
 on the bench over his head, drawn over him, clear of his head at rest. His
@@ -147,7 +149,7 @@ lines):
 | Block placed (into a slot: from the bench, from another slot, or swapping one out) | rest pose, a glance down, then ahead; while the kid drags a block his eyes and head follow it | clack (made in code, an effect; B-246) | — | always | — |
 | Block returned (to the bench by tap, drag or the reset lever) | as Block placed | — | — | always | — |
 | Bolt placed (screw puzzle, B-236, B-248: the kid taps the next letter's bolt, which turns out and flies to its slot) | as Block placed: rest pose, a glance down, then ahead | — (the bolt's ratchet and clink are the puzzle's, made in code) | — | always | — |
-| Letter caught (runner's letters mode, B-261: he catches the right letter and it goes into its slot, the word not spelled yet; the last letter is Correct) | as Bolt placed: rest pose, a glance up at the slot on the rail over him, head tilted up a little, then ahead at 0.6 s | — | — | always | — |
+| Letter caught (runner's letters mode, B-261: he catches the right letter and it goes into its slot, the word not spelled yet; the last letter is Correct) | as Bolt placed: rest pose, a glance up at the slot on the rail over him, head tilted up a little, as the block lands there (B-262: 0.5 s after the catch, its 300 ms flight and 200 ms seat; 0.2 s under reduced motion, its fade), then ahead 0.6 s later | — (the click and the clack as it lands are the runner's, made in code) | — | always | — |
 | Gate hint (runner, B-239: a row comes with the right sign glowing, from the word's second miss; in the letters mode, B-261, the hinted letter's block glowing on each of its rows) | happy, eyebrows up, a small pop, pointing at the glowing gate (up, ahead or down from his lane), then rest | — | — (the hint pool's lines are about a letter) | each hinted row | — |
 | Bin hint (sorting bins, B-257: the word's second miss, the right bin's label glowing) | after his peek, happy, eyebrows up, a small pop, his eyes and a pointing mitten on the glowing bin (up right, a little steeper, steeply up, straight up, or his left mitten over his left side), then rest at 1.6 s | — | — (the hint pool's lines are about a letter) | each word's second miss | — |
 | Card in (sorting bins, B-258: a new card slides onto the rail, the round's first after Round start) | eyebrows up, his eyes up at the card on the rail over him and along it from its left end to its right as if reading, his head tilted 6°, his hands at rest; then rest at 1 s | — (the card's paper slide is the bins', made in code) | — | each new card | — |
