@@ -1876,6 +1876,7 @@ Planned by Claude on 2026-12-25 (ROADMAP.md). M9, the music machine, comes first
     - `merge-long.png`: a 10-letter word's card, and a crate holding it;
     - `merge-640.png` at 360x640, its pan next to classic's in DECISIONS.
     - Checklist passes; `play-empty.png` (classic), `runner-start.png`, `screw-start.png`, `sort-start.png` and `letters-start.png` unchanged.
+- status: done: https://github.com/kadmon76/flip/pull/169
 
 ### B-266 Merge sorting: the feel
 - why: joining cards should feel like packing real crates, and every outcome should read at a glance with the sound off too (ROADMAP "Later": merge sorting; the polish M10 gave the other games).
