@@ -156,8 +156,8 @@ progress and bosses. The games and the stage each opens with (`games.js`
 `GAMES`; classic and the screw puzzle are built (B-236; one board per
 round since B-248), the runner is
 built (B-239), gates mode, and its letters mode (B-261), and the sorting
-bins (B-257); each game joins the table when it is built, and build order
-is not unlock order):
+bins (B-257), and merge sorting (B-265); each game joins the table when it
+is built, and build order is not unlock order):
 
 | Opens with stage | Game | Kind | Counts toward clearing | Words |
 | --- | --- | --- | --- | --- |
@@ -183,8 +183,8 @@ is not unlock order):
   the round is classic). With only classic unlocked, every round is
   classic. A game playing the solved words is left out while the player
   has fewer than its `minWords` solved words, and one with `minThemes`
-  (the sorting bins, B-256) while fewer than that many themes have its
-  `perTheme` solved words each. The first word's tutorial
+  (the sorting bins, B-256, and merge sorting, B-265) while fewer than
+  that many themes have its `perTheme` solved words each. The first word's tutorial
   is always classic. The last round's game is kept per player
   (`lastgame.js`), so the rules hold across reloads. Both shares are
   starting values to tune in play.
@@ -374,9 +374,8 @@ is not unlock order):
   after a wrong or idle pass the next row comes `RUN.gapMs` (900) later,
   and the word's first row `RUN.leadMs` (600) after the picture's lock, as
   in gates mode.
-- **Merge sorting** (M8e, B-264; `merge.js`, its rules; its play screen is
-  B-265's, and until then no round plays it; it opens with the long
-  stage). It is a recognition game on the player's solved words across
+- **Merge sorting** (M8e, B-264; `merge.js`, its rules; on the play
+  screen, built (B-265): `mergeview.js`; it opens with the long stage). It is a recognition game on the player's solved words across
   themes: same-theme word cards merge into crates, crates into the full
   bin. The play scene stays (the TV, the plate with the bulbs and the
   counter, the rail, empty since there are no slots, and the console with

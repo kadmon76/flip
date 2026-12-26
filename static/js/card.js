@@ -16,7 +16,10 @@ const $ = (id) => document.getElementById(id);
 const tiles = new Map();
 
 export function renderCard(state) {
-    if (state.screen !== 'play' || !state.current.word) {
+    // (merge sorting's waiting turn, BACKLOG B-265, has no word: the TV is
+    // off, the plate shows the bulbs and the counter)
+    const turn = !!state.current.merge;
+    if (state.screen !== 'play' || (!state.current.word && !turn)) {
         if (!state.current.word) removeStaleTiles([]);
         return;
     }
@@ -25,15 +28,17 @@ export function renderCard(state) {
     renderImage(current);
     if (current.screw && round.board) renderTray(round.board);
     else renderHearts(lives, round.bulbs);
-    renderCounter(round);
+    renderCounter(round, turn);
     // A runner word of gates mode (BACKLOG B-239, `current.row` and no
     // `letters`) shows no slots until it is answered (its gate passed, or
     // revealed): their count would give the word's length away. Then they
     // open with its letters in them. A letters word (BACKLOG B-261,
     // `current.letters`) shows them from the start, as classic does: the kid
     // spells it. A sorting word (BACKLOG B-257, `current.sort`) shows none
-    // at all: its card lies on the rail (sortview.js).
-    const slots = current.sort || (current.row && !current.letters && !current.placed.every(Boolean)) ? [] : current.placed;
+    // at all: its card lies on the rail (sortview.js); nor does a merge word
+    // (BACKLOG B-265, `current.merge`): its cards lie on the board
+    // (mergeview.js).
+    const slots = current.sort || current.merge || (current.row && !current.letters && !current.placed.every(Boolean)) ? [] : current.placed;
     renderBoxes(slots.length, slots.length ? current.break : null);
     // The given letter's block (easy, BACKLOG B-204; round.js makeWord)
     // starts in its slot and has no spot on the bench.
@@ -109,10 +114,12 @@ export function nextSlotOf(current) {
 // a sorting word's card waits with the TV off (BACKLOG B-257, `held`:
 // the picture would give the answer away), class `tv-off` on the TV's
 // screen (game.css: the lab picture's own dark screen shows), until the
-// word is answered and tv.js tunes in to it.
+// word is answered and tv.js tunes in to it; so does merge sorting's
+// waiting turn (BACKLOG B-265), with no word and no picture yet (the one
+// before stays, unseen).
 function renderImage(current) {
     const img = $('play-image');
-    if (img.getAttribute('src') !== current.image) img.src = current.image;
+    if (current.image && img.getAttribute('src') !== current.image) img.src = current.image;
     img.alt = '';
     const tv = img.parentElement;
     if (tv && tv.classList) tv.classList.toggle('tv-off', !!current.held);
@@ -174,11 +181,14 @@ function renderTray(board) {
 }
 
 // Split-flap counter "2 / 5": one flap per character ("2", "/", "5").
-// The flaps are rebuilt only when the text changes.
-function renderCounter(round) {
+// The flaps are rebuilt only when the text changes. In a merge round
+// (`answered`, BACKLOG B-265) it counts the words answered so far
+// (round.index), "0/5" before the first.
+function renderCounter(round, answered = false) {
     const el = $('word-counter');
-    const text = `${round.index + 1}/${round.size}`;
-    el.setAttribute('aria-label', `${round.index + 1} / ${round.size}`);
+    const n = answered ? round.index : round.index + 1;
+    const text = `${n}/${round.size}`;
+    el.setAttribute('aria-label', `${n} / ${round.size}`);
     if (el.textContent === text) return;
     el.innerHTML = '';
     for (const ch of text) {

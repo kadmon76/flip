@@ -38,6 +38,7 @@ import { HINT_AT } from './bulbs.js';
 import { ENTRANCE } from './boss.js';
 import { boxState } from './daily.js';
 import { newToBuy, clean as cleanLab } from './lab.js';
+import { partnerOf } from './merge.js';
 
 // --- The puppet (design/reference/robot-puppet.html) ---
 
@@ -1056,6 +1057,46 @@ export const MOMENTS = {
         ],
         sound: null,
     },
+    // Merge sorting's hint (BACKLOG B-265; mergeMoments): on a card's
+    // second miss, after his peek, the card and its partner pile glow amber
+    // (merge.js hintOn, partnerOf) and he points at the partner pile, as
+    // Bin hint: happy, eyebrows up, a small pop, his eyes and a pointing
+    // mitten on it, a variant per where it stands on the board from him
+    // (MERGE_AIM, picksFor by the snapshot's `mergeDir`); rest at 1.6 s. No
+    // line, no sound.
+    mergeHint: {
+        variants: {
+            up: {
+                chance: 1 / 4,
+                steps: [
+                    { at: 0, sink: 0, head: -6, look: [24, -22], eyes: 'happy', brows: 'up', hands: 'pointUp', pop: 'small' },
+                    { at: 1.6, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            mid: {
+                chance: 1 / 4,
+                steps: [
+                    { at: 0, sink: 0, head: -7, look: [18, -24], eyes: 'happy', brows: 'up', hands: 'pointMid', pop: 'small' },
+                    { at: 1.6, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            top: {
+                chance: 1 / 4,
+                steps: [
+                    { at: 0, sink: 0, head: -8, look: [2, -28], eyes: 'happy', brows: 'up', hands: 'pointTop', pop: 'small' },
+                    { at: 1.6, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+            across: {
+                chance: 1 / 4,
+                steps: [
+                    { at: 0, sink: 0, head: -3, look: [26, -6], eyes: 'happy', brows: 'up', hands: 'pointAcross', pop: 'small' },
+                    { at: 1.6, hands: 'rest', eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+                ],
+            },
+        },
+        sound: null,
+    },
 };
 
 // The kid-idle peek (kidIdle's `peek` step): PEEK.wait seconds after it,
@@ -1584,7 +1625,12 @@ export function labNudgeDue(state) {
 // What the robot reacts to, read from state.
 export function snapshot(state) {
     const { screen, current, round, lives } = state;
-    const onWord = screen === 'play' && !!current.word;
+    // (merge sorting's waiting turn, BACKLOG B-265, has no word yet: its
+    // round plays from the deal)
+    const merge = screen === 'play' && !!current.merge;
+    const onWord = (screen === 'play' && !!current.word) || merge;
+    const board = merge ? round.board || null : null;
+    const last = board && board.last ? board.last : null;
     const results = round.results || [];
     const demo = onWord ? runnerCoach(state) || lettersCoach(state) : null;
     const carry = onWord ? sortCoach(state) : null;
@@ -1594,12 +1640,16 @@ export function snapshot(state) {
         // the round's game (BACKLOG B-233, games.js), whose moments he
         // plays on the play screen (GAME_MOMENTS); null with no round
         game: round.game || null,
-        key: onWord ? `${wordKey(state)}:${current.word}` : null,
+        // (a merge round's TV turn, BACKLOG B-265: its own id, the waiting
+        // turn's too)
+        key: merge ? `${state.roundsStarted}:merge:${current.turn}` : onWord ? `${wordKey(state)}:${current.word}` : null,
         status: onWord ? current.status : null,
         // the round's bulbs still lit (BACKLOG B-231) and the word's own
         // wrong checks
         lives,
-        misses: onWord ? current.misses || 0 : 0,
+        // (in a merge round, BACKLOG B-265, the misses of the card the last
+        // wrong join missed, its board's)
+        misses: merge ? (last && last.missed && board.misses ? board.misses[last.missed] || 0 : 0) : onWord ? current.misses || 0 : 0,
         placed: onWord ? current.placed.map((p) => (p ? p.tileId : '-')).join(',') : '',
         filled: onWord && current.placed.length > 0 && current.placed.every(Boolean),
         idleBeat: state.idleBeat,
@@ -1644,6 +1694,18 @@ export function snapshot(state) {
         // ghost into while the demo word's card waits on the rail (a new
         // one: sortDemo), else null
         demoBin: carry ? carry.bin : null,
+        // merge sorting (BACKLOG B-265, round.board): the joins made so far
+        // (one more: a join) and the last one's kind ('right', 'wrong',
+        // 'reveal'); the hinted card's word, or null (a card's second miss:
+        // mergeHint; a new word, also one replacing another card's hint, is
+        // a new hint) and where its partner pile is on the board from him
+        // (MERGE_AIM, by its place); the TV's word came with a second one
+        // answered (`pair`)
+        joins: board ? board.joins || 0 : 0,
+        joinKind: last ? last.kind : null,
+        mergeHint: board && board.hint !== null && board.hint !== undefined ? board.hint : null,
+        mergeDir: board && board.hint !== null && board.hint !== undefined ? mergeAim((partnerOf(board, board.hint) || {}).place) : null,
+        pair: merge && !!current.pair,
         // the slot holding a boost's letter (BACKLOG B-219), or -1, and the
         // boosts the word has taken (one more: boostGiven)
         boost: onWord ? current.placed.findIndex((p) => !!p && !!p.boost) : -1,
@@ -1657,7 +1719,9 @@ export function snapshot(state) {
         filledNudged: onWord && !!state.filledNudged,
         // the TV has tuned in to this word's picture (BACKLOG B-214)
         tuned: onWord && !!state.tuned,
-        streak: onWord ? streakOf(results, round.index) : 0,
+        // (a merge round's results are its answered words, BACKLOG B-265:
+        // the TV's word is the last one)
+        streak: merge ? streakOf(results, round.index - 1) : onWord ? streakOf(results, round.index) : 0,
         // the first word's tutorial (coach.js): whether this word has it,
         // and its step now ('drag', 'press' or null)
         tutorial: onWord && !!state.tutorial,
@@ -1708,6 +1772,20 @@ export const BIN_AIM = {
 export function binAim(index, count) {
     const row = BIN_AIM[count];
     return (row && row[index]) || 'up';
+}
+
+// Where each place of merge sorting's board is from him (BACKLOG B-265),
+// by place (mergeview.js: 0 and 1 the top row, left and right, 2 and 3 the
+// second, 4 the right column's bottom, beside his head): the mergeHint
+// variant whose point aims at a pile standing there (his finger within 15°
+// of its centre at 360x740 and 360x640, measured in Chromium, DECISIONS
+// 2026-12-26).
+export const MERGE_AIM = ['top', 'mid', 'top', 'up', 'across'];
+
+// The mergeHint variant for a pile in place `place` (pure): MERGE_AIM's,
+// 'up' for anything else.
+export function mergeAim(place) {
+    return MERGE_AIM[place] || 'up';
 }
 
 // The row of runner word `current` that has just bumped him: its seq once
@@ -1770,6 +1848,39 @@ export function momentsFor(prev, now) {
     }
     if (!now.key) return [];
     return (GAME_MOMENTS[now.game] || GAME_MOMENTS.classic)(prev, now);
+}
+
+// Merge sorting's moments on the play screen (BACKLOG B-265): classic's
+// where they mean the same, read from the board's joins in place of a
+// check: round start (from the deal: no picture yet, the TV off); a wrong
+// join (one more join of kind 'wrong'), his wrong look, or on the missed
+// card's second miss his peek and then his point at its partner pile
+// (mergeHint, aimed by the snapshot's `mergeDir`; again for another card's
+// second miss while one's hint still shows, merge.js hintOn replacing it:
+// the snapshot's `mergeHint` is the hinted word); a join that revealed a
+// card (kind 'reveal', a new turn on the TV), his third-miss look; the
+// TV's word locked after a right join (its status 'correct'), Correct, or
+// 3 in a row (on a two-card join, as the streak passes 3); kid idle and
+// wake; the dome nudge. Left out: Picture shown (and its Hebrew guess:
+// the TV comes on only with an answer, and that lock brings Correct),
+// Block placed, All slots filled and the press nudge. No lines of their
+// own.
+function mergeMoments(prev, now) {
+    if (!prev.key || prev.round !== now.round) return ['roundStart'];
+    if (now.joins > prev.joins && now.joinKind === 'reveal') return ['thirdMiss'];
+    if (now.joins > prev.joins && now.joinKind === 'wrong') {
+        if (now.misses !== HINT_AT) return ['wrong'];
+        const hinted = now.mergeHint !== null && now.mergeHint !== undefined && now.mergeHint !== prev.mergeHint;
+        return hinted ? ['wrongPeek', 'mergeHint'] : ['wrongPeek'];
+    }
+    if (now.key === prev.key && now.status === 'correct' && prev.status !== 'correct') {
+        const streak = now.streak === STREAK || (now.pair && now.streak === STREAK + 1);
+        return [streak ? 'streak' : 'correct'];
+    }
+    // the rest is classic's on the same word: the dome nudge, kid idle and
+    // wake (nothing of a slot, a check, a boost or the picture)
+    return classicMoments({ ...prev, key: now.key, status: now.status, lives: now.lives, misses: now.misses, placed: now.placed,
+        filledNudged: now.filledNudged, tuned: now.tuned, boosts: now.boosts, lockedTaps: now.lockedTaps }, now);
 }
 
 // Classic's moments on the play screen (BACKLOG B-233: reached through
@@ -1925,7 +2036,7 @@ function sortMoments(prev, now) {
 // (BACKLOG B-233), by the snapshot's `game`; a snapshot with none (no
 // round named its game) reads as classic's. Every game has an entry; a
 // later game adds its own.
-const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments, runner: runnerMoments, sort: sortMoments, letters: lettersMoments };
+const GAME_MOMENTS = { classic: classicMoments, screw: screwMoments, runner: runnerMoments, sort: sortMoments, letters: lettersMoments, merge: mergeMoments };
 
 // Whether a block went into a slot between two snapshots' `placed`
 // (tile ids per slot, '-' for an empty one): some slot now holds a block
@@ -2069,6 +2180,9 @@ export function picksFor(moments, now, prev = null) {
     // his point at the right bin in the sorting bins' demo (BACKLOG B-259),
     // as binHint's
     if (moments.includes('sortDemo')) picks.sortDemo = (now && now.binDir) || 'up';
+    // his point at the partner pile in merge sorting (BACKLOG B-265) goes
+    // where it stands on the board from him
+    if (moments.includes('mergeHint')) picks.mergeHint = (now && now.mergeDir) || 'up';
     return picks;
 }
 
@@ -2102,17 +2216,22 @@ export function leadOf(moments) {
     return moments.some(withWin) ? WATCH.map((s) => ({ ...s })) : [];
 }
 
+// The round's board (merge sorting's dome reads it, BACKLOG B-265,
+// controls.js domeAction), or null.
+const boardOf = (state) => (state.round && state.round.board) || null;
+
 // Ms until the kid has been idle IDLE_MS on this word (0 = now), counted
 // from `state.lastInput`; null when the idle beat cannot come (not on a
 // word, or it already came for this word: once per word, or the word is
 // answered: then the dome means "next" and his nudges toward it, below,
 // are what a kid who does not go on gets, BACKLOG B-212).
 export function idleWait(state, now) {
-    if (state.screen !== 'play' || !state.current.word || state.idleBeat !== null) return null;
+    // (merge sorting's waiting turn, BACKLOG B-265, has no word yet)
+    if (state.screen !== 'play' || (!state.current.word && !state.current.merge) || state.idleBeat !== null) return null;
     // the runner's rows keep the pace (BACKLOG B-239; in the letters mode
     // too, B-261): no idle beat on it
     if (state.current.row) return null;
-    if (domeAction(state.current) === 'next') return null;
+    if (domeAction(state.current, boardOf(state)) === 'next') return null;
     return Math.max(0, state.lastInput + IDLE_MS - now);
 }
 
@@ -2126,7 +2245,7 @@ export function idleWait(state, now) {
 // each time; only the first may say his press line, CHATTER, B-226).
 export function nudgeWait(state) {
     if (state.screen !== 'play' || state.pressed === 'dome') return null;
-    if (domeAction(state.current) !== 'next') return null;
+    if (domeAction(state.current, boardOf(state)) !== 'next') return null;
     return state.nudges > 0 ? NUDGE_MS.every : NUDGE_MS.first;
 }
 
@@ -2140,7 +2259,7 @@ export function nudgeWait(state) {
 // this long from the fill and then sets `filledNudged` if pressDue.
 export function pressWait(state, rand = Math.random) {
     if (state.screen !== 'play' || state.tutorial || state.filledNudged || state.pressed) return null;
-    if (state.roundsStarted > EARLY_ROUNDS || domeAction(state.current) !== 'check') return null;
+    if (state.roundsStarted > EARLY_ROUNDS || domeAction(state.current, boardOf(state)) !== 'check') return null;
     const [least, most] = CHATTER.PRESS_WAIT;
     return Math.round((least + rand() * (most - least)) * 1000);
 }
@@ -2157,7 +2276,7 @@ export function pressDue(state, armed) {
 
 // The snapshot before any state was seen: where renderRobot and audio.js's
 // renderSound start comparing from.
-export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, held: 0, snaps: 0, gateHint: 0, gateDir: null, binHint: false, binDir: null, lane: null, bump: 0, demoTap: null, demoBin: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, boxReady: false, labNudge: false, dayGift: null, gift: null, bossRun: null, bossSeq: 0, bossKind: null };
+export const NONE = { screen: null, round: 0, key: null, status: null, lives: null, misses: 0, placed: '', filled: false, idleBeat: null, lockedTaps: 0, hint: -1, fallen: 0, held: 0, snaps: 0, gateHint: 0, gateDir: null, binHint: false, binDir: null, joins: 0, joinKind: null, mergeHint: null, mergeDir: null, pair: false, lane: null, bump: 0, demoTap: null, demoBin: null, boost: -1, boosts: 0, boostKind: null, nudges: 0, filledNudged: false, tuned: false, streak: 0, tutorial: false, tutor: null, stars: null, keyEarned: false, justCleared: false, opened: 0, boxReady: false, labNudge: false, dayGift: null, gift: null, bossRun: null, bossSeq: 0, bossKind: null };
 
 // --- Render ---
 

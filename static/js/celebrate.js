@@ -41,7 +41,7 @@
 
 import { motionFor } from './motion.js';
 import { wordGears } from './gears.js';
-import { cog, countText, showCount } from './cogs.js';
+import { cog, countText, showCount, turnGears, consoleCount } from './cogs.js';
 import { WIN_MS } from './picture.js';
 import { lettersLand, catchLands } from './runnerfx.js';
 import { thiefSvg } from './thief.js';
@@ -70,15 +70,22 @@ export function renderCelebrate(state) {
         // a letters word's last letter flies from its gate into its slot
         // (BACKLOG B-262, runnerfx.js): they pulse once it has landed
         pulseBoxes(current.row ? (current.letters ? catchLands(reducedMotion()) : lettersLand(current.word.length, reducedMotion())) / 1000 : 0);
-        const gears = wordGears((state.round.results || [])[state.round.index]);
-        flyGears(prev.gears, state.gears, gears);
+        // (a merge turn's words, BACKLOG B-265, were settled at their join,
+        // before the lock: their gears are in state.gears already, and the
+        // console's counter has held the count before them, cogs.js
+        // consoleCount)
+        const merge = !!current.merge;
+        const gears = merge ? turnGears(state) : wordGears((state.round.results || [])[state.round.index]);
+        flyGears(merge ? state.gears - gears : prev.gears, state.gears, gears);
         // a clink as each cog lands (BACKLOG B-246), also under reduced motion
         cogSound(cogSounds(gears));
         // and the lab's decorations cheer as the cogs set off (BACKLOG B-252)
         cheerDecor(state.lab);
     } else if (status !== 'correct' && prev.status === 'correct') {
         settle(document.querySelectorAll('#letter-boxes .letter-box'));
-        settleGears(state.gears);
+        // (the console's count, cogs.js consoleCount: a new merge turn's
+        // gears, BACKLOG B-265, wait for its lock)
+        settleGears(consoleCount(state));
         stopCogSound();
         calmDecor();
     }

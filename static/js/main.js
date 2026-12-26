@@ -117,6 +117,8 @@ import { lettersWord, catchPass, letterNext, hintLetter, revealLetters, LETTERS 
 import { sortRound, sortWord, drop, hintBin, revealSort, mergeData, mergeWins } from './sort.js';
 import { renderSort } from './sortview.js';
 import { renderSortFx } from './sortfx.js';
+import { mergeRound, makeBoard as mergeBoard, join as joinPiles, hintOn, revealOf, stop as stopBoard, done as boardDone, roundEnds as mergeEnds, pileAt, mergeWord, mergeWait } from './merge.js';
+import { renderMerge } from './mergeview.js';
 import { load as loadLastGame, record as recordGame } from './lastgame.js';
 import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss, nextGame } from './newgame.js';
 import { renderCrate, crateScreen, CRATE } from './crate.js';
@@ -430,8 +432,9 @@ async function startRound({ name, dataUrl }, chosen = null) {
     // game's first word starts through the slot (PLAYS). A game whose words
     // are the solved words ('solved') plays only once the player has enough
     // of them (games.js playable, with state.themes: the sorting bins, BACKLOG
-    // B-257, want two themes of 3 solved words each) and brings its own
-    // words: the sorting bins' below.
+    // B-257, want two themes of 3 solved words each; merge sorting, B-265,
+    // as well) and brings its own words: the sorting bins' and merge
+    // sorting's below.
     const tutorial = needsTutorial();
     const had = state.newgame ? state.newgame.moments : [];
     let game = tutorial ? CLASSIC : pickGame(playable(unlockedGames(state.progress, state.themes, GAMES, had), state.progress, GAMES, state.themes), loadLastGame());
@@ -461,6 +464,23 @@ async function startRound({ name, dataUrl }, chosen = null) {
         }
     }
     if (game === 'sort' && !files) game = CLASSIC;
+    // Merge sorting's round (BACKLOG B-265, merge.js mergeRound): its five
+    // cards, 3 solved words of the round's theme and 2 of one other theme
+    // with a sorting bin (sort.js binThemes); none when the round's theme
+    // has no bin (classic then). The other theme's data and wins files are
+    // fetched as a sorting round's are (sortFiles), so state.data and
+    // state.wins hold every card's entry; progress.js and keys.js read the
+    // round's theme's own data (round.themeData). A file that cannot be
+    // fetched plays classic.
+    const merging = game === 'merge' ? mergeRound(state.progress, state.themes, name, Math.random) : null;
+    if (merging) {
+        files = await sortFiles(merging.themes, name, data, wins);
+        if (state.screen !== from || state.theme !== name) {
+            setState({ startingRound: false });
+            return;
+        }
+    }
+    if (game === 'merge' && !files) game = CLASSIC;
     recordGame(game);
     // The player's first round of a new game with a demo (BACKLOG B-237,
     // B-241, B-259, B-263; newgame.js needsDemo: the screw puzzle, the
@@ -472,9 +492,11 @@ async function startRound({ name, dataUrl }, chosen = null) {
     // demoFirst), so the demo's taps leave the kid letters to place; the
     // board below is made for the words in the order they are served.
     const served = game === 'screw' && demo ? demoFirst(fitted, stage) : fitted;
-    // a sorting round's words are its cards, each with its theme (its bin)
+    // a sorting round's words are its cards, each with its theme (its bin);
+    // so are merge sorting's (BACKLOG B-265), in the order they are dealt
+    // into the board's places
     const dealt = files
-        ? sorting.words.map(({ word, theme }) => ({ word, theme, image: files.data[word].image, audio: files.data[word].audio, break: files.data[word].break }))
+        ? (sorting || merging).words.map(({ word, theme }) => ({ word, theme, image: files.data[word].image, audio: files.data[word].audio, break: files.data[word].break }))
         : (served || pick(ROUND_SIZE)).map((word) => ({ word, image: data[word].image, audio: data[word].audio, break: data[word].break }));
     // the letters mode's (BACKLOG B-261) are the round's, picked as
     // classic's, played with the words the kid has solved first (round.js
@@ -497,23 +519,31 @@ async function startRound({ name, dataUrl }, chosen = null) {
         board = { ...makeBoard(words, stage, seeded(seed), { tray: bulbs, demo, newId: newTileId }), seed };
         console.debug('flip: screw board', { ways: board.ways, layers: board.layers, tries: board.tries, words: board.words, seed });
     }
+    // Merge sorting's board (BACKLOG B-265, merge.js makeBoard): a pile of
+    // one card per word, word i in place i; main.js keeps on it the joins
+    // made so far (`joins`) and the last one (`last`: its kind, 'right',
+    // 'wrong' or 'reveal', and its places), which the lamps and the robot
+    // read (`missed`: the card a wrong join missed, or that a reveal flew).
+    if (game === 'merge') board = { ...mergeBoard(words), joins: 0, last: null };
     const round = { index: 0, size: words.length, stage, bulbs, results: [], cleared: [], justCleared: false, keyEarned: false, spareEarned: false, game };
     // a sorting round's bins (BACKLOG B-257)
-    const bins = files ? sorting.bins : null;
+    const bins = files && sorting ? sorting.bins : null;
     stopWord();
     setState({
         theme: name,
         // a sorting round's: every card's entry (BACKLOG B-257), its
-        // theme's own data kept in round.themeData
+        // theme's own data kept in round.themeData (merge sorting's too,
+        // BACKLOG B-265, with its board)
         data: files ? files.data : data,
         wins: files ? files.wins : wins,
         words,
         screen: 'play',
-        round: board ? { ...round, board } : files ? { ...round, bins, themeData: data } : round,
+        round: { ...round, ...(board ? { board } : {}), ...(files ? { bins, themeData: data } : {}) },
         // the runner's words (BACKLOG B-239) take their gates' words from
         // the theme's data, and he starts a round in the middle lane (also
         // in the letters mode's, BACKLOG B-261); the sorting bins' (BACKLOG
-        // B-257) the round's bins
+        // B-257) the round's bins; merge sorting's (BACKLOG B-265) is its
+        // waiting turn (merge.js mergeWait: the TV off until an answer)
         current: playOf(game).word(words[0], stage, { data, lane: 1, bins }),
         tutorial,
         demo,
@@ -569,7 +599,19 @@ async function startRound({ name, dataUrl }, chosen = null) {
 // catchPass, its next rows lettersNext, letterNext, LETTERS.catchGapMs
 // after a caught letter and RUN.gapMs after a wrong or idle pass,
 // letterGap); no lever and no boosts; it has no `keepsWords`, so the
-// struggle swap works as in classic.
+// struggle swap works as in classic. Merge sorting (BACKLOG B-265,
+// merge.js): its words are the cards on the round's board (round.board,
+// made by startRound), and `current` is the word on the TV, a turn per
+// answer (mergeWait's before the first, then mergeWord's for each join's
+// first answered word); its taps a join's (onJoin: a pile let go over
+// another pile's place), a card's (onMergeCard: a tap on a card or a crate
+// says its front card's word), the speaker (the word on the TV) and the
+// dome as "next" only (onMergeDome: once the board is done or stopped); no
+// lever and no boosts; it keeps its words (`keepsWords`: its cards are
+// solved words), writes its own results as its words are answered
+// (`ownsResults`: onNext writes none for the turn on the TV, and the
+// cards not joined get none), and its round ends when the board is done or
+// stopped or no bulb is left (`over`, merge.js roundEnds).
 // Every game of GAMES has an entry; a later game adds its own.
 const PLAYS = {
     classic: {
@@ -612,6 +654,16 @@ const PLAYS = {
         speak: onSpeak,
         dome: onRunnerDome,
     },
+    merge: {
+        word: () => mergeWait(newTileId),
+        join: onJoin,
+        card: onMergeCard,
+        speak: onSpeak,
+        dome: onMergeDome,
+        over: () => mergeEnds(state.round.board, state.lives),
+        keepsWords: true,
+        ownsResults: true,
+    },
 };
 
 // The play of `game` (PLAYS); classic's for a game it has no entry for,
@@ -645,9 +697,10 @@ function tap(name, ...args) {
 // them (celebrate.js flies cogs to it). Every game then ends the word
 // with onNext, which ends the round as it always did (bulbs.js roundOver).
 // A sorting word's result also carries its `theme` (BACKLOG B-257: its
-// card's, which missed.js records it under).
-function settle({ word, correct, clean = false, boosted = false, theme = null }) {
-    const { round } = state;
+// card's, which missed.js records it under; merge sorting's too, B-265).
+// `round` is the round it writes into (state.round unless given: merge
+// sorting writes the two words of one join one after the other, B-265).
+function settle({ word, correct, clean = false, boosted = false, theme = null }, round = state.round) {
     const results = [...round.results];
     const result = resultOf(round.game, theme ? { word, correct, clean, boosted, theme } : { word, correct, clean, boosted });
     results[round.index] = result;
@@ -1042,6 +1095,155 @@ function sortLock() {
     return true;
 }
 
+// --- Merge sorting (BACKLOG B-265, merge.js; PROGRESSION.md "Games") ---
+
+// The card of `word` as the round dealt it (state.words: { word, theme,
+// image, audio, break }), or null.
+function mergeCard(word) {
+    return (state.words || []).find((w) => w && w.word === word) || null;
+}
+
+// The TV's turn for a join's answered words (merge.js join's or revealOf's
+// `answered`, the first on the TV): merge.js mergeWord of the first, its
+// entry from state.data (every card's, mergeData), its theme its card's,
+// its own misses the board's; `pair` the other word a two-card join
+// answered (his Correct says it after the TV's word); `status` 'playing'
+// (main.js settles 'correct' at the picture's lock, mergeLock) or
+// 'revealed'. With the patch every new word gets (onNext's): the TV tunes
+// in, the kid-idle beat and the nudges start over.
+function mergeTurn(answered, board, { pair = null, status = 'playing' } = {}) {
+    const word = answered[0];
+    const card = mergeCard(word) || {};
+    const entry = { word, image: card.image, audio: card.audio, break: card.break, ...(state.data[word] || {}) };
+    return {
+        current: mergeWord(entry, card.theme, newTileId, { pair, status, misses: board.misses[word] || 0 }),
+        tuned: false,
+        speaking: false,
+        lastInput: performance.now(),
+        idleBeat: null,
+        nudges: 0,
+        filledNudged: false,
+    };
+}
+
+// The results of `answered` (in that order) written into `round` through
+// settle, one after the other at the round's index (the words answered so
+// far), each with its card's theme; `correct` per word. Clean when the word
+// had no miss of its own (gears.js isClean; no boosts on this game). A
+// recognition game's results (counts: false): its gears but no sticker,
+// not solved. Returns the patch: the round with the results and the index
+// past them, and the gear count after them (state.gears) when one was right.
+function mergeSettle(round, answered, correct) {
+    let patch = { round };
+    answered.forEach((word) => {
+        const ok = correct(word);
+        const theme = (mergeCard(word) || {}).theme || null;
+        const out = settle({ word, correct: ok, clean: isClean(ok, round.board.misses[word] || 0, false), boosted: false, theme }, patch.round);
+        patch = { ...patch, ...out, round: { ...out.round, index: out.round.index + 1 } };
+    });
+    return patch;
+}
+
+// A board whose bins are all full takes no more joins: it is over
+// (merge.js stop), so the dome reads `over` alone (controls.js domeAction).
+function ended(board) {
+    return boardDone(board) ? stopBoard(board) : board;
+}
+
+// The pile in place `from` let go over the pile in place `to`
+// (mergeview.js): merge.js join. The same theme (a right join): the piles
+// become one in place `to`, and the loose cards in them are answered, the
+// board and their results (mergeSettle, right) in state at once and the TV
+// on the first (mergeTurn, with `pair` the second on two loose cards): it
+// tunes in and its lock brings the Correct moment and the cogs (mergeLock);
+// a new answer cuts the word playing, as a new word does; the join that
+// fills the last bin ends the board (`ended`). Another theme (a
+// wrong join): classic's wrong check, in the same setState: one of the
+// round's bulbs off (bulbs.js afterCheck; none on the tutorial word, never
+// a merge round), one miss for the loose card in it (the dragged one when
+// both are loose; none when neither is: the bulb only), its second miss
+// his hint (merge.js hintOn: it glows with its partner pile, the robot
+// points at that one), its third, or the round's last bulb gone, the
+// reveal (merge.js revealOf: it flies onto its partner pile by itself, the
+// TV tunes in to it, its result not correct and its loose partner's right,
+// at once); the last bulb also stops the board (merge.js stop), with
+// nothing to reveal when no card was loose. Nothing while the board is not
+// in play (a full bin dragged, the board over, off the play screen).
+function onJoin(from, to) {
+    const { round, lives } = state;
+    const board = round.board;
+    if (state.screen !== 'play' || state.pressed || round.game !== 'merge' || !board || !state.current.merge) return;
+    const joined = joinPiles(board, from, to);
+    if (joined.kind === 'none') return;
+    const joins = (board.joins || 0) + 1;
+    if (joined.kind === 'right') {
+        const next = ended({ ...joined.board, joins, last: { kind: 'right', from, to } });
+        const settled = mergeSettle({ ...round, board: next }, joined.answered, () => true);
+        stopWord();
+        setState({ ...settled, ...mergeTurn(joined.answered, next, { pair: joined.answered[1] || null }) });
+        armIdle();
+        return;
+    }
+    const left = afterCheck(lives, false, state.tutorial);
+    const word = joined.missed;
+    const miss = word === null ? null : missKind(joined.board.misses[word], left);
+    let next = { ...joined.board, joins, last: { kind: 'wrong', from, to, missed: word } };
+    if (!(left > 0)) next = stopBoard(next);
+    if (miss === 'reveal') {
+        const own = next.piles.find((p) => p.cards.includes(word));
+        const shown = revealOf(next, word);
+        if (shown.answered.length) {
+            const target = shown.board.piles.find((p) => p.cards.includes(word));
+            const revealed = ended({ ...shown.board, last: { kind: 'reveal', from: own.place, to: target.place, missed: word } });
+            const settled = mergeSettle({ ...round, board: revealed }, shown.answered, (w) => w !== word);
+            stopWord();
+            setState({ lives: left, ...settled, ...mergeTurn(shown.answered, revealed, { status: 'revealed' }) });
+            armIdle();
+            armNudge();
+            return;
+        }
+    }
+    if (miss === 'hint') next = hintOn(next, word);
+    setState({ lives: left, round: { ...round, board: next } });
+    if (next.over) armNudge();
+}
+
+// A tap on the pile in place `place` (a card or a crate; mergeview.js): its
+// front card's word, played as the speaker plays the word (speakWord, the
+// speaker lit meanwhile, controls.js speakerState); the word is always
+// hearable (PROGRESSION.md "Principles"). Nothing while muted, or for a
+// word with no audio file.
+function onMergeCard(place) {
+    if (state.screen !== 'play' || state.muted) return;
+    const pile = pileAt(state.round.board, place);
+    if (!pile || !pile.cards.length) return;
+    const word = pile.cards[pile.cards.length - 1];
+    const audio = (state.data[word] || {}).audio || (mergeCard(word) || {}).audio;
+    if (!audio) return;
+    setState({ speaking: true });
+    speakWord(audio, () => setState({ speaking: false }));
+}
+
+// The dome on merge sorting: "next" only, once the board is done (both
+// bins full) or stopped (the round's last bulb), with the word on the TV
+// locked (controls.js domeAction with the board); its press ends the round
+// (onNext, through PLAYS.merge.over).
+function onMergeDome() {
+    if (domeAction(state.current, state.round.board) === 'next') onDome();
+}
+
+// The TV has tuned in to a merge turn's word after a right join: its
+// results are in (onJoin); its status becomes 'correct' with `tuned`, so
+// the TV's win, the cogs (celebrate.js, cogs.js turnGears) and the robot's
+// Correct moment come with the picture. Returns whether it did.
+function mergeLock() {
+    const { current } = state;
+    if (!current.merge || !current.word || current.status !== 'playing') return false;
+    setState({ tuned: true, current: { ...current, status: 'correct' } });
+    armNudge();
+    return true;
+}
+
 // --- Play screen: the console (DESIGN "Controls and states") ---
 
 // Check dome, also "next": it shows `dome-pressed` for 120ms, then the
@@ -1049,10 +1251,10 @@ function sortLock() {
 // block may have been taken out meanwhile). `pressed` is cleared in the
 // same setState as the result.
 function onDome() {
-    if (state.screen !== 'play' || state.pressed || !domeAction(state.current)) return;
+    if (state.screen !== 'play' || state.pressed || !domeAction(state.current, state.round.board)) return;
     setState({ pressed: 'dome' });
     setTimeout(() => {
-        const action = state.screen === 'play' ? domeAction(state.current) : null;
+        const action = state.screen === 'play' ? domeAction(state.current, state.round.board) : null;
         if (action === 'check') onCheck({ pressed: null });
         else if (action === 'next') onNext({ pressed: null });
         if (state.pressed === 'dome') setState({ pressed: null });
@@ -1190,14 +1392,18 @@ function onNext(extra = {}) {
     const { round, current } = state;
     const play = playOf(round.game);
     const results = [...round.results];
-    if (!results[round.index]) results[round.index] = resultOf(round.game, { word: current.word, correct: false, clean: false });
+    // (merge sorting, BACKLOG B-265, wrote its results as its words were
+    // answered: none for the turn on the TV, none for a card not joined)
+    if (!play.ownsResults && !results[round.index]) results[round.index] = resultOf(round.game, { word: current.word, correct: false, clean: false });
 
     stopWord();
     const nextIndex = round.index + 1;
     if (play.over ? play.over() : roundOver(state.lives, round.index, round.size)) {
         // a game with its own end (the screw puzzle, BACKLOG B-248: a full
-        // tray): the words it did not finish are missed
-        if (play.over) state.words.forEach((w, i) => {
+        // tray): the words it did not finish are missed (not merge
+        // sorting's, BACKLOG B-265: the cards not joined are words not
+        // reached, B-231)
+        if (play.over && !play.ownsResults) state.words.forEach((w, i) => {
             if (!results[i]) results[i] = resultOf(round.game, { word: w.word, correct: false, clean: false });
         });
         // (each result on its own theme's list: a sorting round's cards come
@@ -1260,7 +1466,8 @@ function onNext(extra = {}) {
 // boredom, the beat is over and he pops back up. After that, inputs on
 // this word are not recorded.
 function onInput() {
-    if (state.screen !== 'play' || !state.current.word) return;
+    // (merge sorting's waiting turn, BACKLOG B-265, has no word yet)
+    if (state.screen !== 'play' || (!state.current.word && !state.current.merge)) return;
     if (state.idleBeat === 'sunk') setState({ idleBeat: 'over' });
     else if (state.idleBeat === null) setState({ lastInput: performance.now() });
 }
@@ -1408,6 +1615,9 @@ function onTuned() {
     // a sorting word's picture (BACKLOG B-257) tunes in only once it is
     // answered: a right drop is settled now
     if (state.current.sort && sortLock()) return;
+    // a merge turn's (BACKLOG B-265) tunes in only once a join answered it:
+    // its word is correct now
+    if (state.current.merge && mergeLock()) return;
     // a runner word's first row (BACKLOG B-239, runner.js startRow; a
     // letters word's too, B-261): it
     // shows at the right edge now and rolls RUN.leadMs later; on a new
@@ -1503,9 +1713,14 @@ function renderRoundEnd(state) {
 
     const list = $('round-words');
     list.innerHTML = '';
+    // (merge sorting's results, BACKLOG B-265, are in the order its words
+    // were answered: each word's is found by its word; a card not joined has
+    // none)
+    const merged = state.round.game === 'merge';
     state.words.forEach((entry, i) => {
-        if (!results[i]) return;
-        const ok = !!results[i].correct;
+        const result = merged ? results.find((r) => r && r.word === entry.word) : results[i];
+        if (!result) return;
+        const ok = !!result.correct;
         const li = document.createElement('li');
         li.className = ok ? 'correct' : 'wrong';
 
@@ -1519,7 +1734,7 @@ function renderRoundEnd(state) {
         word.textContent = entry.word;
         li.appendChild(word);
 
-        if (ok && results[i].newSticker) {
+        if (ok && result.newSticker) {
             const badge = sticker();
             badge.setAttribute('aria-label', 'new sticker');
             li.appendChild(badge);
@@ -2202,6 +2417,9 @@ const SCREW_TAPS = { onBolt: (id) => tap('bolt', id) };
 const RUNNER_TAPS = { onLane: (lane) => tap('lane', lane), onSwipe: (dir) => tap('swipe', dir) };
 // The sorting bins' taps and drops (sortview.js), for the round's game.
 const SORT_TAPS = { onBin: (index) => tap('bin', index) };
+// Merge sorting's board's taps (mergeview.js, BACKLOG B-265): a pile let
+// go over another pile's place, a tap on a card or a crate.
+const MERGE_TAPS = { onJoin: (from, to) => tap('join', from, to), onCard: (place) => tap('card', place) };
 // The lab screen's taps (labview.js, BACKLOG B-253): a stand on the bench,
 // a decoration up in its spot (the one there, or the preview), anywhere
 // else.
@@ -2226,6 +2444,7 @@ subscribe((s) => renderRunner(s, RUNNER_TAPS));   // the runner's track, its row
 subscribe(renderRunnerFx);    // after the track: its feel, his rise, lean, bumps and passes, the letters flying to the slots (B-240)
 subscribe((s) => renderSort(s, SORT_TAPS));   // the sorting bins and the card on the rail (BACKLOG B-257), after the card (its rail)
 subscribe(renderSortFx);      // after the bins: their feel, a new card's slide in, the drops into a bin, a wrong bin's spring back, the reveal's flight (B-258)
+subscribe((s) => renderMerge(s, MERGE_TAPS));   // merge sorting's board, its cards and crates (BACKLOG B-265), after the card (its rail)
 subscribe((s) => renderBoost(s, BOOST_TAPS));   // after the card render: places the boost tray and the glowing slots on it
 subscribe(renderFeedback);    // after the card render: keys off its DOM (and the boost tray's)
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture
@@ -2356,6 +2575,7 @@ window.addEventListener('resize', () => {
     renderScrew(state, SCREW_TAPS);
     renderRunner(state, RUNNER_TAPS);
     renderSort(state, SORT_TAPS);
+    renderMerge(state, MERGE_TAPS);
     resetCoach();
     renderCoach(state, onDemoTap);
     renderBoost(state, BOOST_TAPS);

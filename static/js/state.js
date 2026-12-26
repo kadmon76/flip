@@ -123,7 +123,8 @@ export const state = {
     // the theme's stages, stage.js stagesOf); null with no round in play
     // (the theme and stage screens). In a sorting round (BACKLOG B-257) it
     // holds every card's entry, the bin themes' data merged (sort.js
-    // mergeData); the round's theme's own is round.themeData.
+    // mergeData); the round's theme's own is round.themeData. So in a merge
+    // round (BACKLOG B-265), the two themes' data.
     data: null,
     // The round's theme's wins file (BACKLOG B-228: each word's own win on
     // a correct word, static/data/wins/<theme>.json, read by wins.js
@@ -172,17 +173,26 @@ export const state = {
     // for the round; main.js PLAYS and character.js GAME_MOMENTS play it
     // ('classic', 'runner', the runner's gates mode, BACKLOG B-239,
     // 'screw', the screw puzzle, BACKLOG B-236, B-248, 'sort', the sorting
-    // bins, B-257, or 'letters', the runner's letters mode, B-261); null while no
-    // round is in play. board (BACKLOG B-248; a screw puzzle's round only,
-    // absent on the others): the round's one board (screw.js makeBoard:
+    // bins, B-257, 'letters', the runner's letters mode, B-261, or 'merge',
+    // merge sorting, B-265); null while no
+    // round is in play. board (BACKLOG B-248; a screw puzzle's round and a
+    // merge round only, absent on the others): the round's one board (screw.js makeBoard:
     // its plates, bolts, cup, fallen plates and tray, whose slots are the
     // round's bulbs; main.js replaces it on every tap, screw.js tapBolt and
     // startWord); a screw puzzle's round has as many words as fit on it
-    // (`size`, 5 down to 2, screw.js fitRound) and `bulbs` tray slots.
+    // (`size`, 5 down to 2, screw.js fitRound) and `bulbs` tray slots. A
+    // merge round's (BACKLOG B-265): merge.js makeBoard's (its piles, each
+    // card's misses, the hint, the words answered, `over`), with the joins
+    // made so far (`joins`) and the last one (`last`: { kind: 'right' |
+    // 'wrong' | 'reveal', from, to, missed }, for its lamps and the robot);
+    // main.js replaces it on every join. There `index` counts the words
+    // answered so far, and `results` are theirs, in the order they were
+    // answered (each with its card's theme).
     // bins and themeData (BACKLOG B-257; a sorting round's only, absent on
     // the others): the round's bins (sort.js sortRound: theme names, in the
     // theme screen's order) and the round's theme's own data file (state.data
-    // holds every card's; progress.js record and the stage bulbs read this).
+    // holds every card's; progress.js record and the stage bulbs read this);
+    // a merge round has themeData too (BACKLOG B-265), its bins null.
     round: { index: 0, size: 5, stage: null, bulbs: 3, results: [], cleared: [], justCleared: false, keyEarned: false, spareEarned: false, game: null },
     // A round is being set up: true from a tap that starts one (a station
     // on the stage map, play again) until main.js startRound has the theme's data file
@@ -274,6 +284,13 @@ export const state = {
         // when it turns false), hint (the right bin's label glows, from its
         // second miss), tried (the bins it went into wrong) and card (its
         // card's id). Its slots never fill.
+        // A merge turn (BACKLOG B-264, B-265, merge.js mergeWord; absent on
+        // the others) is the word on the TV in a merge round, one per join's
+        // answer: marked merge: true, with theme (its card's), held (false;
+        // true on the waiting turn before the first answer, merge.js
+        // mergeWait, which has no word: the TV off), pair (the other word a
+        // two-card join answered, said after it, or null) and turn (its id).
+        // Its slots never fill; the board is round.board.
     },
     // The round's bulbs still lit (BACKLOG B-231, bulbs.js): set to
     // round.bulbs when a round starts (3 and the player's spare bulbs), one

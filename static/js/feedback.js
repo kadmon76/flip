@@ -67,13 +67,18 @@ function reducedMotion() {
 
 export function renderFeedback(state) {
     const { current, lives, pressed, round } = state;
-    const onWord = state.screen === 'play' && !!current.word;
+    // merge sorting (BACKLOG B-265): one key for the whole board, its
+    // waiting turn too (no word), so a wrong join's bulb flickers whichever
+    // word is on the TV, also as a reveal brings a new one; its misses are
+    // the board's cards', not the TV's word's (0 here)
+    const merge = !!current.merge;
+    const onWord = state.screen === 'play' && (!!current.word || merge);
     const now = onWord
         ? {
-            key: `${round.index}:${current.word}`,
+            key: merge ? `merge:${state.roundsStarted}` : `${round.index}:${current.word}`,
             status: current.status,
             lives,
-            misses: current.misses || 0,
+            misses: merge ? 0 : current.misses || 0,
             pressed,
             placed: current.placed,
             gone: current.tray.filter((t) => t.gone).map((t) => t.id),
@@ -104,8 +109,9 @@ export function renderFeedback(state) {
     // revealed letters, B-261, are in their slots with no motion here); the sorting bins' card and lamps are drawn in
     // sortview.js (B-257: no slot, no block; its TV off while the card
     // waits, so the static does not show) and their one-shots play in
-    // sortfx.js (B-258)
-    if (current.row || current.sort) return;
+    // sortfx.js (B-258); merge sorting's board and its lamps are drawn in
+    // mergeview.js (B-265: no slot, no block)
+    if (current.row || current.sort || current.merge) return;
     if (now.status === 'wrong' && (prev.status !== 'wrong' || missed)) {
         wiggleWrong(current);
     }
