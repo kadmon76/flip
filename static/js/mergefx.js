@@ -7,7 +7,8 @@
 // re-render in the same state does nothing. It never mutates state. Web
 // Animations only, never on what GSAP moves: what flies is a copy of a
 // pile (class `merge-temp merge-copy`, drawn by mergeview.js drawPile with
-// the look it had), so GSAP's Draggable keeps the piles to itself; the
+// the look it had, less a red the join ended: copyLook), so GSAP's
+// Draggable keeps the piles to itself; the
 // pile it stands for is held hidden (opacity) until its copy lands, and
 // the parts that move inside a pile (its inner layer, its crate's back and
 // front, its lamp, its label, its cards and their words) are ones GSAP
@@ -404,6 +405,25 @@ function joinReveal(prev, now, step, sound, reduced) {
     land(step, sound, { mover, target, joined, shape, at: t, tone: 'amber' });
 }
 
+// A copy's look (pure): the look its pile had before the join (mergeview.js
+// pileLook of the board before: its cards, its hint, its lamp), less a red
+// the join ended. A pile stays red only while it is one of the last wrong
+// join's, so when the pile of the same id after the join is not red (the
+// next join came, or the pile is gone into another), its copy drops the red
+// border and the red lamp at once, keeping the lamp its pile has under the
+// red (a full bin's teal, else dark): no stale red rides the motion (the
+// reveal's partner, red from an earlier wrong join, while the card flies
+// onto it). A red the join keeps (a wrong join's own piles) stays, and the
+// flash adds it where it is new.
+export function copyLook(prev, now, pile) {
+    const look = pileLook(prev && prev.board, pile);
+    if (!look.wrong) return look;
+    const after = now && Array.isArray(now.piles) ? now.piles.find((p) => p.id === pile.id) : null;
+    if (after && pileLook(now.board, after).wrong) return look;
+    const lamp = look.lamp === 'is-wrong' ? (pile.full ? 'is-right' : '') : look.lamp;
+    return { ...look, wrong: false, lamp };
+}
+
 // The CSS eases a track's segment can have; 'back' (GSAP's back.out) is
 // baked (the floor's browsers have no linear() easing).
 const CSS_EASE = { linear: 'linear', out: 'ease-out', in: 'ease-in', inOut: 'ease-in-out' };
@@ -672,7 +692,7 @@ function makeCopy(s, ctx) {
     const pile = ctx.prev.piles.find((p) => p.id === s.pile);
     if (!pile || !ctx.host) return;
     const { box } = boxOf(pile, ctx);
-    const look = pileLook(ctx.prev.board, pile);
+    const look = copyLook(ctx.prev, ctx.now, pile);
     const el = make('div', 'merge-pile merge-temp merge-copy');
     el.setAttribute('aria-hidden', 'true');
     el.classList.toggle('is-lifted', !!s.lifted);

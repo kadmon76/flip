@@ -26740,7 +26740,8 @@ class SortPlayTests(TestCase):
                        # (B-261 adds `letters` to the games with no boosts)
                        # (B-265 adds `merge` and the board's id after them)
                        '`screw`, `runner`, `sort`, `letters`, `merge`;', '`sortMoments` (B-257)', '`byTheme(theme, results)`', '`mergeData(data, others)`',
-                       '`mergeWins(wins, others)`', '`sort-bins`, `sort-card`, `merge-board`)', 'daybox.js, sortview.js and mergeview.js key on them',
+                       # (B-266 adds mergefx.js to the modules keyed on the ids)
+                       '`mergeWins(wins, others)`', '`sort-bins`, `sort-card`, `merge-board`)', 'daybox.js, sortview.js, mergeview.js and mergefx.js key on them',
                        'the sorting bins (M8c, B-256, B-257) are built', '`wordTheme`', 'body[data-game="sort"]'):
             self.assertIn(phrase, claude, phrase)
 
@@ -32317,3 +32318,38 @@ class MergeFeelTests(TestCase):
         self.assertNotRegex(merge_css, r'#[0-9a-fA-F]{3,6}\b')
         html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
         self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", html).group(1)), 66)
+
+    def test_a_copy_drops_the_red_its_join_ended(self):
+        # cat (0) let go on fig (3): both red; then jam (1) let go on dog
+        # (2), jam revealed onto its partner fig, still red from cat's join
+        res = self.dom(
+            "const red = wrong(b0, 0, 3); const rv = reveal(red, 1, 2);"
+            "const fig = (b) => F.fxView(st(b)).piles.find((p) => p.place === 3);"
+            "const was = V.pileLook(red, fig(red));"
+            "const look = F.copyLook(F.fxView(st(red)), F.fxView(st(rv)), fig(red));"
+            # a red the join keeps stays: fig dragged again, onto pig
+            "const again = wrong(red, 3, 4); const kept = F.copyLook(F.fxView(st(red)), F.fxView(st(again)), fig(red));"
+            # a crate red from a wrong join: the next right join onto it drops its red lamp
+            "const crate = wrong(b1, 1, 0); const into = right(crate, 4, 0);"
+            "const c0 = (b) => F.fxView(st(b)).piles.find((p) => p.place === 0);"
+            "const crateWas = V.pileLook(crate, c0(crate)); const crateLook = F.copyLook(F.fxView(st(crate)), F.fxView(st(into)), c0(crate));"
+            # the same through the render: the partner's still copy carries no red
+            "Rn(st(red, { lives: 1 })); take(); Rn(st(rv, { lives: 0 })); take();"
+            "const still = copies().filter((c) => !c.classList.contains('is-lifted')).map((c) => [c.className, c.children[0].className]);"
+            "const flying = copies().filter((c) => c.classList.contains('is-lifted')).map((c) => c.className);"
+            "out([[was.wrong, was.lamp], look, kept.wrong, [crateWas.wrong, crateWas.lamp], crateLook, still, flying]);")
+        was, look, kept, crate_was, crate_look, still, flying = res
+        self.assertEqual(was, [True, ''])
+        self.assertEqual(look, {'lamp': '', 'hint': False, 'wrong': False})
+        self.assertTrue(kept)
+        self.assertEqual(crate_was, [True, 'is-wrong'])
+        self.assertEqual(crate_look, {'lamp': '', 'hint': False, 'wrong': False})
+        self.assertEqual(still, [['merge-pile merge-temp merge-copy', 'mp-in']])
+        self.assertEqual(flying, ['merge-pile merge-temp merge-copy is-lifted'])
+        code = self.code('mergefx.js')
+        self.assertIn('const look = copyLook(ctx.prev, ctx.now, pile);', self.function('makeCopy', 'mergefx.js'))
+        self.assertNotIn('pileLook(ctx.prev.board', code)
+        claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
+        for phrase in ('daybox.js, sortview.js, mergeview.js and mergefx.js key on them', '`copyLook(prev, now, pile)`',
+                       'a red that the transition ended is dropped from the copy, so no stale cue shows during the motion (B-266).'):
+            self.assertIn(phrase, claude, phrase)
