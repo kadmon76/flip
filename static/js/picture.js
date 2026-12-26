@@ -677,8 +677,10 @@ export function renderPicture(state, onWin = () => {}) {
     }
     // the picture has locked: the next word's layers start loading
     // (BACKLOG B-229: until then this word's picture and layers have the
-    // network)
-    if (key && state.tuned && !shown.tuned) prefetch(state.data, state.wins, state.words[round.index + 1]);
+    // network); none on a merge sorting round (BACKLOG B-265: its next
+    // answer is whichever card the kid joins next, so its layers load as it
+    // is answered, as tv.js's picture)
+    if (key && state.tuned && !shown.tuned) prefetch(state.data, state.wins, round.game === 'merge' ? null : state.words[round.index + 1]);
     shown.tuned = !!state.tuned;
     sync();
     // the word just checked correct: its win, once (BACKLOG B-222)
@@ -786,7 +788,8 @@ function partEl(d, name) {
 // (BACKLOG B-229), so they are there at its lock (as tv.js fetches its
 // picture ahead); for a word with its own win
 // (BACKLOG B-228), its drawings in place of its cutout. Only the current
-// and the next word's drawings are ever fetched.
+// and the next word's drawings are ever fetched (on a merge sorting round,
+// BACKLOG B-265, only the current word's).
 function prefetch(data, wins, next) {
     const life = next ? lifeOf(entryOf(data, next.word)) : null;
     if (!life) return;

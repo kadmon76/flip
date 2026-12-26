@@ -15,7 +15,10 @@
 // runner's letters mode (BACKLOG B-261): the runner's gate, narrower, with a
 // blank cream letter block hanging from its bar on two brass rods in place
 // of the sign, and two cream speed dashes trailing behind it (on its right:
-// the gates roll left). A later game adds its own.
+// the gates roll left). Merge sorting (BACKLOG B-265): two blank cream
+// cards with brass rims, three ink dashes on each (a word, no letter),
+// tilted toward each other over a small open wooden crate with brass
+// corners, its dark inside showing. A later game adds its own.
 //
 // No state, no module globals: each call makes a new element.
 
@@ -67,6 +70,20 @@ export const ICONS = {
         + '<path class="gi-hang" d="M9.6 8v4M14.4 8v4"/>'
         + '<rect class="gi-block" x="7" y="11.5" width="10" height="10" rx="2.2"/>'
         + '<path class="gi-bevel" d="M8.6 19.6v-5.6a1.4 1.4 0 0 1 1.4-1.4h5.2"/>'
+        + '</svg>',
+    merge: '<svg viewBox="0 0 32 32" aria-hidden="true">'
+        + '<rect class="gi-inside" x="5" y="18" width="22" height="5" rx="1.4"/>'
+        + '<g transform="rotate(-14 9.5 13)">'
+        + '<rect class="gi-sign" x="2.5" y="7" width="14" height="10" rx="2.2"/>'
+        + '<path class="gi-dash" d="M5.2 12h2M8.5 12h2M11.8 12h2"/>'
+        + '</g>'
+        + '<g transform="rotate(14 22.5 13)">'
+        + '<rect class="gi-sign" x="15.5" y="7" width="14" height="10" rx="2.2"/>'
+        + '<path class="gi-dash" d="M18.2 12h2M21.5 12h2M24.8 12h2"/>'
+        + '</g>'
+        + '<rect class="gi-wood" x="3.5" y="20.5" width="25" height="10" rx="2"/>'
+        + '<path class="gi-seam" d="M4.5 25.5h23"/>'
+        + '<path class="gi-corner" d="M3.5 24.6v-2.1a2 2 0 0 1 2-2h3.4v2.2H5.7v1.9zM28.5 24.6v-2.1a2 2 0 0 0-2-2h-3.4v2.2h3.2v1.9zM3.5 26.4v2.1a2 2 0 0 0 2 2h3.4v-2.2H5.7v-1.9zM28.5 26.4v2.1a2 2 0 0 1-2 2h-3.4v-2.2h3.2v-1.9z"/>'
         + '</svg>',
 };
 

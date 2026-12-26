@@ -19,7 +19,7 @@
          (split-flap logo and counter) -->
     <link href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=64">
+    <link rel="stylesheet" href="{% static 'css/game.css' %}?v=65">
 </head>
 <body>
     <!-- Header: the split-flap "flip" logo top-left and the mute toggle
@@ -282,6 +282,14 @@
              target words. -->
         <div id="sort-bins" class="sort-bins" role="group" aria-label="Bins"></div>
         <div id="sort-card" class="sort-card sort-sign" aria-hidden="true" hidden></div>
+        <!-- Merge sorting (BACKLOG B-265, PROGRESSION.md "Games"): the
+             round's board in the bench's place, five places of word cards
+             and crates of cards, which the kid drags onto one another;
+             drawn in code by mergeview.js; game.css keyed on
+             body[data-game="merge"] shows it and hides the bench's blocks
+             and the lever. Labels are aria only; the cards' words are the
+             target words. -->
+        <div id="merge-board" class="merge-board" role="group" aria-label="Board"></div>
         <!-- The boss (BACKLOG B-232, PROGRESSION.md "Bosses"): the thief
              bot's screen is this scene with state.screen 'boss' (screens.js
              shows #screen-play for it, CSS keyed on body[data-screen]

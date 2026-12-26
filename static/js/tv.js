@@ -22,6 +22,10 @@
 //     new word; it tunes in when the word is answered and `held` turns
 //     false (a transition on the same word), and its lock is the one
 //     main.js settles a right drop at.
+//   - merge sorting (BACKLOG B-265): its waiting turn, before the board's
+//     first answer, has no word and holds the TV off (card.js); each join's
+//     answer is a new word on the TV (a new turn), which tunes in, and its
+//     lock is the one main.js settles its Correct at (mergeLock).
 // renderTv is a state subscriber after card.js (which has set the new
 // picture) and starts the tune-in only on a transition it detects against
 // its render cache (the word it last showed, and whether its picture was
@@ -278,13 +282,18 @@ export function renderTv(state, onLock) {
     shown = key;
     stop();
     // a held picture (a sorting word's card waiting, BACKLOG B-257): the
-    // TV stays off, no tune-in until it is let go
+    // TV stays off, no tune-in until it is let go (merge sorting's waiting
+    // turn, B-265, has no word: no key)
     if (!key || current.held) return;
     const d = parts();
     if (!d) return;
     // at the lock the next word's picture starts loading, then main.js is
-    // told (BACKLOG B-229: until then this word's picture has the network)
-    const next = state.words[round.index + 1];
+    // told (BACKLOG B-229: until then this word's picture has the network);
+    // on a merge sorting round none (BACKLOG B-265: the next word answered
+    // is whichever card the kid joins next, so its picture loads as it is
+    // answered, its snow holding meanwhile, as a word the struggle help
+    // swaps in)
+    const next = round.game === 'merge' ? null : state.words[round.index + 1];
     const lock = () => {
         prefetch(next);
         onLock();
@@ -296,8 +305,9 @@ export function renderTv(state, onLock) {
 // The next word's picture starts loading as this one locks (BACKLOG B-229;
 // it loaded as the word started until then), so its tune-in rarely has
 // to wait for it. (A word the struggle help swaps in as the next word
-// starts, BACKLOG B-220, was not fetched ahead: its snow holds while its
-// picture loads, 2s at most.)
+// starts, BACKLOG B-220, was not fetched ahead, nor a merge sorting
+// round's next answer, B-265: its snow holds while its picture loads, 2s
+// at most.)
 function prefetch(word) {
     if (word && word.image) new Image().src = word.image;
 }

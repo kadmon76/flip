@@ -14,7 +14,9 @@
 // letters mode, B-261, whose slots show on the rail from the start), and
 // on body[data-game="sort"] the sorting bins in the
 // bench's place and the card on the rail, the lever hidden (BACKLOG
-// B-257). Off the play screen there is none. The lab screen
+// B-257), and on body[data-game="merge"] merge sorting's board in the
+// bench's place, the lever hidden (BACKLOG B-265). Off the play screen
+// there is none. The lab screen
 // (BACKLOG B-253, the shop: 'lab') is a screen of its own, #screen-lab,
 // and fades as any other.
 //

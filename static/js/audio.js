@@ -936,9 +936,13 @@ export function labCue(name, rand = Math.random) {
 // wrong check but the tutorial word's and a new game's demo word's first,
 // in classic, the runner and the sorting bins). Never on a new word or round, nor off the
 // play screen, nor in the screw puzzle (BACKLOG B-248: its bulbs are its
-// tray, a letter landing in one clinks, screwfx.js's).
+// tray, a letter landing in one clinks, screwfx.js's). In merge sorting
+// (BACKLOG B-265) a wrong join that reveals a card brings a new word to
+// the TV with the bulb: the same round is enough there.
 export function bulbOut(prev, now) {
-    return !!(prev && now && now.key && prev.key === now.key && now.game !== 'screw'
+    const same = !!(prev && now && now.key) && (prev.key === now.key
+        || (now.game === 'merge' && prev.game === 'merge' && !!prev.key && prev.round === now.round));
+    return !!(same && now.game !== 'screw'
         && typeof prev.lives === 'number' && typeof now.lives === 'number' && now.lives < prev.lives);
 }
 
@@ -1153,8 +1157,13 @@ export function pickLine(lines, clips = {}, ready = () => true, rand = Math.rand
 //     without the word); with none ready, null: nothing of his voice
 //     plays in its place (B-246: no prototype clip any more);
 //   - letter: on a moment with MOMENTS[moment].letter, the letter's name
-//     when it is ready.
-// He says them in that order: the word, his line, the letter's name.
+//     when it is ready;
+//   - pair (BACKLOG B-265, only with `clips.pair`: a merge join that
+//     answered two cards): on a moment that says the word, the other
+//     word's clip when it is ready, said after the word; and then no line
+//     (the plan has `pair` only then).
+// He says them in that order: the word, the pair's word, his line, the
+// letter's name.
 // `say` false (BACKLOG B-226: character.js saysLine dropped the moment's
 // line, by its chance or the quiet gap): only the lines the moment says
 // every time (CHATTER's `always`: the picture's Hebrew guess) may play;
@@ -1166,9 +1175,11 @@ export function sayPlan(moment, clips = {}, ready = () => true, rand = Math.rand
     const word = spec.word && clips.word && ready(clips.word) ? clips.word : null;
     const always = chatterOf(moment).always;
     const lines = linesOf(moment, how).filter((name) => (word || name !== 'gag') && (say || always.includes(name)));
-    const line = pickLine(lines, clips, ready, rand);
+    const two = !!spec.word && !!clips.pair;
+    const line = two ? null : pickLine(lines, clips, ready, rand);
     const letter = spec.letter && clips.letter && ready(clips.letter) ? clips.letter : null;
-    return { fx, word, line, letter };
+    if (!clips.pair) return { fx, word, line, letter };
+    return { fx, word, pair: two && ready(clips.pair) ? clips.pair : null, line, letter };
 }
 
 // The clips of his voice the plans of one state change say, one after the
@@ -1181,6 +1192,7 @@ export function voiceChain(plans, starts = []) {
     plans.forEach((p, i) => {
         const items = [];
         if (p.word) items.push({ url: p.word, kind: 'word' });
+        if (p.pair) items.push({ url: p.pair, kind: 'word' });
         if (p.line) items.push({ url: p.line, kind: 'line' });
         if (p.letter) items.push({ url: p.letter, kind: 'line' });
         if (items.length && starts[i]) items[0].at = starts[i];
@@ -1259,21 +1271,37 @@ export function firstFetches(files, rand = Math.random, moments = MOMENTS, peek 
 // `audio` (said at its correct check), its gags (after the word) and the
 // names of its letters (after his letter lands), the ones `files` lists.
 // Without `hebrew` (a sorting word, BACKLOG B-257: its picture shows only
-// once it is answered, with no Picture shown moment) no Hebrew guess.
-export function wordFetches(files, theme, word, audio, { hebrew = true } = {}) {
+// once it is answered, with no Picture shown moment) no Hebrew guess;
+// without `letters` (a merge card, BACKLOG B-265: he places no letter) no
+// letter's name.
+export function wordFetches(files, theme, word, audio, { hebrew = true, letters: named = true } = {}) {
     const urls = (list) => list.map((file) => voiceUrl(file));
-    const letters = typeof word === 'string' ? [...new Set(word)].map((letter) => letterClip(files, letter)).filter(Boolean) : [];
+    const letters = named && typeof word === 'string' ? [...new Set(word)].map((letter) => letterClip(files, letter)).filter(Boolean) : [];
     const guess = hebrew ? urls(hebrewClips(files, theme, word)) : [];
     return [...guess, audio, ...urls(gagClips(files, theme, word)), ...urls(letters)].filter(Boolean);
 }
 
 // The theme of the word now showing (state `s`), for its own clips' paths:
 // a sorting word's own theme (BACKLOG B-257: a round's cards come from more
-// than one theme), else the round's.
+// than one theme; a merge word's too, B-265), else the round's.
 export function wordTheme(s) {
     if (!s) return null;
     const { current } = s;
-    return (current && current.sort && typeof current.theme === 'string' && current.theme) || s.theme || null;
+    return (current && (current.sort || current.merge) && typeof current.theme === 'string' && current.theme) || s.theme || null;
+}
+
+// A merge round's clips (BACKLOG B-265; pure), asked for as its board is
+// dealt and kept while it plays, whichever word is on the TV: each card's
+// own (`cards`, state.words: { word, theme, audio }) under its own theme,
+// wordFetches with no Hebrew guess and no letters' names, their clips
+// first, then their gags; each once.
+export function mergeFetches(files, cards) {
+    const list = (Array.isArray(cards) ? cards : []).filter((c) => c && typeof c.word === 'string');
+    const all = [
+        ...list.map((c) => c.audio),
+        ...list.flatMap((c) => wordFetches(files, c.theme, c.word, c.audio, { hebrew: false, letters: false })),
+    ];
+    return all.filter((u, i) => !!u && all.indexOf(u) === i);
 }
 
 // Whether the pools' clips wait (state `s`): while a round is starting
@@ -1809,12 +1837,16 @@ function loadManifest() {
 // they are ready at the TV's lock, at its check and when his letter
 // lands; the clips of the word before are let go (and leave the queue if
 // they have not started). On the boss screen (BACKLOG B-232), the boss's
-// words' clips (bossFetches), which the robot reads. Elsewhere, none.
+// words' clips (bossFetches), which the robot reads. In a merge round
+// (BACKLOG B-265) every card's, from its waiting turn on (mergeFetches).
+// Elsewhere, none.
 function loadWord(s) {
     const { current } = s;
+    const merge = s.screen === 'play' && current && current.merge;
     const onWord = s.screen === 'play' && current && current.word;
     const onBoss = s.screen === 'boss' && s.boss;
-    const want = onWord ? wordFetches(listed, wordTheme(s), current.word, current.audio, { hebrew: !current.sort }) : onBoss ? bossFetches(s.boss) : [];
+    const want = merge ? mergeFetches(listed, s.words)
+        : onWord ? wordFetches(listed, wordTheme(s), current.word, current.audio, { hebrew: !current.sort }) : onBoss ? bossFetches(s.boss) : [];
     for (const url of [...wordClips.keys()]) {
         if (want.includes(url)) continue;
         wordClips.delete(url);
@@ -2035,8 +2067,12 @@ function clipsFor(s, letter = null) {
     const { current } = s;
     const urls = (files) => files.map((file) => voiceUrl(file));
     const name = letter && letterClip(listed, letter);
+    // (a merge turn's `pair`, BACKLOG B-265: the other word its join
+    // answered, said after the TV's word)
+    const pair = current && current.merge && current.pair ? ((s.data && s.data[current.pair]) || {}).audio || null : null;
     return {
         word: (current && current.audio) || null,
+        ...(pair ? { pair } : {}),
         gags: urls(gagClips(listed, wordTheme(s), current && current.word)),
         hebrew: urls(hebrewClips(listed, wordTheme(s), current && current.word)),
         pools: Object.fromEntries(linePools().map((pool) => [pool, urls(poolClips(listed, pool))])),

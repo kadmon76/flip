@@ -89,12 +89,15 @@ export const SORTVIEW = {
 
 // The card's word fitted (pure): { font } in px, SORTVIEW.font's max for a
 // word whose letters fit `text` at it, smaller for a longer word, its min at
-// least (26px up to 7 letters, 25 for 8, 22 for 9, 20 for 10).
-export function cardFit(word) {
+// least (26px up to 7 letters, 25 for 8, 22 for 9, 20 for 10). `text` is
+// SORTVIEW.text unless given (merge sorting's cards, BACKLOG B-265, fit
+// their card's width, mergeview.js).
+export function cardFit(word, text = SORTVIEW.text) {
     const n = typeof word === 'string' ? word.length : 0;
     const [max, min] = SORTVIEW.font;
     if (n <= 0) return { font: max };
-    return { font: Math.max(min, Math.min(max, Math.floor(SORTVIEW.text / (n * SORTVIEW.em)))) };
+    const room = Number.isFinite(text) && text > 0 ? text : SORTVIEW.text;
+    return { font: Math.max(min, Math.min(max, Math.floor(room / (n * SORTVIEW.em)))) };
 }
 
 // The bins' columns across a bench `width` px wide (pure), `n` bins of

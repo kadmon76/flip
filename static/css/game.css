@@ -6298,57 +6298,66 @@ body[data-game="sort"] .letter-boxes {
     overflow: visible;
 }
 
-.sort-bin .bn-back {
+.sort-bin .bn-back,
+.merge-pile .bn-back {
     fill: var(--bulb-off-lo);
     stroke: var(--bench-deep);
     stroke-width: 1.5;
 }
 
-.sort-bin .bn-rim {
+.sort-bin .bn-rim,
+.merge-pile .bn-rim {
     fill: none;
     stroke: var(--bulb-off-hi);
     stroke-width: 1;
     stroke-linecap: round;
 }
 
-.sort-bin .bn-in {
+.sort-bin .bn-in,
+.merge-pile .bn-in {
     fill: var(--bench-deep);
 }
 
-.sort-bin .bn-wood {
+.sort-bin .bn-wood,
+.merge-pile .bn-wood {
     fill: var(--bulb-off);
     stroke: var(--bench-deep);
     stroke-width: 2;
 }
 
-.sort-bin .bn-seam {
+.sort-bin .bn-seam,
+.merge-pile .bn-seam {
     fill: none;
     stroke: var(--bench-deep);
     stroke-width: 1.6;
     opacity: 0.7;
 }
 
-.sort-bin .bn-grain {
+.sort-bin .bn-grain,
+.merge-pile .bn-grain {
     fill: none;
     stroke: var(--bulb-off-lo);
     stroke-width: 1.2;
     stroke-linecap: round;
 }
 
-.sort-bin .bn-lip {
+.sort-bin .bn-lip,
+.merge-pile .bn-lip {
     fill: none;
     stroke: var(--bulb-off-hi);
     stroke-width: 1.4;
     stroke-linecap: round;
 }
 
-.sort-bin .bn-brass {
+.sort-bin .bn-brass,
+.merge-pile .bn-brass {
     fill: var(--brass);
     stroke: var(--brass-dark);
     stroke-width: 0.8;
 }
 
-.sort-bin .bn-rivet {
+.sort-bin .bn-rivet,
+.merge-pile .bn-rivet {
     fill: var(--brass-dark);
 }
 
@@ -6616,6 +6625,223 @@ body:not([data-game="sort"]) .sort-card {
     }
 }
 
+/* --- Merge sorting (BACKLOG B-265, M8e; mergeview.js) ---
+   A merge round (screens.js mirrors state.round.game onto body[data-game]
+   on the play screen) shows its board in the bench's place: from under the
+   rail to the console's top (the 4px flex gaps kept), five places in two
+   columns (mergeview.js MERGEVIEW, boardLayout: two rows over the robot's
+   head, the fifth place the right column's bottom, beside his head; his
+   corner empty), each holding a pile: a word card (the sorting card's
+   look), a crate of cards (the sorting bin's wood and brass) or a full bin
+   (its label plate with its theme's picture). The bench's blocks and the
+   lever are hidden; the rail shows no slots (card.js) and keeps one slot
+   row's height. At least 218px tall (two rows of the small crate, 68px,
+   and the 82px clear over the bench's bottom), so the rows stand clear of
+   the robot's head at rest and a shorter window pans, as the bench does.
+   Its own stacking context (z-index 1): the piles are drawn over the robot.
+   Drawn in code, lit from the upper left, in the palette; a new scene
+   object until a design pass (DECISIONS 2026-12-26). */
+.merge-board {
+    display: none;
+}
+
+body[data-game="merge"] .merge-board {
+    display: block;
+}
+
+body[data-game="merge"] #letter-tray,
+body[data-game="merge"] #reset-btn {
+    display: none;
+}
+
+body[data-game="merge"] .letter-boxes {
+    min-height: calc(var(--slot-size) + 2 * var(--rail-pad));
+}
+
+.merge-board {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 218px;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* a pile: its box on its place's bottom line (mergeview.js places it), a
+   GSAP Draggable (the pick-up at 1.08 with the lifted shadow, motion.js
+   pickup), a soft contact shadow down-right */
+.merge-pile {
+    position: absolute;
+    z-index: 1;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+    -webkit-tap-highlight-color: transparent;
+    filter: drop-shadow(2px 4px 4px var(--shadow-contact));
+}
+
+/* its tap area: a loose card is the sorting card's 46px tall, so the pile
+   takes taps 4px past its top and bottom too (54px; DESIGN checklist "Tap
+   targets"), inside its place's room; a crate is taller anyway */
+.merge-pile::before {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+}
+
+.merge-pile.is-full {
+    cursor: pointer;
+}
+
+.merge-pile.is-lifted {
+    z-index: 5;
+    filter: drop-shadow(6px 12px 10px var(--shadow-lift));
+}
+
+/* its inner layer (GSAP never touches it): the drop cue lifts it, the
+   hint's glow rings it */
+.mp-in {
+    position: absolute;
+    inset: 0;
+    display: block;
+    transition: transform 120ms ease-out, filter 120ms ease-out;
+}
+
+/* the drop cue (mergeview.js `is-target`, a motion-only class): the pile
+   under the dragged one lifts 3px with a cream edge glow; it judges
+   nothing */
+.merge-pile.is-target > .mp-in {
+    transform: translateY(-3px);
+    filter: drop-shadow(0 0 2px var(--cream-hi)) drop-shadow(0 0 6px var(--ghost-line));
+}
+
+.mp-back,
+.mp-front {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: block;
+    overflow: hidden;
+}
+
+.mp-back {
+    z-index: 0;
+}
+
+.mp-back svg,
+.mp-front svg {
+    display: block;
+}
+
+.mp-cards {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+}
+
+.mp-front {
+    z-index: 2;
+}
+
+.mp-label {
+    position: absolute;
+    z-index: 3;
+}
+
+.mp-lamp {
+    z-index: 3;
+}
+
+/* a card: the sorting card (.sort-sign) at its place's width, its word at
+   its fitted size (--card-font, mergeview.js); in a crate its word sits in
+   its top band (`is-packed`), so the cards raised behind it show theirs */
+.sort-sign.merge-card {
+    position: absolute;
+    padding: 0 12px;
+}
+
+.sort-sign.merge-card.is-packed {
+    align-items: flex-start;
+    padding-top: 0;
+}
+
+/* (its word's glyphs from its card's top edge: Andika's line box is
+   taller than its letters) */
+.sort-sign.merge-card.is-packed .mc-word {
+    margin-top: -0.2em;
+}
+
+/* a loose card's border after a wrong join (until the next join; a crate
+   shows its lamp red) */
+.merge-pile.is-wrong:not(.is-crate) .sort-sign.merge-card {
+    border-color: var(--error);
+    box-shadow: inset -1px -2px 0 var(--cream-lo), inset 1px 1px 0 var(--cream-hi), 0 0 0 1px var(--error-lo), 0 0 8px 2px var(--glow-error);
+}
+
+/* a crate's lamp (bin-lamp's look): teal after a right join into it and on
+   a full bin, red after a wrong one until the next join, amber on his
+   hint's partner (pulsing) and after the reveal (still) */
+.mp-in.lamp-right .bin-lamp {
+    background: radial-gradient(circle at 35% 35%, var(--teal-glow-hi), var(--teal-glow));
+    box-shadow: 0 0 0 1px var(--brass-dark), 0 0 8px 2px var(--glow-teal);
+}
+
+.mp-in.lamp-wrong .bin-lamp {
+    background: radial-gradient(circle at 35% 35%, var(--error-hi), var(--error));
+    box-shadow: 0 0 0 1px var(--brass-dark), 0 0 8px 2px var(--glow-error);
+}
+
+.mp-in.lamp-hint .bin-lamp,
+.mp-in.lamp-revealed .bin-lamp {
+    background: radial-gradient(circle at 35% 35%, var(--amber-hi), var(--amber));
+    box-shadow: 0 0 0 1px var(--brass-dark), 0 0 8px 2px var(--glow-amber);
+}
+
+.mp-in.lamp-hint .bin-lamp {
+    animation: merge-hint var(--merge-hint, 1.2s) ease-in-out infinite alternate;
+}
+
+/* his hint (a card's second miss): the hinted card and its partner pile
+   glow amber, pulsing together on the dome's 1.2 s (steady under reduced
+   motion) */
+.merge-pile.is-hint > .mp-in::after {
+    content: '';
+    position: absolute;
+    z-index: 4;
+    inset: -3px;
+    border-radius: 10px;
+    box-shadow: 0 0 0 2px var(--amber), 0 0 14px 4px var(--glow-amber);
+    pointer-events: none;
+    animation: merge-hint var(--merge-hint, 1.2s) ease-in-out infinite alternate;
+}
+
+@keyframes merge-hint {
+    from { opacity: 0.45; }
+    to { opacity: 1; }
+}
+
+/* While a pile is picked up and until it is back in its place (mergeview.js
+   `is-moving`), the play screen clips it, as the sorting card does, so a
+   pile dragged past the edge never widens or lengthens the page. */
+#screen-play:has(.merge-pile.is-moving) {
+    overflow: clip;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mp-in {
+        transition: none;
+    }
+
+    .mp-in.lamp-hint .bin-lamp,
+    .merge-pile.is-hint > .mp-in::after {
+        animation: none;
+        opacity: 1;
+    }
+}
+
 /* --- A new game's icons and its crate (BACKLOG B-237) --- */
 
 /* A game's icon (gameicons.js), drawn in code, its parts from the
@@ -6727,7 +6953,8 @@ body:not([data-game="sort"]) .sort-card {
 }
 
 /* the sorting bins' bin (B-257): crate.js's wood a shade lighter than the
-   bench, its dark inside, brass corners */
+   bench, its dark inside, brass corners (merge sorting's crate and its two
+   cards too, B-265) */
 .game-icon .gi-wood {
     fill: var(--bulb-off);
     stroke: var(--bench-deep);

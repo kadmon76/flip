@@ -119,6 +119,25 @@ player's first sorting round (B-259), while the ghost mitten carries the
 first card's ghost into its bin, he points at that bin after reading the
 card, as on the hint (Sort demo).
 
+In a merge sorting round (B-265) he stays behind the console, and the
+board's piles stand over his head and beside it, drawn over him, his
+corner (the board's bottom left) empty, so at rest nothing covers him.
+His moments are classic's where they mean the same, read from the joins
+in place of a check (round start, a wrong join's wrong check, his
+second-miss peek, the reveal, correct, 3 in a row, kid idle and wake, the
+dome nudge), with no Picture shown and no Hebrew guess (the cards wait
+with the TV off; it tunes in only once a join answers a word, and that
+lock brings Correct), no Block placed, no All slots filled and no press
+nudge (there are no slots). On a two-card join his Correct says the TV's
+word and then the other card's (both the words' own clips) and no line
+after them; 3 in a row counts each word answered, so a two-card join can
+bring it. His eyes follow a pile while the kid drags it, as they follow a
+block. On a card's second miss, after his peek, the card and its partner
+pile glow and he points at that pile (Merge hint): up right of him, a
+little steeper, straight up, or across to the place beside his head, by
+where it stands on the board (character.js `MERGE_AIM`). No lines of his
+own.
+
 ## Presence on the menu screens (BACKLOG B-243)
 On the theme screen, the stage map and the round end he is drawn whole from his puppet parts (body, head with the visor's eyes and scope mouth, eyebrows, mittens), hovering, about 84px from his cap to his base ring, with the contact shadow. He takes no taps and never covers a tap target, card, station, star, bulb, word row, the key or the boss button. Theme screen: bottom left, beside the sticker book button, looking up at the cards. Stage map: beside the station played next, in the empty half of its row, at its outer edge, turned toward the station and pointing at it (up at the thief's face on it while its boss waits); when the next station changes he stands by the new one. Round end: left of the stars, his base just under the stage bulbs. His base ring stays inside the frame's safe area. He is alive as on the play screen (floating, breathing, his mittens drifting, his eyebrows bobbing, blinking, now and then twice, his eyes wandering, but not while he points). He talks with his voice (the scope mouth draws it, his eyes pulse) and swaps each pose in with his pop (~20px over 180ms, ease-out, then settles; half as high for a small one). His first moment on a screen comes once the screen's fade has cleared. He is hidden while a new game's crate plays (the crate's robot is him). While the day's box opens (B-254) he stays where he stands, over its light scrim, and watches it. He is not on the sticker book, and the start screen keeps its still, waving robot. `prefers-reduced-motion`: blinks and pose swaps only.
 ## During a boss (BACKLOG B-232)
@@ -152,6 +171,7 @@ lines):
 | Letter caught (runner's letters mode, B-261: he catches the right letter and it goes into its slot, the word not spelled yet; the last letter is Correct) | as Bolt placed: rest pose, a glance up at the slot on the rail over him, head tilted up a little, as the block lands there (B-262: 0.5 s after the catch, its 300 ms flight and 200 ms seat; 0.2 s under reduced motion, its fade), then ahead 0.6 s later | — (the click and the clack as it lands are the runner's, made in code) | — | always | — |
 | Gate hint (runner, B-239: a row comes with the right sign glowing, from the word's second miss; in the letters mode, B-261, the hinted letter's block glowing on each of its rows) | happy, eyebrows up, a small pop, pointing at the glowing gate (up, ahead or down from his lane), then rest | — | — (the hint pool's lines are about a letter) | each hinted row | — |
 | Bin hint (sorting bins, B-257: the word's second miss, the right bin's label glowing) | after his peek, happy, eyebrows up, a small pop, his eyes and a pointing mitten on the glowing bin (up right, a little steeper, steeply up, straight up, or his left mitten over his left side), then rest at 1.6 s | — | — (the hint pool's lines are about a letter) | each word's second miss | — |
+| Merge hint (merge sorting, B-265: a card's second miss, the card and its partner pile glowing) | after his peek, happy, eyebrows up, a small pop, his eyes and a pointing mitten on the partner pile (up right, a little steeper, straight up, or across beside his head), then rest at 1.6 s | — | — (the hint pool's lines are about a letter) | each card's second miss | — |
 | Card in (sorting bins, B-258: a new card slides onto the rail, the round's first after Round start) | eyebrows up, his eyes up at the card on the rail over him and along it from its left end to its right as if reading, his head tilted 6°, his hands at rest; then rest at 1 s | — (the card's paper slide is the bins', made in code) | — | each new card | — |
 | Runner bump (runner, B-240: a row's sign hit him, a wrong pass, the one before a reveal, or a pass nobody steered) | dot eyes, worried eyebrows, shock hands, head a little turned, a wobble on his base (his body and mittens rock 5° three times); then rest, or on a wrong pass his Wrong check look after it, on the reveal his Third miss look | — (the bump's clang, or a thud, are the runner's, made in code; the bulb it costs fizzles, B-246) | — | always | — |
 | Runner lane (runner, B-240: the kid steered him into another lane; not the reveal's slide) | his eyes and a small head turn toward the new lane, leading his slide and lean, then ahead again | — (the whoosh is the runner's, made in code) | — | each lane change, when no other moment plays | — |

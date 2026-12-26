@@ -22,7 +22,8 @@
 // no storage and no module state; every transition returns a new board
 // and never changes the one it is given (the same board comes back when
 // nothing changes). A Django test runs it through node. Its play screen is
-// BACKLOG B-265's; nothing imports it yet.
+// BACKLOG B-265's: main.js plays it (startRound, PLAYS.merge), mergeview.js
+// draws its board and character.js reads its partner pile (partnerOf).
 
 import { binThemes, SORT } from './sort.js';
 
@@ -256,7 +257,7 @@ export function revealOf(board, word) {
 }
 
 // The board takes no more joins (BACKLOG B-265: the round's last bulb has
-// gone off): `over` true. The same board when it is over already.
+// gone off, or main.js as its last bin fills): `over` true. The same board when it is over already.
 export function stop(board) {
     if (!board || board.over === true) return board;
     return { ...board, over: true };

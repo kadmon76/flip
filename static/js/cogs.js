@@ -21,10 +21,14 @@
 // counter on a correct word and, as they land, flips its count up
 // (showCount), holding the count from before the word until then; on the
 // lab screen labview.js flies cogs out of the header's counter on a buy,
-// its count flipping down as they leave (BACKLOG B-253).
+// its count flipping down as they leave (BACKLOG B-253). In a merge round
+// (BACKLOG B-265) a join's results, and their gears, are in state at the
+// join, before the TV has tuned in to its word: until its picture locks the
+// console's counter shows the count before them (consoleCount, turnGears),
+// and celebrate.js flies them in at the lock.
 
 import { renderFlaps } from './flaps.js';
-import { roundGears } from './gears.js';
+import { roundGears, wordGears } from './gears.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -89,6 +93,26 @@ export function showCount(host, text) {
     host.setAttribute('aria-label', `gears: ${text}`);
 }
 
+// The gears of the merge turn on the TV (BACKLOG B-265; pure): its words'
+// results (the last one of round.results, and the one before it with a
+// `pair`: the two loose cards a join answered), gears.js wordGears each; 0
+// on any other word, or with no result.
+export function turnGears(state) {
+    const { current, round } = state || {};
+    if (!current || !current.merge || !current.word || !round || !Array.isArray(round.results)) return 0;
+    const n = current.pair ? 2 : 1;
+    return round.results.slice(Math.max(0, round.index - n), round.index).reduce((sum, r) => sum + (r ? wordGears(r) : 0), 0);
+}
+
+// The count the console's counter shows (pure): the kid's gears, less the
+// merge turn's while its picture tunes in (status 'playing'), so they come
+// in with the cogs at the lock (celebrate.js).
+export function consoleCount(state) {
+    const gears = state && Number.isSafeInteger(state.gears) ? state.gears : 0;
+    const waiting = !!state && !!state.current && state.current.merge && state.current.status === 'playing';
+    return waiting ? Math.max(0, gears - turnGears(state)) : gears;
+}
+
 // DOM cache: the text each counter host was last rendered with here (not
 // what celebrate.js shows for a moment while cogs fly), so a re-render
 // writes a counter only when its count in state changed and never undoes
@@ -104,7 +128,7 @@ export function renderGears(state) {
         showCount(host, text);
     };
     if (state.screen === 'theme' || state.screen === 'lab') show('theme-gears', countText(state.gears));
-    else if (state.screen === 'play') show('console-gears', countText(state.gears));
+    else if (state.screen === 'play') show('console-gears', countText(consoleCount(state)));
     else if (state.screen === 'round-end') show('round-gears', `+${roundGears(state.round.results)}`);
     else if (state.screen === 'boss' && state.boss) {
         show('boss-gears', countText(state.gears));

@@ -5,6 +5,7 @@
 // the taps. The functions above renderControls are pure (no DOM) and a
 // Django test runs them through node.
 
+
 // How long a control stays down after a tap, in ms: the dome shows
 // `dome-pressed` before the result, the lever `lever-down` before it
 // springs back.
@@ -23,8 +24,18 @@ export const PRESS_MS = { dome: 120, lever: 250 };
 // through (in the letters mode, B-261, spelled by the letters he catches,
 // the dome unlit until its last slot fills or the reveal), and a sorting word (BACKLOG B-257, a word marked `sort`),
 // answered by the bin its card goes into (unlit also while the TV tunes in
-// after a right drop, before main.js settles it at the lock).
-export function domeAction(current) {
+// after a right drop, before main.js settles it at the lock). A merge turn
+// (BACKLOG B-265, a word marked `merge`, also the waiting turn with no
+// word) is answered by the joins on the round's board (`board`,
+// round.board): the dome is unlit while the board plays and 'next' once it
+// is over (`over`: main.js stops it as its last bin fills, merge.js done,
+// or with the round's last bulb), with the word on the TV locked (correct
+// or revealed; unlit while its picture tunes in); its press ends the round.
+export function domeAction(current, board = null) {
+    if (current && current.merge) {
+        const ended = !!board && board.over === true;
+        return ended && (!current.word || current.status === 'correct' || current.status === 'revealed') ? 'next' : null;
+    }
     if (!current || !current.word) return null;
     if (current.status === 'correct' || current.status === 'revealed' || current.status === 'stuck') return 'next';
     if (current.screw || current.row || current.sort) return null;
@@ -37,9 +48,9 @@ export function domeAction(current) {
 // when a press would check; 'next' (lit, blinking on and off in a glow
 // that reaches past its rim, BACKLOG B-212) when a press goes to the next
 // word, after a correct answer or a reveal; 'off' otherwise.
-export function domeState(current, pressed) {
+export function domeState(current, pressed, board = null) {
     if (pressed === 'dome') return 'pressed';
-    const action = domeAction(current);
+    const action = domeAction(current, board);
     if (action === 'next') return 'next';
     return action ? 'ready' : 'off';
 }
@@ -55,8 +66,12 @@ export function leverState(pressed) {
 }
 
 // The speaker: 'cap' (blanked, taps ignored) when the word has no audio
-// file, 'on' while the word plays, 'off' otherwise.
+// file, 'on' while the word plays, 'off' otherwise. In a merge round
+// (BACKLOG B-265) it is also 'on' while a card's word plays (a tap on a
+// card or a crate, main.js onMergeCard), before the first answer too,
+// when the TV has no word (its cap otherwise).
 export function speakerState(current, speaking) {
+    if (current && current.merge && speaking) return 'on';
     if (!current || !current.audio) return 'cap';
     return speaking ? 'on' : 'off';
 }
@@ -86,13 +101,15 @@ function show(btn, kind, name) {
 }
 
 export function renderControls(state) {
-    if (state.screen !== 'play' || !state.current.word) return;
+    // (merge sorting's waiting turn, BACKLOG B-265, has no word yet)
+    if (state.screen !== 'play' || (!state.current.word && !state.current.merge)) return;
     const { current, pressed, speaking } = state;
+    const board = state.round ? state.round.board : null;
 
     const dome = document.getElementById('check-btn');
-    show(dome, 'dome', domeState(current, pressed));
-    dome.disabled = !domeAction(current);
-    dome.setAttribute('aria-label', domeAction(current) === 'next' ? 'Next' : 'Check');
+    show(dome, 'dome', domeState(current, pressed, board));
+    dome.disabled = !domeAction(current, board);
+    dome.setAttribute('aria-label', domeAction(current, board) === 'next' ? 'Next' : 'Check');
 
     const lever = document.getElementById('reset-btn');
     show(lever, 'lever', leverState(pressed));
