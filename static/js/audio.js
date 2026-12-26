@@ -101,7 +101,12 @@
 //     plays each transition's at the times its motion has (sortSound, its
 //     schedule: fxPlan's `sounds`) and stops them when the word or the
 //     round is left (stopSortSound). The win's chime still comes with the
-//     TV's win (winSound);
+//     TV's win (winSound). Merge sorting's (BACKLOG B-266) are the same
+//     ones, from mergefx.js's plan (a paper slide per card dealt; the
+//     thunk and the tick as a join lands; a wrong join's softer thunk,
+//     tick and boing; the whirr as the reveal flies the card), with one
+//     of its own, SORT_SFX.fill, a bright ding as a bin fills; mergefx.js
+//     stops them on a new round or when the round is left;
 //   - a stage cleared (BACKLOG B-244): effects made in code (STAGE_SFX: a
 //     rising power-up, a triangle sweeping up an octave over 0.3 s into a
 //     bright ding, as the cleared stage's bulb flares on the round end, and
@@ -718,6 +723,10 @@ export function catchSteps(caught) {
 //          wobble dying away, `dur` s
 //   whirr  the reveal flying it: the runner's whirr (the word wins'),
 //          `dur` s
+//   fill   merge sorting's full bin (BACKLOG B-266, mergefx.js; the rest
+//          of its sounds are these too): a bright ding, three quick sine
+//          pings rising, G5, C6 and E6, 60 ms apart, each with a soft
+//          triangle an octave over it, about 300 ms
 // SORT_GAIN is under SFX_GAIN (0.55), as the runner's, so the bins stay
 // quiet next to his voice.
 export const SORT_GAIN = 0.35;
@@ -758,6 +767,12 @@ export const SORT_SFX = {
         k.keep(o, lfo);
     },
     whirr(k, t, dur = 0.6) { RUNNER_SFX.whirr(k, t, dur); },
+    fill(k, t) {
+        [784, 1046.5, 1318.5].forEach((f, i) => {
+            k.tone(t + i * 0.06, { type: 'sine', f0: f, dur: 0.18, peak: 0.28, a: 0.003 });
+            k.tone(t + i * 0.06, { type: 'triangle', f0: f * 2, dur: 0.1, peak: 0.05, a: 0.003 });
+        });
+    },
 };
 
 // --- A stage cleared (BACKLOG B-244) ---
@@ -2490,8 +2505,8 @@ function keepSort(...sources) {
 }
 
 // The sorting bins' sounds of one transition (sortfx.js calls it as its
-// motion starts): `schedule` ([[name, at s from now, ...args]], sortfx.js
-// fxPlan's `sounds`), each of SORT_SFX at its time through one gain of
+// motion starts, and mergefx.js, BACKLOG B-266): `schedule` ([[name, at s
+// from now, ...args]], sortfx.js or mergefx.js fxPlan's `sounds`), each of SORT_SFX at its time through one gain of
 // SORT_GAIN. Effects: they may overlap anything. Muted or before the first
 // gesture: nothing (the motion shows every outcome without them).
 export function sortSound(schedule) {
@@ -2519,7 +2534,8 @@ export function sortSound(schedule) {
 }
 
 // The sorting bins' sounds still playing or due stop (the word or the round
-// left: a drop's thunk due after a new card would be out of place).
+// left: a drop's thunk due after a new card would be out of place; merge
+// sorting's on a new round or the round left, BACKLOG B-266).
 export function stopSortSound() {
     for (const entry of [...live]) {
         if (entry.kind === 'sort') stopSource(entry);
