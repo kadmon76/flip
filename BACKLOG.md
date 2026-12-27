@@ -1915,6 +1915,7 @@ Planned by Claude on 2026-12-25 (ROADMAP.md). M9, the music machine, comes first
     - `merge-reduced.png`;
     - the page's scroll size during a bounce, a full bin's sparks and the reveal, read on every frame, stated.
     - Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/171
 
 ### B-267 Merge sorting's first time
 - why: the kids can't read instructions, so the first merge round must show what to do without words, as the other games' do (B-237, B-241, B-259, B-263).

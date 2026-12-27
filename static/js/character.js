@@ -1097,6 +1097,26 @@ export const MOMENTS = {
         },
         sound: null,
     },
+    // Merge sorting's feel (BACKLOG B-266; mergeMoments): as the cards are
+    // dealt (mergefx.js drops them onto their places one after another),
+    // after his round-start wave, he reads the board: eyebrows up, his head
+    // tilted 6°, hands at rest, his eyes on each place in turn as the deal
+    // fills them (the top row left to right, then the second, then the
+    // bottom right; aimAt from his eye point to each place's card, measured
+    // at 360x740 and 360x640, DECISIONS 2026-12-26), 0.3 s each; rest at
+    // 1.6 s. Poses only: no line, no sound (the deal's slides are
+    // mergefx.js's).
+    boardIn: {
+        steps: [
+            { at: 0, sink: 0, head: 6, look: [2, -18], eyes: 'idle', brows: 'up', hands: 'rest' },
+            { at: 0.3, look: [23, -12] },
+            { at: 0.6, look: [2, -9] },
+            { at: 0.9, look: [28, -6] },
+            { at: 1.2, look: [30, 2] },
+            { at: 1.6, eyes: 'idle', brows: 'calm', head: 0, look: [0, 0] },
+        ],
+        sound: null,
+    },
 };
 
 // The kid-idle peek (kidIdle's `peek` step): PEEK.wait seconds after it,
@@ -1852,7 +1872,8 @@ export function momentsFor(prev, now) {
 
 // Merge sorting's moments on the play screen (BACKLOG B-265): classic's
 // where they mean the same, read from the board's joins in place of a
-// check: round start (from the deal: no picture yet, the TV off); a wrong
+// check: round start (from the deal: no picture yet, the TV off), and as
+// the cards are dealt his read of the board (boardIn, BACKLOG B-266); a wrong
 // join (one more join of kind 'wrong'), his wrong look, or on the missed
 // card's second miss his peek and then his point at its partner pile
 // (mergeHint, aimed by the snapshot's `mergeDir`; again for another card's
@@ -1866,7 +1887,7 @@ export function momentsFor(prev, now) {
 // Block placed, All slots filled and the press nudge. No lines of their
 // own.
 function mergeMoments(prev, now) {
-    if (!prev.key || prev.round !== now.round) return ['roundStart'];
+    if (!prev.key || prev.round !== now.round) return ['roundStart', 'boardIn'];
     if (now.joins > prev.joins && now.joinKind === 'reveal') return ['thirdMiss'];
     if (now.joins > prev.joins && now.joinKind === 'wrong') {
         if (now.misses !== HINT_AT) return ['wrong'];

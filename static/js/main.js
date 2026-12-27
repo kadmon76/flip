@@ -119,6 +119,7 @@ import { renderSort } from './sortview.js';
 import { renderSortFx } from './sortfx.js';
 import { mergeRound, makeBoard as mergeBoard, join as joinPiles, hintOn, revealOf, stop as stopBoard, done as boardDone, roundEnds as mergeEnds, pileAt, mergeWord, mergeWait } from './merge.js';
 import { renderMerge } from './mergeview.js';
+import { renderMergeFx } from './mergefx.js';
 import { load as loadLastGame, record as recordGame } from './lastgame.js';
 import { load as loadNewgame, markMoment, markDemo, newGames, needsDemo, freeMiss, nextGame } from './newgame.js';
 import { renderCrate, crateScreen, CRATE } from './crate.js';
@@ -1194,7 +1195,9 @@ function onJoin(from, to) {
         const shown = revealOf(next, word);
         if (shown.answered.length) {
             const target = shown.board.piles.find((p) => p.cards.includes(word));
-            const revealed = ended({ ...shown.board, last: { kind: 'reveal', from: own.place, to: target.place, missed: word } });
+            // (the wrong join's places too: mergefx.js plays its bounce
+            // before the card flies, BACKLOG B-266)
+            const revealed = ended({ ...shown.board, last: { kind: 'reveal', from: own.place, to: target.place, missed: word, wrong: { from, to } } });
             const settled = mergeSettle({ ...round, board: revealed }, shown.answered, (w) => w !== word);
             stopWord();
             setState({ lives: left, ...settled, ...mergeTurn(shown.answered, revealed, { status: 'revealed' }) });
@@ -2445,6 +2448,7 @@ subscribe(renderRunnerFx);    // after the track: its feel, his rise, lean, bump
 subscribe((s) => renderSort(s, SORT_TAPS));   // the sorting bins and the card on the rail (BACKLOG B-257), after the card (its rail)
 subscribe(renderSortFx);      // after the bins: their feel, a new card's slide in, the drops into a bin, a wrong bin's spring back, the reveal's flight (B-258)
 subscribe((s) => renderMerge(s, MERGE_TAPS));   // merge sorting's board, its cards and crates (BACKLOG B-265), after the card (its rail)
+subscribe(renderMergeFx);     // after the board: its feel, the deal, the joins, the full bin, a wrong join's bounce, the reveal's flight (B-266)
 subscribe((s) => renderBoost(s, BOOST_TAPS));   // after the card render: places the boost tray and the glowing slots on it
 subscribe(renderFeedback);    // after the card render: keys off its DOM (and the boost tray's)
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture
