@@ -1941,6 +1941,7 @@ Planned by Claude on 2026-12-25 (ROADMAP.md). M9, the music machine, comes first
     - `merge-shelf.png`: the shelf with the six icons;
     - `merge-demo.png`: the mitten carrying the ghost card onto its partner, the robot pointing (after his pose has settled).
     - Checklist passes.
+- status: done: https://github.com/kadmon76/flip/pull/172
 
 ## Later / not now
 - Boss: show the kid once that a second tap calls a fake (the robot's ghost mitten taps a word card twice the first time a boss deals fakes); B-234 ships without it.
