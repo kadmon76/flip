@@ -40,8 +40,9 @@
 // it, only their tops showing. The hint: the hinted card and its partner
 // pile glow amber, pulsing together. No text but the words on the cards
 // (DESIGN "Words on screen"); labels are aria only. Its own motion is
-// plain (the pick-up, the slide back); the feel's one-shots are BACKLOG
-// B-266's.
+// plain (the pick-up, the slide back, the drop cue); the feel's one-shots
+// are mergefx.js's (BACKLOG B-266: the deal, the joins, the full bin, the
+// reveal's flight), which draws its copies of the piles with drawPile.
 
 import { followBlock } from './character.js';
 import { motionFor } from './motion.js';
@@ -299,8 +300,9 @@ function cardEl(spec, z) {
 
 // The pile's drawing into `inner` (its box `box`, pileBox's; its theme's
 // picture `image`): a card alone, or a crate's back, its cards and its
-// front (with the full bin's label plate), and the crate's lamp.
-function drawPile(inner, box, image) {
+// front (with the full bin's label plate), and the crate's lamp. (Also
+// mergefx.js's copies of a pile, BACKLOG B-266.)
+export function drawPile(inner, box, image) {
     inner.innerHTML = '';
     if (box.kind !== 'card') {
         const back = make('span', 'mp-back');

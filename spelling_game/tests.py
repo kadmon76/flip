@@ -1514,7 +1514,7 @@ class CharacterTests(TestCase):
             'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'stageCleared', 'keyEarned', 'themeOpen',
             'boxReady', 'boxOpen', 'labNudge', 'stagesShown', 'speakerLocked', 'hintGiven', 'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
             'boltPlaced', 'trayLetter', 'traySnap', 'trayFull', 'plateFell', 'gateHint', 'binHint', 'cardIn', 'runnerBump', 'runnerLane', 'runnerDemo',
-            'sortDemo', 'letterCaught', 'mergeHint'])
+            'sortDemo', 'letterCaught', 'mergeHint', 'boardIn'])
         # the idle peek: up to his eyes, looks left, right and ahead, sinks again
         # (B-224: a whisper of pool `peek`, only while he is quiet)
         self.assertEqual(self.run_node("out(c.PEEK);"), {'wait': 1.6, 'every': 4.8, 'steps': [
@@ -1658,6 +1658,9 @@ class CharacterTests(TestCase):
             'labNudge': [],
             # merge sorting's point at the partner pile (B-265): no clip
             'mergeHint': [],
+            # his read of merge sorting's board as it is dealt (B-266): no
+            # clip, its sounds made in code by its motion (audio.js sortSound)
+            'boardIn': [],
         })
         self.assertEqual(self.run_node("out([c.soundsFor(['roundStart', 'picture']), c.soundsFor([])]);"), [[], []])
         self.assertEqual(self.run_node(
@@ -2002,7 +2005,10 @@ class PuppetTests(TestCase):
             # merge sorting (B-265): his point at the hinted card's partner
             # pile, up right, a little steeper, straight up or across
             # (HANDS pointUp, BIN_HANDS, MENU_HANDS pointAcross)
-            'mergeHint': ['pointUp', 'pointMid', 'pointTop', 'pointAcross']})
+            'mergeHint': ['pointUp', 'pointMid', 'pointTop', 'pointAcross'],
+            # merge sorting's feel (B-266): his read of the board as it is
+            # dealt, his hands at rest
+            'boardIn': ['rest']})
 
     def test_the_hands_hide_before_they_sink_and_show_after_they_rise(self):
         # BACKLOG B-210 review: going below hideHands (40) the hands vanish
@@ -10433,7 +10439,9 @@ class MomentLinesTests(TestCase):
             # his point at the lab button glowing for the first time (B-255): no clip, no line
             'labNudge': None,
             # his point at merge sorting's partner pile (B-265): no clip, no line
-            'mergeHint': None})
+            'mergeHint': None,
+            # his read of merge sorting's board as it is dealt (B-266): no clip, no line
+            'boardIn': None})
 
     def test_the_pools_are_the_contents_and_the_unwired_ones_are_listed_later(self):
         # every pool the table names is one of content/voice/robot-lines.json's;
@@ -10955,8 +10963,9 @@ class QuietRobotTests(TestCase):
         # (B-257: no line), and his look at a new card (B-258: poses only),
         # and his point at the right bin in the sorting demo (B-259: no line),
         # and his glance at a letter caught in the letters mode (B-261: poses only),
-        # and his point at merge sorting's partner pile (B-265: no line)
-        self.assertEqual(sorted(set(moments) - set(rows)), ['binHint', 'blockPlaced', 'blockReturned', 'boltPlaced', 'bossFix', 'bossIn', 'bossLost',
+        # and his point at merge sorting's partner pile (B-265: no line),
+        # and his read of merge sorting's board as it is dealt (B-266: poses only)
+        self.assertEqual(sorted(set(moments) - set(rows)), ['binHint', 'blockPlaced', 'blockReturned', 'boardIn', 'boltPlaced', 'bossFix', 'bossIn', 'bossLost',
                                                             'bossOops', 'bossPair', 'bossReady', 'bossWon', 'boxReady', 'cardIn', 'filled', 'filledEarly',
                                                             'gateHint', 'labNudge', 'letterCaught', 'mergeHint', 'plateFell', 'runnerBump', 'runnerDemo',
                                                             'runnerLane', 'sortDemo', 'stagesShown', 'trayFull', 'trayLetter', 'traySnap'])
@@ -26731,7 +26740,8 @@ class SortPlayTests(TestCase):
                        # (B-261 adds `letters` to the games with no boosts)
                        # (B-265 adds `merge` and the board's id after them)
                        '`screw`, `runner`, `sort`, `letters`, `merge`;', '`sortMoments` (B-257)', '`byTheme(theme, results)`', '`mergeData(data, others)`',
-                       '`mergeWins(wins, others)`', '`sort-bins`, `sort-card`, `merge-board`)', 'daybox.js, sortview.js and mergeview.js key on them',
+                       # (B-266 adds mergefx.js to the modules keyed on the ids)
+                       '`mergeWins(wins, others)`', '`sort-bins`, `sort-card`, `merge-board`)', 'daybox.js, sortview.js, mergeview.js and mergefx.js key on them',
                        'the sorting bins (M8c, B-256, B-257) are built', '`wordTheme`', 'body[data-game="sort"]'):
             self.assertIn(phrase, claude, phrase)
 
@@ -27209,7 +27219,8 @@ class SortFeelTests(TestCase):
             "A.sortSound([['thunk', 0]]); A.stopSortSound();"
             "out([Object.keys(A.SORT_SFX), counts, A.SORT_GAIN, A.SFX_GAIN, made.every((t) => t >= 1), kept.length === made.length]);")
         names, counts, gain, sfx_gain, in_time, all_kept = res
-        self.assertEqual(names, ['slide', 'thunk', 'tick', 'boing', 'whirr'])
+        # (and merge sorting's full bin, BACKLOG B-266: `fill`)
+        self.assertEqual(names, ['slide', 'thunk', 'tick', 'boing', 'whirr', 'fill'])
         for name in names:
             self.assertGreater(counts[name], 0, name)
         # as quiet as the runner's, under the effects' gain
@@ -27231,7 +27242,7 @@ class SortFeelTests(TestCase):
             "const v = (c, o) => F.fxView(st(c, o)); const w = word(); const w2 = S.hintBin(wrongOf(wrongOf(w, 'food'), 'transportation'));"
             "out([F.fxPlan(null, v(w)), F.fxPlan(v(w), v(rightOf(w))), F.fxPlan(v(w), v(wrongOf(w, 'food'))), F.fxPlan(v(w2), v(revealOf(w2, 'food')))]"
             ".flatMap((p) => p.sounds.map((s) => s[0])));")
-        self.assertEqual(set(plans), set(names))
+        self.assertEqual(set(plans), set(names) - {'fill'})
 
     # --- character.js ---
 
@@ -31265,7 +31276,7 @@ class MergePlayTests(TestCase):
         # revealed; the dome nudge armed
         piles3, lives3, last3, hint3, over3, index3, results3, current3, nudged3, gears3 = third
         self.assertEqual(piles3, [[0, 'cat', False], [2, 'dog', False], [3, 'fig+jam', True], [4, 'pig', False]])
-        self.assertEqual([lives3, last3, hint3, over3, index3], [2, {'kind': 'reveal', 'from': 1, 'to': 3, 'missed': 'jam'}, None, False, 2])
+        self.assertEqual([lives3, last3, hint3, over3, index3], [2, {'kind': 'reveal', 'from': 1, 'to': 3, 'missed': 'jam', 'wrong': {'from': 1, 'to': 4}}, None, False, 2])
         self.assertEqual(results3, [['jam', False, False, 'food'], ['fig', True, True, 'food']])
         self.assertEqual(current3, {'word': 'jam', 'pair': None, 'status': 'revealed', 'held': False, 'theme': 'food', 'misses': 3, 'merge': True})
         self.assertEqual([nudged3, gears3], [1, 2])
@@ -31285,7 +31296,7 @@ class MergePlayTests(TestCase):
         # jam's own first miss, but the round's last bulb: it is revealed
         # onto fig, and the board stops
         self.assertEqual(piles, [[0, 'cat', False], [2, 'dog', False], [3, 'fig+jam', True], [4, 'pig', False]])
-        self.assertEqual([lives, over, last_join, index], [0, True, {'kind': 'reveal', 'from': 1, 'to': 3, 'missed': 'jam'}, 2])
+        self.assertEqual([lives, over, last_join, index], [0, True, {'kind': 'reveal', 'from': 1, 'to': 3, 'missed': 'jam', 'wrong': {'from': 1, 'to': 0}}, 2])
         self.assertEqual(results, [['jam', False], ['fig', True]])
         self.assertEqual([current['word'], current['status']], ['jam', 'revealed'])
         # the dome "next" at once (the revealed word is answered): it ends the round
@@ -31406,8 +31417,9 @@ class MergePlayTests(TestCase):
             " c.picksFor(['mergeHint'], snap), turnIn, lock, streak, pairStreak, pastIt, reveal, c.MERGE_AIM, [0, 1, 2, 3, 4, 7, null].map(c.mergeAim),"
             " [b2.hint, b5.hint, b6.hint, figFirst, again, snap2.mergeHint, snap2.mergeDir, snap2.misses, c.picksFor(['mergeHint'], snap2).mergeHint]]);")
         (start, wrong, second, snap, none, picks, turn_in, lock, streak, pair_streak, past_it, reveal, aim, aims, twice) = res
-        # no Picture shown: the cards wait with the TV off
-        self.assertEqual(start, ['roundStart'])
+        # no Picture shown: the cards wait with the TV off; as they are
+        # dealt he reads the board (B-266)
+        self.assertEqual(start, ['roundStart', 'boardIn'])
         self.assertEqual(wrong, ['wrong'])
         # the second miss: his peek, then his point at the partner pile
         self.assertEqual(second, ['wrongPeek', 'mergeHint'])
@@ -31786,7 +31798,7 @@ class MergePlayTests(TestCase):
         self.assertNotIn('until then no round plays it', games)
         design = ' '.join((self.ROOT / 'DESIGN.md').read_text().split())
         for phrase in ('Exception (merge sorting, BACKLOG B-265)', 'In a merge sorting round (B-265)', 'And merge sorting (B-265)',
-                       'A merge sorting turn (B-265)', '## Merge sorting (BACKLOG B-265)'):
+                       'A merge sorting turn (B-265)', '## Merge sorting (BACKLOG B-265, B-266)'):
             self.assertIn(phrase, design, phrase)
         character = ' '.join((self.ROOT / 'CHARACTER.md').read_text().split())
         for phrase in ('In a merge sorting round (B-265)', '| Merge hint (merge sorting, B-265', '`MERGE_AIM`'):
@@ -31795,4 +31807,549 @@ class MergePlayTests(TestCase):
         for phrase in ("- `mergeview.js` draws merge sorting (B-265", '`renderMerge(state, taps)`', '`#merge-board`', '`merge-board`)',
                        "and `merge`, merge sorting (B-265, `unlockStage` 'long'", '`mergeMoments` (B-265)', 'body[data-game="merge"]',
                        'merge sorting (M8e, B-264, B-265) is built', 'B-265 plays it'):
+            self.assertIn(phrase, claude, phrase)
+
+
+class MergeFeelTests(TestCase):
+    """Merge sorting's feel (BACKLOG B-266, M8e): mergefx.js's numbers
+    (MERGEFX) and plan per transition (the deal; a right join of two loose
+    cards, a card into a crate, a crate onto a card; the full bin; a wrong
+    join's bounce; the reveal, its revealed card dragged or not; the
+    sounds' schedule; fades only under reduced motion; nothing on a
+    re-render), its keyframe helpers, its render with a stand-in DOM (each
+    one-shot once per transition, only opacity on what GSAP moves, a press
+    settling it), audio.js's `fill` made in code, character.js's boardIn,
+    the look and the wiring, and the docs."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    def code(self, name):
+        return re.sub(r'/\*.*?\*/|//[^\n]*', '', (self.JS / name).read_text(), flags=re.S)
+
+    def function(self, name, file):
+        js = self.code(file)
+        start = re.search(rf'\n(export )?(async )?function {name}\(', js).start()
+        return js[start:js.index('\n}\n', start) + 2]
+
+    def run_node(self, body):
+        if shutil.which('node') is None:
+            self.skipTest('node not installed')
+        script = "const out = (v) => console.log(JSON.stringify(v));" + body
+        result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def imp(self, file, name):
+        return f"const {name} = await import('{(self.JS / file).as_uri()}');"
+
+    # the round's board (merge.js's) in state, its joins as main.js onJoin
+    # writes them: cat 0, jam 1, dog 2, fig 3, pig 4
+    BOARD = """
+        const WORDS = [{ word: 'cat', theme: 'animals' }, { word: 'jam', theme: 'food' }, { word: 'dog', theme: 'animals' },
+            { word: 'fig', theme: 'food' }, { word: 'pig', theme: 'animals' }];
+        let n = 0; const newId = () => `t${++n}`;
+        const themes = [{ name: 'animals', image: 'a.png' }, { name: 'food', image: 'f.png' }];
+        const st = (board, o = {}) => ({ screen: 'play', roundsStarted: 1, themes, words: WORDS, lives: 3,
+            round: { index: 0, size: 5, game: 'merge', board }, current: MG.mergeWait(newId), ...o });
+        const b0 = { ...MG.makeBoard(WORDS), joins: 0, last: null };
+        const right = (b, from, to) => ({ ...MG.join(b, from, to).board, joins: (b.joins || 0) + 1, last: { kind: 'right', from, to } });
+        const wrong = (b, from, to) => { const j = MG.join(b, from, to); return { ...j.board, joins: (b.joins || 0) + 1, last: { kind: 'wrong', from, to, missed: j.missed } }; };
+        const reveal = (b, from, to) => { const j = MG.join(b, from, to); const word = j.missed; const own = j.board.piles.find((p) => p.cards.includes(word));
+            const rv = MG.revealOf(j.board, word); const target = rv.board.piles.find((p) => p.cards.includes(word));
+            return { ...rv.board, joins: (b.joins || 0) + 1, last: { kind: 'reveal', from: own.place, to: target.place, missed: word, wrong: { from, to } } }; };
+        const b1 = right(b0, 2, 0);
+    """
+
+    def fx(self, body):
+        return self.run_node(self.imp('mergefx.js', 'F') + self.imp('merge.js', 'MG') + self.BOARD
+                             + "const v = (b, o) => F.fxView(st(b, o)); const P = (a, b, o) => F.fxPlan(a, b, o);"
+                             "const R = { reduced: true };" + body)
+
+    # --- the numbers and the plan ---
+
+    def test_the_numbers_in_one_table(self):
+        res = self.fx("out(F.MERGEFX);")
+        self.assertEqual(res['deal'], {'ms': 240, 'from': 24, 'bump': 4, 'settle': 100, 'gap': 80, 'fade': 120})
+        self.assertEqual(res['glide'], {'ms': 120})
+        self.assertEqual(res['rise'], {'ms': 200, 'back': 1.4, 'settle': 200})
+        self.assertEqual(res['drop'], {'ms': 200, 'fall': 26})
+        self.assertEqual(res['squash'], {'ms': 160, 'to': 0.94, 'wide': 1.03})
+        self.assertEqual(res['lamp'], {'ms': 600, 'grow': 1.8})
+        self.assertEqual(res['dust'], {'count': 6, 'ms': 420, 'rise': [10, 16], 'out': [6, 10, 14]})
+        self.assertEqual(res['full'], {'after': 160, 'swell': {'ms': 300, 'to': 1.08}, 'morph': 200,
+                                       'flip': {'at': 100, 'ms': 200, 'perspective': 160}, 'ding': 100})
+        self.assertEqual(res['sparks'], {'count': 8, 'at': 120, 'ms': 480, 'from': 0.35, 'to': 1.1})
+        self.assertEqual([res['dip'], res['spring'], res['rattle'], res['flash']],
+                         [{'ms': 120}, {'ms': 400, 'back': 1.4, 'arc': 30}, {'deg': 4, 'times': 2, 'ms': 300}, {'times': 2, 'ms': 400}])
+        self.assertEqual([res['lift'], res['reveal'], res['hint'], res['fade'], res['dim']],
+                         [{'ms': 200, 'px': 14, 'scale': 1.08}, {'ms': 400, 'arc': 48}, {'ms': 1200}, 200, 0.35])
+
+    def test_the_deal_and_the_right_joins(self):
+        res = self.fx(
+            "const kinds = (p) => p.steps.map((s) => s.kind);"
+            "const deal = P(null, v(b0));"
+            "const pair = P(v(b0), v(b1));"
+            "const drop = P(v(b1), v(right(b1, 4, 0)));"
+            "const pack = P(v(b1), v(right(b1, 0, 4)));"
+            "const pairFull = P(v(b0), v(right(b0, 3, 1)));"
+            "out([deal, kinds(pair), pair, kinds(drop), drop, kinds(pack), pack.steps.filter((s) => s.kind === 'enter'), pack.steps[0].beats,"
+            " kinds(pairFull), pairFull.sounds, [F.shapeOf({ cards: ['a'] }, { cards: ['b'] }), F.shapeOf({ cards: ['a'] }, { cards: ['b', 'c'] }),"
+            " F.shapeOf({ cards: ['a', 'b'] }, { cards: ['c'] })]]);")
+        deal, pair_kinds, pair, drop_kinds, drop, pack_kinds, pack_enter, pack_beats, pair_full_kinds, pair_full_sounds, shapes = res
+        # the deal: place by place, 80 ms apart, each with a paper slide
+        self.assertEqual([(s['kind'], s['pile'], s['at'], s['ms']) for s in deal['steps']],
+                         [('deal', 'p0', 0, 340), ('deal', 'p1', 80, 340), ('deal', 'p2', 160, 340), ('deal', 'p3', 240, 340), ('deal', 'p4', 320, 340)])
+        self.assertEqual(deal['sounds'], [['slide', 0, 0.24], ['slide', 0.08, 0.24], ['slide', 0.16, 0.24], ['slide', 0.24, 0.24], ['slide', 0.32, 0.24]])
+        self.assertEqual(deal['length'], 660)
+        # two loose cards: the dragged one's copy glides onto the target
+        # (120 ms, ease-out), the target's copy stands, the joined crate
+        # hidden until then; it rises round them as both settle in; its
+        # lamp dark until it lands (320 ms), then lit teal, the dust
+        self.assertEqual(pair_kinds, ['copy', 'copy', 'hold', 'rise', 'enter', 'enter', 'lampHold', 'light', 'dust'])
+        steps = pair['steps']
+        self.assertEqual([steps[0]['pile'], steps[0]['lifted'], steps[0]['ms'], steps[0]['beats']],
+                         ['p2', True, 120, [{'at': 0, 'point': 'start'}, {'at': 120, 'point': 'onto', 'place': 0, 'ease': 'out'}]])
+        self.assertEqual([steps[1]['pile'], steps[1]['lifted'], steps[1]['beats']], ['p0', False, [{'at': 0, 'point': 'home'}, {'at': 120, 'point': 'home'}]])
+        self.assertEqual([steps[2]['pile'], steps[2]['at'], steps[2]['ms']], ['p0', 0, 120])
+        self.assertEqual([steps[3]['at'], steps[3]['ms']], [120, 200])
+        self.assertEqual([(s['word'], s['from'], s['at'], s['ms'], s['ease']) for s in steps[4:6]],
+                         [('cat', 'old', 120, 200, 'out'), ('dog', 'onto', 120, 200, 'out')])
+        self.assertEqual([steps[6]['ms'], steps[7]['at'], steps[7]['tone'], steps[7]['grow'], steps[8]['at']], [320, 320, 'teal', 1.8, 320])
+        self.assertEqual(pair['sounds'], [['thunk', 0.32, 1], ['tick', 0.35]])
+        self.assertEqual(pair['length'], 920)
+        # a card into a crate, filling the bin: it drops in from over its
+        # spot (ease-in) as the cards there rise to make room; the crate
+        # squashes as it lands; then the full bin: its swell, label and
+        # sparks, the ding
+        self.assertEqual(drop_kinds, ['copy', 'copy', 'hold', 'enter', 'enter', 'enter', 'lampHold', 'light', 'squash', 'dust', 'full', 'sparks'])
+        d = drop['steps']
+        self.assertEqual(d[0]['beats'][-1], {'at': 120, 'point': 'mouth', 'place': 0, 'ease': 'out'})
+        self.assertEqual([(s['word'], s['from'], s['ease']) for s in d[3:6]], [('pig', 'mouth', 'in'), ('cat', 'old', 'out'), ('dog', 'old', 'out')])
+        self.assertEqual([d[8]['at'], d[8]['ms'], d[10]['at'], d[10]['ms'], d[11]['at'], d[11]['ms'], d[11]['tone']], [320, 160, 480, 300, 600, 480, 'teal'])
+        self.assertEqual(drop['sounds'], [['thunk', 0.32, 1], ['tick', 0.35], ['fill', 0.58]])
+        self.assertEqual(drop['length'], 1080)
+        # a crate onto a card: the crate's copy to the card's place, the
+        # card settling into its back
+        self.assertEqual(pack_kinds, ['copy', 'copy', 'hold', 'enter', 'lampHold', 'light', 'squash', 'dust', 'full', 'sparks'])
+        self.assertEqual([(s['word'], s['from']) for s in pack_enter], [('pig', 'old')])
+        self.assertEqual(pack_beats[-1], {'at': 120, 'point': 'nspot', 'place': 4, 'ease': 'out'})
+        # two loose cards of a two-card theme: the crate rises and is a full bin
+        self.assertEqual(pair_full_kinds, ['copy', 'copy', 'hold', 'rise', 'enter', 'enter', 'lampHold', 'light', 'dust', 'full', 'sparks'])
+        self.assertEqual(pair_full_sounds, [['thunk', 0.32, 1], ['tick', 0.35], ['fill', 0.58]])
+        self.assertEqual(shapes, ['pair', 'drop', 'pack'])
+
+    def test_a_wrong_join_and_the_reveal(self):
+        res = self.fx(
+            "const kinds = (p) => p.steps.map((s) => [s.kind, s.pile, s.on || null, s.at, s.ms, 'stay' in s ? s.stay : null]);"
+            "const w = P(v(b0), v(wrong(b0, 1, 0)));"
+            # the second miss: the dragged card hinted, glowing, not red
+            "const once = wrong(b0, 1, 0); const twice = MG.hintOn(wrong(once, 1, 4), 'jam');"
+            "const hint = P(v(once), v(twice)).steps.filter((s) => s.kind === 'flash').map((s) => [s.pile, s.stay]);"
+            "const a = P(v(b0), v(reveal(b0, 1, 0)));"
+            "const b = P(v(b1), v(reveal(b1, 0, 1)));"
+            "const same = [P(v(b1), v(b1)), P(v(once), v(MG.hintOn(once, 'jam')))];"
+            "out([kinds(w), w.steps[0].beats, w.sounds, w.length, hint, kinds(a), a.steps.find((s) => s.kind === 'copy'), a.sounds, a.length,"
+            " kinds(b), b.steps.filter((s) => s.kind === 'copy').map((s) => [s.pile, s.glow, s.beats]), same]);")
+        (w, w_beats, w_sounds, w_length, hint, a, a_copy, a_sounds, a_length, b, b_copies, same) = res
+        # the dragged card's copy dips onto the target (120 ms, ease-in)
+        # and springs back on an arc (400 ms, back.out, 30 px), its pile
+        # hidden meanwhile; the target rattles; both flash red, staying red
+        self.assertEqual(w, [['copy', 'p1', None, 0, 520, None], ['hold', 'p1', 'pile', 0, 520, None], ['flash', 'p1', 'copy', 120, 400, True],
+                             ['rattle', 'p0', 'pile', 120, 300, None], ['flash', 'p0', 'pile', 120, 400, True]])
+        self.assertEqual(w_beats, [{'at': 0, 'point': 'start'}, {'at': 120, 'point': 'over', 'place': 0, 'ease': 'in'},
+                                   {'at': 520, 'point': 'home', 'ease': 'back', 'arc': 30}])
+        self.assertEqual(w_sounds, [['thunk', 0.12, 0.6], ['boing', 0.12], ['tick', 0.15]])
+        self.assertEqual(w_length, 520)
+        # with the hint the hinted card glows instead of staying red
+        self.assertEqual(hint, [['p1', False], ['p4', True]])
+        # the reveal, the dragged card revealed: one copy bounces, lifts
+        # (glowing from 520 ms), flies onto its partner (fig, place 3) on
+        # an arc, and joins it as a right join, amber, filling the bin
+        self.assertEqual(a, [['flash', 'p1', 'copy', 120, 400, False], ['rattle', 'p0', 'pile', 120, 300, None], ['flash', 'p0', 'pile', 120, 400, False],
+                             ['copy', 'p1', None, 0, 1120, None], ['copy', 'p3', None, 0, 1120, None], ['hold', 'p3', 'pile', 0, 1120, None],
+                             ['rise', 'p3', None, 1120, 200, None], ['enter', 'p3', None, 1120, 200, None], ['enter', 'p3', None, 1120, 200, None],
+                             ['lampHold', 'p3', 'pile', 0, 1320, None], ['light', 'p3', None, 1320, 600, None], ['dust', 'p3', None, 1320, 420, None],
+                             ['full', 'p3', None, 1480, 300, None], ['sparks', 'p3', None, 1600, 480, None]])
+        self.assertEqual([a_copy['glow'], a_copy['lifted'], a_copy['beats'][3:]],
+                         [520, True, [{'at': 720, 'point': 'lift', 'ease': 'out'}, {'at': 1120, 'point': 'onto', 'place': 3, 'ease': 'inOut', 'arc': 48}]])
+        self.assertEqual(a_sounds, [['thunk', 0.12, 0.6], ['boing', 0.12], ['tick', 0.15], ['whirr', 0.52, 0.6], ['thunk', 1.32, 1], ['tick', 1.35],
+                                    ['fill', 1.58]])
+        self.assertEqual(a_length, 2080)
+        # the reveal of the card a crate was dragged onto: the crate's copy
+        # bounces (its pile hidden), the card's copy stands, rattles and
+        # flashes, then lifts and flies
+        self.assertEqual(b[:5], [['copy', 'p0', None, 0, 520, None], ['hold', 'p0', 'pile', 0, 520, None], ['flash', 'p0', 'copy', 120, 400, False],
+                                 ['rattle', 'p1', 'copy', 120, 300, None], ['flash', 'p1', 'copy', 120, 400, False]])
+        self.assertEqual(b_copies[1], ['p1', 520, [{'at': 0, 'point': 'home'}, {'at': 520, 'point': 'home'}, {'at': 720, 'point': 'lift', 'ease': 'out'},
+                                                  {'at': 1120, 'point': 'onto', 'place': 3, 'ease': 'inOut', 'arc': 48}]])
+        # nothing on a re-render, nor on a change that is no join
+        self.assertEqual(same, [{'steps': [], 'sounds': [], 'length': 0}] * 2)
+
+    def test_reduced_motion_fades_only_with_the_same_sounds(self):
+        res = self.fx(
+            "const kinds = (p) => p.steps.map((s) => s.kind);"
+            "const plans = [P(null, v(b0), R), P(v(b0), v(b1), R), P(v(b1), v(right(b1, 4, 0)), R), P(v(b0), v(wrong(b0, 1, 0)), R),"
+            " P(v(b0), v(reveal(b0, 1, 0)), R)];"
+            "const full = [P(null, v(b0)), P(v(b0), v(b1)), P(v(b1), v(right(b1, 4, 0))), P(v(b0), v(wrong(b0, 1, 0))), P(v(b0), v(reveal(b0, 1, 0)))];"
+            "out([plans.map(kinds), plans.map((p) => p.sounds.map((s) => s[0])), full.map((p) => p.sounds.map((s) => s[0])),"
+            " plans.map((p) => p.length), plans[1].steps, plans[4].steps.filter((s) => s.kind === 'copy'), plans[4].sounds,"
+            " plans.flatMap((p) => p.steps).flatMap((s) => s.beats || []).filter((b) => b.arc || !['start', 'home'].includes(b.point)),"
+            " plans.flatMap((p) => p.steps).filter((s) => s.kind === 'light').map((s) => s.grow)]);")
+        kinds, sounds, full_sounds, lengths, right, reveal_copies, reveal_sounds, moving, grows = res
+        self.assertEqual(kinds, [
+            ['fadeIn'] * 5,
+            ['copy', 'copy', 'hold', 'lampHold', 'light'],
+            ['copy', 'copy', 'hold', 'lampHold', 'light', 'label'],
+            ['dim', 'flash', 'dim', 'flash'],
+            ['dim', 'flash', 'dim', 'flash', 'copy', 'copy', 'hold', 'lampHold', 'light', 'label']])
+        # the same sounds, by name
+        self.assertEqual(sounds, full_sounds)
+        self.assertEqual(lengths, [200, 800, 800, 400, 1400])
+        # a join: the dragged pile fades out where it was let go, the
+        # target's look out and the joined pile in at 200 ms as its lamp
+        # lights
+        self.assertEqual(right[0]['beats'], [{'at': 0, 'point': 'start'}, {'at': 200, 'point': 'start', 'opacity': 0}])
+        self.assertEqual(right[1]['beats'], [{'at': 0, 'point': 'home'}, {'at': 200, 'point': 'home'}, {'at': 400, 'point': 'home', 'opacity': 0}])
+        self.assertEqual([right[2]['ms'], right[2]['fade'], right[4]['at']], [200, 200, 200])
+        # the reveal: the card dims with the wrong join, glows (400 ms),
+        # fades out (600 to 800 ms) and the pile in
+        self.assertEqual([[c['pile'], c['glow'], c['beats']] for c in reveal_copies][0],
+                         ['p1', 400, [{'at': 0, 'point': 'home'}, {'at': 600, 'point': 'home'}, {'at': 800, 'point': 'home', 'opacity': 0}]])
+        self.assertEqual(reveal_sounds, [['thunk', 0, 0.6], ['boing', 0], ['tick', 0.03], ['whirr', 0.4, 0.4], ['thunk', 0.8, 1], ['tick', 0.83],
+                                         ['fill', 1.0]])
+        # no arc, no flight, no bump: the copies stay where they are; the
+        # lamps' light only fades
+        self.assertEqual(moving, [])
+        self.assertEqual(set(grows), {1})
+
+    def test_the_keyframe_helpers(self):
+        res = self.fx(
+            "out([F.trackFrames({ y: -24, o: 0 }, [{ at: 100, ms: 200, to: { y: 0, o: 1 }, ease: 'out' }], 400),"
+            " F.trackFrames({ sy: 0 }, [{ at: 0, ms: 200, to: { sy: 1 }, ease: 'back', back: 1.4 }], 200),"
+            " F.trackFrames({ r: 0 }, [], 100),"
+            " F.cardPose({ bottom: 28, width: 140 }, { bottom: 0, w: 148 }), F.cardPose({ bottom: 8, width: 140 }, { bottom: 34, w: 148 }),"
+            " F.wordPose({ font: 22 }, 26, 1.057), F.pileOf(F.fxView(st(b1)), 0), F.pileOf(F.fxView(st(b1)), 2)]);")
+        held, back, flat, pose_old, pose_mouth, word, pile0, none = res
+        self.assertEqual(held, [{'offset': 0, 'translate': '0px -24px', 'opacity': 0}, {'offset': 0.25, 'translate': '0px -24px', 'opacity': 0, 'easing': 'ease-out'},
+                                {'offset': 0.75, 'translate': '0px 0px', 'opacity': 1}, {'offset': 1, 'translate': '0px 0px', 'opacity': 1}])
+        # back.out baked frame by frame: past 1, then back
+        self.assertEqual(len(back), 13)
+        ys = [float(f['scale'].split()[1]) for f in back]
+        self.assertEqual([back[0]['scale'], back[-1]['scale']], ['1 0', '1 1'])
+        self.assertGreater(max(ys), 1.05)
+        self.assertEqual([f['offset'] for f in back], sorted(f['offset'] for f in back))
+        self.assertEqual(flat, [{'offset': 0, 'rotate': '0deg'}, {'offset': 1, 'rotate': '0deg'}])
+        # a card shown where it was (its middle where the loose card's was)
+        self.assertEqual(pose_old, {'x': 0, 'y': 28, 'sx': 1.057, 'sy': 1.057})
+        self.assertEqual(pose_mouth, {'x': 0, 'y': -26, 'sx': 1.057, 'sy': 1.057})
+        # a packed word shown as a loose one's: down to the card's middle, at its font
+        self.assertEqual(word, {'y': 14.4, 'sx': 1.118, 'sy': 1.118})
+        self.assertEqual(pile0, {'id': 'p0', 'theme': 'animals', 'place': 0, 'cards': ['cat', 'dog'], 'full': False})
+        self.assertIsNone(none)
+
+    # --- the render, with a stand-in DOM ---
+
+    DOM = """
+        const made = [];
+        const has = (el, c) => el.className.split(' ').includes(c);
+        const match1 = (el, sel) => sel === '*' || (sel.match(/\\.[\\w-]+/g) || []).every((c) => has(el, c.slice(1)));
+        const match = (el, sel) => sel.split(',').some((s) => match1(el, s.trim()));
+        let root = null;
+        class El {
+            constructor(tag) {
+                this.tagName = tag.toUpperCase(); this.children = []; this.parentElement = null; this.dataset = {}; this.attrs = {};
+                this.listeners = {}; this.className = ''; this.html = ''; this.textContent = ''; this.anims = []; this.rect = { left: 0, top: 0, width: 0, height: 0 };
+                const props = {}; this.style = { props, setProperty: (k, v) => { props[k] = String(v); }, getPropertyValue: (k) => props[k] || '' };
+            }
+            get classList() {
+                const el = this; const list = () => el.className.split(' ').filter(Boolean);
+                return { add: (...c) => { el.className = [...new Set([...list(), ...c])].join(' '); },
+                    remove: (...c) => { el.className = list().filter((x) => !c.includes(x)).join(' '); },
+                    toggle: (c, on) => { const h = list().includes(c); const want = on === undefined ? !h : !!on;
+                        if (want && !h) el.className = [...list(), c].join(' '); if (!want && h) el.className = list().filter((x) => x !== c).join(' '); return want; },
+                    contains: (c) => list().includes(c) };
+            }
+            set innerHTML(v) { this.html = v; this.children.forEach((c) => { c.parentElement = null; }); this.children = []; } get innerHTML() { return this.html; }
+            appendChild(c) { if (c.parentElement) c.remove(); c.parentElement = this; this.children.push(c); return c; }
+            append(...cs) { cs.forEach((c) => this.appendChild(c)); }
+            remove() { const p = this.parentElement; if (p) { p.children = p.children.filter((x) => x !== this); this.parentElement = null; } }
+            get isConnected() { let e = this; while (e.parentElement) e = e.parentElement; return e === root; }
+            setAttribute(k, v) { this.attrs[k] = String(v); } getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+            addEventListener(t, fn, capture) { (this.listeners[t] = this.listeners[t] || []).push([fn, !!capture]); }
+            click() { (this.listeners.click || []).forEach(([f]) => f({})); }
+            getBoundingClientRect() { const r = this.rect; return { ...r, right: r.left + r.width, bottom: r.top + r.height }; }
+            animate(frames, opts = {}) {
+                const a = { el: this, id: opts.id || '', frames, opts, cancelled: false, over: false };
+                let fail;
+                a.finished = new Promise((res, rej) => { a.done = () => { a.over = true; res(a); }; fail = rej; });
+                a.finished.catch(() => {});
+                a.cancel = () => { if (!a.cancelled && !a.over) { a.cancelled = true; fail(new Error('cancelled')); } };
+                this.anims.push(a); made.push(a); return a;
+            }
+            getAnimations() { return this.anims.filter((a) => !a.cancelled && !a.over); }
+            desc() { return this.children.flatMap((c) => [c, ...c.desc()]); }
+            querySelectorAll(sel) { return this.desc().filter((el) => match(el, sel)); }
+            querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+        }
+        root = new El('html');
+        const ids = {};
+        globalThis.document = { documentElement: root, getElementById: (id) => ids[id] || null, createElement: (t) => new El(t), querySelector: () => null,
+            addEventListener() {} };
+        let reduced = false;
+        globalThis.window = { matchMedia: () => ({ matches: reduced }), addEventListener() {} };
+        // the palette (game.css :root), read off the root
+        globalThis.getComputedStyle = (el) => ({ getPropertyValue: (k) => (el === root ? ({ '--brass': '#b8862c', '--cream-lo': 'lo', '--cream-hi': 'hi', '--brass-dark': 'bd' })[k] || '' : '') });
+        const host = new El('div'); host.rect = { left: 14, top: 413.1, width: 332, height: 242.5 }; ids['merge-board'] = host; root.appendChild(host);
+        const taps = { onJoin() {}, onCard() {} };
+        const Rn = (s) => { V.renderMerge(s, taps); F.renderMergeFx(s); };
+        const take = () => made.splice(0);
+        const ids0 = (list) => list.map((a) => [a.el.className.split(' ')[0] || a.el.tagName, a.id]);
+        const pile = (id) => host.children.find((e) => e.dataset.pile === id && !e.classList.contains('merge-copy'));
+        const copies = () => host.children.filter((e) => e.classList.contains('merge-copy'));
+        const temps = () => host.querySelectorAll('.merge-temp, .merge-glint').map((e) => e.className);
+        const live = () => host.desc().flatMap((e) => e.getAnimations()).filter((a) => a.id.startsWith('merge-')).length;
+        const flush = async () => { for (let i = 0; i < 6; i++) await null; };
+    """
+
+    def dom(self, body):
+        return self.run_node(self.DOM + self.imp('mergeview.js', 'V') + self.imp('mergefx.js', 'F') + self.imp('merge.js', 'MG')
+                             + self.BOARD + body)
+
+    def test_each_one_shot_plays_once_per_transition_and_never_on_a_re_render(self):
+        res = self.dom(
+            "Rn({ ...st(b0), round: { index: 0, size: 5, game: 'classic', board: b0 } }); const classic = take().length;"
+            "Rn(st(b0)); const deal = take(); const hint = host.style.getPropertyValue('--merge-hint');"
+            "const dealFrames = deal.filter((a) => a.el.className === 'merge-pile').map((a) => [...new Set(a.frames.flatMap((f) => Object.keys(f)))].sort());"
+            "Rn(st(b0)); Rn(st(b0, { lives: 3, tuned: false })); const rerender = take().length;"
+            # dog (place 2) onto cat (place 0): two copies, the crate held and rising
+            "Rn(st(b1)); const join = take(); const joinCopies = copies().map((c) => [c.className, c.attrs['aria-hidden'], c.style.left, c.style.top, c.style.width]);"
+            "const path = join.find((a) => a.id === 'merge-copy' && a.el.className.includes('is-lifted'));"
+            "const pathInfo = [path.frames[0].translate, path.frames.at(-1).translate, path.opts.duration, path.opts.fill];"
+            "const glint = host.querySelector('.merge-glint'); const glintInfo = [glint.className, glint.parentElement.className, glint.anims.map((a) => [a.id, a.opts.delay || 0, a.opts.fill || null])];"
+            "const specks = host.querySelectorAll('.merge-speck').map((s) => [s.anims[0].opts.delay, s.anims[0].opts.fill]);"
+            "Rn(st(b1)); const joinAgain = take().length;"
+            "path.done(); join.filter((a) => a.id === 'merge-copy').forEach((a) => a.done()); await flush(); const flown = copies().length;"
+            # jam (place 1) onto the crate: the bounce, the crate's lamp flashing
+            "const b2 = wrong(b1, 1, 0); Rn(st(b2, { lives: 2 })); const bounce = take();"
+            "const bounceInfo = [copies().length, host.querySelectorAll('.merge-glint').map((g) => [g.className, g.parentElement.parentElement.className])];"
+            "const calm = bounce.find((a) => a.id === 'merge-calm');"
+            "Rn(st(b2, { lives: 2 })); const bounceAgain = take().length;"
+            # a press on the board settles it
+            "const down = host.listeners.pointerdown; down[0][0]({}); const pressed = [temps(), live(), down[0][1]];"
+            # the reveal of fig (dragged onto the crate): its copy glows and flies onto jam
+            "const b3 = reveal(b2, 3, 0); Rn(st(b3, { lives: 0 })); const rv = take();"
+            "const halo = host.querySelector('.merge-halo');"
+            # leaving the round: it settles
+            "Rn({ ...st(b3), screen: 'round-end' }); const leave = [take().length, temps(), live()];"
+            # what GSAP moves (the piles themselves) is only ever faded
+            "const onPiles = [...deal, ...join, ...bounce, ...rv].filter((a) => a.el.className.split(' ')[0] === 'merge-pile' && !a.el.classList.contains('merge-copy'))"
+            ".flatMap((a) => a.frames.flatMap((f) => Object.keys(f))).filter((k) => !['offset', 'easing', 'opacity'].includes(k));"
+            # a new round deals again; under reduced motion it fades
+            "reduced = true; Rn(st(b0, { roundsStarted: 2 })); const faded = take();"
+            "out([classic, ids0(deal), hint, dealFrames, rerender, ids0(join), joinCopies, pathInfo, glintInfo, specks, joinAgain, flown,"
+            " ids0(bounce), bounceInfo, calm ? calm.frames : null, bounceAgain, pressed, ids0(rv), halo ? [halo.anims[0].opts.delay, halo.anims[0].opts.fill] : null,"
+            " leave, [...new Set(onPiles)], ids0(faded), faded.map((a) => a.opts.duration)]);")
+        (classic, deal, hint, deal_frames, rerender, join, join_copies, path, glint, specks, join_again, flown, bounce, bounce_info, calm,
+         bounce_again, pressed, rv, halo, leave, on_piles, faded, faded_ms) = res
+        self.assertEqual(classic, 0)
+        # the deal: each pile faded in from its turn and its inner layer dropping
+        self.assertEqual(deal, [['merge-pile', 'merge-deal'], ['mp-in', 'merge-deal']] * 5)
+        self.assertEqual(hint, '1200ms')
+        self.assertEqual(deal_frames, [['easing', 'offset', 'opacity']] * 5)
+        self.assertEqual(rerender, 0)
+        # a right join: the copies (the dragged one lifted, over the board,
+        # no taps), the joined crate held, its parts rising, its cards
+        # settling, its lamp dark then lit, the dust
+        self.assertEqual(join, [['merge-pile', 'merge-copy'], ['merge-pile', 'merge-copy'], ['mp-front', 'merge-part'], ['mp-back', 'merge-part'],
+                                ['mp-lamp', 'merge-part'], ['merge-card', 'merge-card'], ['mc-word', 'merge-word'], ['merge-card', 'merge-card'],
+                                ['mc-word', 'merge-word'], ['mp-lamp', 'merge-lampHold'], ['merge-glint', 'merge-part'], ['merge-glint', 'merge-light'],
+                                ['merge-pile', 'merge-hold']] + [['merge-speck', 'merge-dust']] * 6)
+        self.assertEqual([c[0] for c in join_copies], ['merge-pile merge-temp merge-copy is-lifted', 'merge-pile merge-temp merge-copy'])
+        self.assertEqual([c[1] for c in join_copies], ['true', 'true'])
+        # the dragged card's copy: from dog's place (2) onto cat's (0), 80 px up
+        first, last_t, duration, fill = path
+        self.assertEqual([first, duration, fill], ['0.0px 0.0px', 120, 'forwards'])
+        self.assertAlmostEqual(float(last_t.split()[1][:-2]), -80.3, delta=0.11)
+        # the lamp's light: in the crate's inner layer, hidden until it lands
+        self.assertEqual(glint, ['merge-glint is-teal', 'mp-in lamp-right', [['merge-part', 0, None], ['merge-light', 320, 'forwards']]])
+        self.assertEqual(specks, [[320, 'forwards']] * 6)
+        self.assertEqual(join_again, 0)
+        self.assertEqual(flown, 0)
+        # a wrong join: the copy bounces, its pile held, its edge flashing
+        # (its own border held calm); the crate rattles, its lamp held dark
+        # under its red flash
+        self.assertEqual(bounce, [['merge-pile', 'merge-copy'], ['merge-pile', 'merge-hold'], ['merge-card', 'merge-calm'], ['merge-glint', 'merge-flash'],
+                                  ['mp-in', 'merge-rattle'], ['mp-lamp', 'merge-lampHold'], ['merge-glint', 'merge-flash']])
+        self.assertEqual([bounce_info[0], sorted(bounce_info[1])], [1, [['merge-glint is-red', 'merge-pile is-crate is-wrong'],
+                                                                        ['merge-glint is-red is-edge', 'merge-pile merge-temp merge-copy is-lifted']]])
+        self.assertEqual(calm, [{'borderColor': '#b8862c', 'boxShadow': 'inset -1px -2px 0 lo, inset 1px 1px 0 hi, 0 0 0 1px bd'}] * 2)
+        self.assertEqual(bounce_again, 0)
+        # a press on the board (in its capture phase) settles what plays
+        self.assertEqual(pressed, [[], 0, True])
+        # the reveal: the revealed card's glow waits, hidden, for its lift
+        self.assertIn(['merge-halo', 'merge-glow'], rv)
+        self.assertEqual(halo, [520, 'forwards'])
+        self.assertEqual(leave, [0, [], 0])
+        self.assertEqual(on_piles, [])
+        # reduced motion: the deal only fades
+        self.assertEqual(faded, [['merge-pile', 'merge-fadeIn']] * 5)
+        self.assertEqual(faded_ms, [200] * 5)
+
+    # --- audio.js: the full bin's ding ---
+
+    def test_the_fill_ding_is_made_in_code(self):
+        res = self.run_node(
+            self.imp('audio.js', 'A') + self.imp('mergefx.js', 'F') + self.imp('merge.js', 'MG') + self.BOARD +
+            "const made = []; const param = (tag) => ({ value: 0, setValueAtTime(v, t) { tag.f = tag.f || v; }, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} });"
+            "const node = () => { const n = { connect() {}, start(t) { made.push([n.type, Math.round(n.freq.f * 10) / 10, Math.round(t * 1000) / 1000]); }, stop() {}, type: '' };"
+            " n.freq = {}; n.frequency = param(n.freq); n.gain = param({}); n.Q = { value: 0 }; return n; };"
+            "const ctx = { sampleRate: 100, currentTime: 0, createOscillator: node, createGain: node, createBiquadFilter: node,"
+            " createBufferSource: node, createBuffer: () => ({ getChannelData: () => new Float32Array(100) }) };"
+            "const kit = A.sfxKit(ctx, node(), () => {}); A.SORT_SFX.fill(kit, 1);"
+            "const v = (b) => F.fxView(st(b));"
+            "const names = [F.fxPlan(null, v(b0)), F.fxPlan(v(b1), v(right(b1, 4, 0))), F.fxPlan(v(b0), v(reveal(b0, 1, 0)))].flatMap((p) => p.sounds.map((s) => s[0]));"
+            "out([made, [...new Set(names)].filter((n) => !(n in A.SORT_SFX))]);")
+        made, unknown = res
+        # three quick sine pings rising, G5, C6 and E6, 60 ms apart, each
+        # with a soft triangle an octave over it
+        self.assertEqual(made, [['sine', 784, 1], ['triangle', 1568, 1], ['sine', 1046.5, 1.06], ['triangle', 2093, 1.06],
+                                ['sine', 1318.5, 1.12], ['triangle', 2637, 1.12]])
+        self.assertEqual(unknown, [])
+        audio = (self.JS / 'audio.js').read_text()
+        self.assertIn("fill(k, t) {", audio)
+        self.assertIn("k.tone(t + i * 0.06, { type: 'sine', f0: f, dur: 0.18, peak: 0.28, a: 0.003 });", audio)
+
+    # --- character.js: boardIn ---
+
+    def test_his_board_in_moment(self):
+        res = self.run_node(
+            self.imp('character.js', 'c') +
+            "const m = c.MOMENTS.boardIn;"
+            # his eye point and the five places' cards, measured at 360x740 and 360x640 (DECISIONS 2026-12-26)
+            "const eye = [[91, 614.7], [91, 590.2]]; const at = [[[100, 470], [260, 470], [100, 551], [260, 551], [260, 633]],"
+            " [[100, 458], [260, 458], [100, 526], [260, 526], [260, 608]]];"
+            "const aims = at.map((ps, k) => ps.map(([x, y]) => c.aimAt(x - eye[k][0], y - eye[k][1]).look));"
+            "out([m, c.linesOf('boardIn'), 'boardIn' in c.CHATTER, c.soundsFor(['boardIn']), aims,"
+            " c.scriptFor(['roundStart', 'boardIn']).map((s) => [s.at, s.look || null, s.brows || null])]);")
+        moment, lines, chatter, sounds, aims, script = res
+        steps = moment['steps']
+        self.assertEqual(moment['sound'], None)
+        self.assertEqual(steps[0], {'at': 0, 'sink': 0, 'head': 6, 'look': [2, -18], 'eyes': 'idle', 'brows': 'up', 'hands': 'rest'})
+        self.assertEqual([s['at'] for s in steps], [0, 0.3, 0.6, 0.9, 1.2, 1.6])
+        self.assertEqual(steps[-1], {'at': 1.6, 'eyes': 'idle', 'brows': 'calm', 'head': 0, 'look': [0, 0]})
+        # his eyes on each place in turn (top row left to right, then the
+        # second, then the bottom right), within a unit of aimAt's at both
+        # heights
+        looks = [s['look'] for s in steps[:5]]
+        for k in range(2):
+            for look, aim in zip(looks, aims[k]):
+                self.assertLessEqual(abs(look[0] - aim[0]), 1.0, (look, aim))
+                self.assertLessEqual(abs(look[1] - aim[1]), 1.0, (look, aim))
+        # poses only: no line, no clip, no chatter
+        self.assertEqual([lines, chatter, sounds], [[], False, []])
+        # after his round-start wave (0.6 s)
+        self.assertEqual(script[1], [0.6, [2, -18], 'up'])
+        self.assertEqual(script[-1], [2.2, [0, 0], 'calm'])
+
+    # --- the wiring, the look, the docs ---
+
+    def test_mergefx_is_the_only_mover_of_the_boards_one_shots_and_keeps_a_render_cache(self):
+        code = self.code('mergefx.js')
+        for word in ('setState', 'localStorage', 'gsap', 'muted', 'state.current ='):
+            self.assertNotIn(word, code, word)
+        raw = (self.JS / 'mergefx.js').read_text()
+        self.assertIn('// Render cache:', raw)
+        self.assertIn('// DOM cache:', raw)
+        self.assertEqual(re.findall(r'(?m)^let ([\w$]+)', code), ['last', 'els', 'armed'])
+        self.assertEqual(re.findall(r'^import .*$', code, flags=re.M), [
+            "import { MERGEVIEW, boardLayout, pileBox, pileSpot, pileLook, drawPile } from './mergeview.js';",
+            "import { EASES, pathFrames, dustSpecs, flashFrames, rattleFrames, squashFrames } from './sortfx.js';",
+            "import { sortSound, stopSortSound } from './audio.js';"])
+        render = self.function('renderMergeFx', 'mergefx.js')
+        self.assertIn('const plan = fxPlan(prev, now, { reduced });', render)
+        self.assertIn('sortSound(plan.sounds);', render)
+        self.assertIn("window.matchMedia('(prefers-reduced-motion: reduce)').matches", code)
+        # only opacity on the piles GSAP's Draggable owns
+        for fn in ('hold', 'fade'):
+            self.assertNotRegex(self.function(fn, 'mergefx.js'), r'translate|rotate|scale|transform', fn)
+        # without sound every outcome still shows: nothing of the board reads the mute
+        for name in ('merge.js', 'mergeview.js', 'mergefx.js'):
+            self.assertNotIn('muted', self.code(name), name)
+        # no other module adds its temps, copies, lights, specks or sparks
+        for path in sorted(self.JS.glob('*.js')):
+            if path.name != 'mergefx.js':
+                for word in ('merge-temp', 'merge-copy', 'merge-glint', 'merge-speck', 'merge-spark', 'merge-halo', 'merge-dust', 'merge-burst'):
+                    self.assertNotIn(word, self.code(path.name), (path.name, word))
+        self.assertNotIn('.animate(', self.code('mergeview.js'))
+        self.assertIn('export function drawPile(inner, box, image) {', self.code('mergeview.js'))
+        # main.js: after the board, before the feedback; the reveal keeps the wrong join's places
+        main = self.code('main.js')
+        self.assertIn("import { renderMergeFx } from './mergefx.js';", main)
+        self.assertLess(main.index('subscribe((s) => renderMerge(s, MERGE_TAPS));'), main.index('subscribe(renderMergeFx);'))
+        self.assertLess(main.index('subscribe(renderMergeFx);'), main.index('subscribe(renderFeedback);'))
+        self.assertIn("last: { kind: 'reveal', from: own.place, to: target.place, missed: word, wrong: { from, to } }", self.function('onJoin', 'main.js'))
+        # sortfx.js's helpers take merge sorting's tables, their defaults the bins'
+        sortfx = self.code('sortfx.js')
+        for sig in ('export function dustSpecs(width, count = F.dust.count, dust = F.dust) {', 'export function rattleFrames(r = F.rattle) {',
+                    'export function squashFrames(s = F.squash) {'):
+            self.assertIn(sig, sortfx)
+
+    def test_the_look_in_game_css(self):
+        css = re.sub(r'/\*.*?\*/', '', (self.ROOT / 'static' / 'css' / 'game.css').read_text(), flags=re.S)
+
+        def rule(sel):
+            start = css.index('\n' + sel + ' {') + 1
+            return css[start:css.index('}', start)]
+        # while a copy, the dust or the sparks are on the board the play screen clips
+        self.assertIn('overflow: clip;', rule('#screen-play:has(.merge-temp)'))
+        # what waits for its delay starts hidden
+        for sel in ('.merge-speck', '.merge-glint', '.merge-halo', '.merge-spark'):
+            self.assertIn('opacity: 0;', rule(sel), sel)
+        self.assertIn('pointer-events: none;', rule('.merge-pile.merge-copy'))
+        self.assertIn('z-index: 6;', rule('.merge-pile.merge-copy'))
+        self.assertIn('z-index: 7;', rule('.merge-pile.merge-copy.is-lifted'))
+        # the crate squashes, swells, rattles and rises about its bottom middle; its label flips about its top
+        self.assertIn('transform-origin: 50% 100%;', rule('.mp-in'))
+        self.assertIn('transform-origin: 50% 100%;', rule('.mp-back,\n.mp-front'))
+        self.assertIn('transform-origin: 50% 0;', rule('.mp-label'))
+        merge_css = css[css.index('.merge-pile.merge-copy {'):css.index('#screen-play:has(.merge-temp)')]
+        # the palette only (DESIGN): no raw colour
+        self.assertNotRegex(merge_css, r'#[0-9a-fA-F]{3,6}\b')
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", html).group(1)), 66)
+
+    def test_a_copy_drops_the_red_its_join_ended(self):
+        # cat (0) let go on fig (3): both red; then jam (1) let go on dog
+        # (2), jam revealed onto its partner fig, still red from cat's join
+        res = self.dom(
+            "const red = wrong(b0, 0, 3); const rv = reveal(red, 1, 2);"
+            "const fig = (b) => F.fxView(st(b)).piles.find((p) => p.place === 3);"
+            "const was = V.pileLook(red, fig(red));"
+            "const look = F.copyLook(F.fxView(st(red)), F.fxView(st(rv)), fig(red));"
+            # a red the join keeps stays: fig dragged again, onto pig
+            "const again = wrong(red, 3, 4); const kept = F.copyLook(F.fxView(st(red)), F.fxView(st(again)), fig(red));"
+            # a crate red from a wrong join: the next right join onto it drops its red lamp
+            "const crate = wrong(b1, 1, 0); const into = right(crate, 4, 0);"
+            "const c0 = (b) => F.fxView(st(b)).piles.find((p) => p.place === 0);"
+            "const crateWas = V.pileLook(crate, c0(crate)); const crateLook = F.copyLook(F.fxView(st(crate)), F.fxView(st(into)), c0(crate));"
+            # the same through the render: the partner's still copy carries no red
+            "Rn(st(red, { lives: 1 })); take(); Rn(st(rv, { lives: 0 })); take();"
+            "const still = copies().filter((c) => !c.classList.contains('is-lifted')).map((c) => [c.className, c.children[0].className]);"
+            "const flying = copies().filter((c) => c.classList.contains('is-lifted')).map((c) => c.className);"
+            "out([[was.wrong, was.lamp], look, kept.wrong, [crateWas.wrong, crateWas.lamp], crateLook, still, flying]);")
+        was, look, kept, crate_was, crate_look, still, flying = res
+        self.assertEqual(was, [True, ''])
+        self.assertEqual(look, {'lamp': '', 'hint': False, 'wrong': False})
+        self.assertTrue(kept)
+        self.assertEqual(crate_was, [True, 'is-wrong'])
+        self.assertEqual(crate_look, {'lamp': '', 'hint': False, 'wrong': False})
+        self.assertEqual(still, [['merge-pile merge-temp merge-copy', 'mp-in']])
+        self.assertEqual(flying, ['merge-pile merge-temp merge-copy is-lifted'])
+        code = self.code('mergefx.js')
+        self.assertIn('const look = copyLook(ctx.prev, ctx.now, pile);', self.function('makeCopy', 'mergefx.js'))
+        self.assertNotIn('pileLook(ctx.prev.board', code)
+        claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
+        for phrase in ('daybox.js, sortview.js, mergeview.js and mergefx.js key on them', '`copyLook(prev, now, pile)`',
+                       'a red that the transition ended is dropped from the copy, so no stale cue shows during the motion (B-266).'):
             self.assertIn(phrase, claude, phrase)

@@ -184,7 +184,9 @@ export const state = {
     // merge round's (BACKLOG B-265): merge.js makeBoard's (its piles, each
     // card's misses, the hint, the words answered, `over`), with the joins
     // made so far (`joins`) and the last one (`last`: { kind: 'right' |
-    // 'wrong' | 'reveal', from, to, missed }, for its lamps and the robot);
+    // 'wrong' | 'reveal', from, to, missed }, for its lamps and the robot;
+    // a reveal's also `wrong`, the wrong join's { from, to }, for
+    // mergefx.js's bounce before the card flies, BACKLOG B-266);
     // main.js replaces it on every join. There `index` counts the words
     // answered so far, and `results` are theirs, in the order they were
     // answered (each with its card's theme).

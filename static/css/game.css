@@ -6700,11 +6700,13 @@ body[data-game="merge"] .letter-boxes {
 }
 
 /* its inner layer (GSAP never touches it): the drop cue lifts it, the
-   hint's glow rings it */
+   hint's glow rings it; mergefx.js's deal drops it, its squash, swell and
+   rattle turn about its bottom middle (BACKLOG B-266) */
 .mp-in {
     position: absolute;
     inset: 0;
     display: block;
+    transform-origin: 50% 100%;
     transition: transform 120ms ease-out, filter 120ms ease-out;
 }
 
@@ -6716,6 +6718,8 @@ body[data-game="merge"] .letter-boxes {
     filter: drop-shadow(0 0 2px var(--cream-hi)) drop-shadow(0 0 6px var(--ghost-line));
 }
 
+/* (a crate rising round two cards, or growing into the full bin, grows
+   from its bottom line: mergefx.js, BACKLOG B-266) */
 .mp-back,
 .mp-front {
     position: absolute;
@@ -6724,6 +6728,7 @@ body[data-game="merge"] .letter-boxes {
     bottom: 0;
     display: block;
     overflow: hidden;
+    transform-origin: 50% 100%;
 }
 
 .mp-back {
@@ -6746,9 +6751,11 @@ body[data-game="merge"] .letter-boxes {
     z-index: 2;
 }
 
+/* (the full bin's label flips down about its top edge: mergefx.js) */
 .mp-label {
     position: absolute;
     z-index: 3;
+    transform-origin: 50% 0;
 }
 
 .mp-lamp {
@@ -6827,6 +6834,119 @@ body[data-game="merge"] .letter-boxes {
    `is-moving`), the play screen clips it, as the sorting card does, so a
    pile dragged past the edge never widens or lengthens the page. */
 #screen-play:has(.merge-pile.is-moving) {
+    overflow: clip;
+}
+
+/* Merge sorting's feel (BACKLOG B-266, mergefx.js). A pile's copy (the
+   dragged pile gliding onto the target, dipping onto it and springing
+   back, the revealed card's flight; the target as it was until the joined
+   pile takes over): its look as it was, over the board's piles, no taps;
+   the moving one with the lifted shadow, over the still one. Its amber
+   glow on the reveal fades in (hidden until then). */
+.merge-pile.merge-copy {
+    z-index: 6;
+    pointer-events: none;
+}
+
+.merge-pile.merge-copy.is-lifted {
+    z-index: 7;
+}
+
+.merge-halo {
+    position: absolute;
+    z-index: 5;
+    inset: -3px;
+    border-radius: 10px;
+    box-shadow: 0 0 0 2px var(--amber), 0 0 16px 6px var(--glow-amber);
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* a lamp's light coming on (teal; amber on the reveal) or flashing red,
+   over the lamp in its pile; a loose card's red flash round its edge;
+   hidden until it plays */
+.merge-glint {
+    position: absolute;
+    z-index: 4;
+    display: block;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+}
+
+.merge-glint.is-teal {
+    background: radial-gradient(circle at 35% 35%, var(--teal-glow-hi), var(--teal-glow));
+    box-shadow: 0 0 10px 4px var(--glow-teal);
+}
+
+.merge-glint.is-amber {
+    background: radial-gradient(circle at 35% 35%, var(--amber-hi), var(--amber));
+    box-shadow: 0 0 10px 4px var(--glow-amber);
+}
+
+.merge-glint.is-red {
+    background: radial-gradient(circle at 35% 35%, var(--error-hi), var(--error));
+    box-shadow: 0 0 10px 4px var(--glow-error);
+}
+
+.merge-glint.is-red.is-edge {
+    inset: 0;
+    border-radius: 8px;
+    background: none;
+    box-shadow: inset 0 0 0 2px var(--error), 0 0 0 1px var(--error-lo), 0 0 8px 2px var(--glow-error);
+}
+
+/* the dust puffing from a crate's lip as a card lands, and the full bin's
+   ring of sparks: cream specks and sparks, hidden until they puff */
+.merge-dust,
+.merge-burst {
+    position: absolute;
+    z-index: 8;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+}
+
+.merge-speck {
+    position: absolute;
+    top: 0;
+    display: block;
+    border-radius: 50%;
+    background: var(--cream-hi);
+    box-shadow: 0 0 3px var(--cream);
+    transform: translate(-50%, -50%);
+    opacity: 0;
+}
+
+.merge-spark {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: block;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    border-radius: 50%;
+    background: var(--cream-hi);
+    box-shadow: 0 0 6px 1px var(--cream-hi);
+    opacity: 0;
+}
+
+.merge-spark.is-teal {
+    background: var(--teal-glow);
+    box-shadow: 0 0 6px 1px var(--teal-glow);
+}
+
+.merge-spark.is-amber {
+    background: var(--amber);
+    box-shadow: 0 0 6px 1px var(--amber-deep);
+}
+
+/* While mergefx.js has anything in flight (a `merge-temp` on the board: a
+   copy, the dust, the sparks), the play screen clips it, as the sorting
+   bins' do, so a pile springing back or a spark past the board's edge
+   never widens or lengthens the page. */
+#screen-play:has(.merge-temp) {
     overflow: clip;
 }
 

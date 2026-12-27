@@ -334,8 +334,9 @@ export function pathFrames(beats, h = SORTVIEW.card) {
 // The dust puffing from a bin's lip (pure): `count` specks along the lip
 // of a bin `width` px wide, from its middle out: each { x (px from the
 // bin's middle), dx, dy (where it drifts), size }: outward to its side
-// and up, the outer ones further.
-export function dustSpecs(width, count = F.dust.count) {
+// and up, the outer ones further. `dust`: the table its drift comes from
+// (SORTFX.dust; merge sorting's crates pass MERGEFX.dust, BACKLOG B-266).
+export function dustSpecs(width, count = F.dust.count, dust = F.dust) {
     const n = Math.max(0, Math.floor(count) || 0);
     const w = Number.isFinite(width) && width > 0 ? width : 0;
     const half = Math.ceil(n / 2);
@@ -344,8 +345,8 @@ export function dustSpecs(width, count = F.dust.count) {
         const x = ((i + 0.5) / n - 0.5) * w * 0.8;
         // how far from the middle it starts (0 the nearest): the outer
         // ones drift further
-        const j = Math.min(F.dust.out.length - 1, side < 0 ? half - 1 - i : i - (n - half));
-        return { x: round1(x), dx: side * F.dust.out[Math.max(0, j)], dy: -F.dust.rise[i % 2], size: i % 2 ? 5 : 6 };
+        const j = Math.min(dust.out.length - 1, side < 0 ? half - 1 - i : i - (n - half));
+        return { x: round1(x), dx: side * dust.out[Math.max(0, j)], dy: -dust.rise[i % 2], size: i % 2 ? 5 : 6 };
     });
 }
 
@@ -365,9 +366,9 @@ export function flashFrames(times = F.flash.times, stay = true) {
     return frames;
 }
 
-// The bin's rattle (pure): ±deg, `times` times, back to rest.
-export function rattleFrames() {
-    const r = F.rattle;
+// The bin's rattle (pure): ±deg, `times` times, back to rest (`r`:
+// SORTFX.rattle, or merge sorting's MERGEFX.rattle, BACKLOG B-266).
+export function rattleFrames(r = F.rattle) {
     const frames = [{ rotate: '0deg' }];
     for (let i = 0; i < r.times; i++) frames.push({ rotate: `${-r.deg}deg` }, { rotate: `${r.deg}deg` });
     frames.push({ rotate: '0deg' });
@@ -375,9 +376,9 @@ export function rattleFrames() {
 }
 
 // The bin's squash as a card lands (pure): down to `to` tall (and `wide`
-// wide) about its bottom, and back.
-export function squashFrames() {
-    const s = F.squash;
+// wide) about its bottom, and back (`s`: SORTFX.squash, or merge
+// sorting's MERGEFX.squash, BACKLOG B-266).
+export function squashFrames(s = F.squash) {
     return [{ scale: '1 1' }, { scale: `${s.wide} ${s.to}`, offset: 0.4 }, { scale: '1 1' }];
 }
 
