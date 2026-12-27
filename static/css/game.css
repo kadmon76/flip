@@ -3355,6 +3355,20 @@ body:has(#sort-card.is-moving) .coach-card {
     visibility: hidden;
 }
 
+/* Merge sorting's demo (BACKLOG B-267): the same ghost card (the card the
+   mitten carries onto the other card of its theme), with a merge card's
+   padding (.sort-sign.merge-card's), so its word sits as on the card; it
+   and the mitten hide while the kid holds a pile, until it is back in its
+   place or joined (mergeview.js `is-moving`). */
+.sort-sign.coach-card.is-merge {
+    padding: 0 12px;
+}
+
+body:has(#merge-board .merge-pile.is-moving) .coach-hand,
+body:has(#merge-board .merge-pile.is-moving) .coach-card {
+    visibility: hidden;
+}
+
 /* --- Theme keys (keys.js, locks.js; human, 2026-10-24) --- */
 
 /* The key and the padlock, drawn in code as the gear counter's cog is

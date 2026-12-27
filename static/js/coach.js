@@ -7,9 +7,10 @@
 // tutorialDrag, tutorialPress, tutorialDone). After the word the tutorial
 // never comes back for that player (players.js markTutored).
 //
-// A new game's first-time demo (BACKLOG B-237, B-241, B-259, B-263; newgame.js
-// needsDemo): on a player's first round of a game with a demo
-// (newgame.js DEMOS), its first word (`state.demo`, main.js), the same
+// A new game's first-time demo (BACKLOG B-237, B-241, B-259, B-263, B-267;
+// newgame.js needsDemo): on a player's first round of a game with a demo
+// (newgame.js DEMOS), its first word (merge sorting's: its board until the
+// kid's first join) (`state.demo`, main.js), the same
 // ghost mitten shows the game. Its step is the round's game's (demoCoach,
 // by `state.round.game`). The screw puzzle's (screwCoach, B-248, which
 // redoes B-237's): it taps a plain bolt, which spins out to the cup, then
@@ -41,7 +42,17 @@
 // right letter's block, over and over, until the kid taps a lane; its taps
 // only show (one would catch the letter for the kid), and the robot points
 // at that gate meanwhile (character.js runnerDemo). From the next row on
-// the rows roll.
+// the rows roll. Merge sorting's (mergeCoach, BACKLOG B-267): its demo is
+// the round's board, not one word: once the cards are dealt (mergefx.js's
+// `merge-` animations on the board's piles), the mitten picks up a ghost
+// of a card of the theme with two cards on the board (so the join it shows
+// fills a bin) and carries it onto the other card of that theme, lets go,
+// and the ghost settles onto that card and fades; the mitten fades and
+// comes back, over and over, until the kid's first join, right or wrong.
+// Its moves only show (the join would answer the words): the kid's own
+// join is the one that makes it; while the kid holds a pile the mitten and
+// the ghost hide (game.css, on the pile's `is-moving`); the robot points at
+// the target card meanwhile (character.js mergeDemo).
 //
 // The first time on the menu screens (BACKLOG B-255): the first time a
 // player's day's box is ready (daily.js `boxes` 0), on the theme screen,
@@ -53,22 +64,24 @@
 // gears and the choice are the kid's.
 //
 // coachStep, dragTarget, screwCoach, runnerCoach, sortCoach, lettersCoach,
-// demoCoach, boxCoach, labCoach, menuCoach, carryFrames, reachOf and
-// turnAt are pure (no DOM), so character.js reads the same step for the
-// robot and a Django test runs them through node.
+// mergeCoach, demoCoach, boxCoach, labCoach, menuCoach, carryFrames,
+// reachOf and turnAt are pure (no DOM), so character.js reads the same step
+// for the robot and a Django test runs them through node.
 // renderCoach is a subscriber; it
 // never mutates state. Its DOM cache is the mitten (one fixed image on
-// <body>) and the sorting demo's ghost card (one fixed sign on <body>,
-// BACKLOG B-259), and its render cache the step and target it last showed
-// (and where the screw demo's mitten last pressed, and where the menu
-// mitten was placed and the card the sorting demo's mitten was placed on,
-// so they follow a scroll: followCoach), so a re-render in the same step
-// does not restart the motion; neither is read to decide game logic.
+// <body>) and the ghost card of the sorting demo and of merge sorting's
+// (one fixed sign on <body>, BACKLOG B-259, B-267), and its render cache
+// the step and target it last showed (and where the screw demo's mitten
+// last pressed, and where the menu mitten was placed and what the sorting
+// demo's or merge sorting demo's mitten was placed on, so they follow a
+// scroll: followCoach), so a re-render in the same step does not restart
+// the motion; neither is read to decide game logic.
 
 import { free, spelled } from './screw.js';
 import { boxState, clean as cleanDay } from './daily.js';
 import { firstToBuy, clean as cleanLab } from './lab.js';
 import { LETTERS } from './letterrun.js';
+import { partnerOf } from './merge.js';
 
 // The ghost mitten: the robot's pointing mitten (a puppet part), its
 // fingertip at the target. Its numbers: shown this wide (CSS px), the
@@ -132,6 +145,23 @@ import { LETTERS } from './letterrun.js';
 // rests until the loop comes round, back at the card. Reduced motion
 // (`loop.drag`): the mitten still on the card, fading in and out, then
 // still at the bin with the ghost standing in it, fading in and out.
+// Merge sorting's demo (BACKLOG B-267, starting values, DECISIONS
+// 2026-12-27): once the cards are dealt (mergefx.js's `merge-` animations
+// on the board's piles), each loop of `merge.loop` ms, as the sorting
+// demo's: the mitten fades in (`fade`) with its fingertip `inset` px inside
+// the left end of the card it moves, at its middle, turned `turn` (or, over
+// a card near the safe area's left edge, the left column's, the least turn
+// up to `steep` that keeps it in: turnAt with this table); it presses and a
+// ghost of the card (`ghost`, the card at 0.6) lifts off it to `lift` (the
+// pick-up's 1.08); both go to the other card of its theme (`carry` ms,
+// ease-in-out: the ghost centred over it, `over` px higher, still lifted,
+// the fingertip on the same spot of the ghost); the mitten lets go
+// (`demo.release`) as the ghost settles onto that card (`drop` ms, ease-in:
+// down `over` px to its place and back to its size, fading out); the mitten
+// fades (`demo.out`) and rests until the loop comes round. Reduced motion
+// (`loop.drag`): the mitten still on the card, fading in and out, then
+// still on the target with the ghost standing on it (`over` px higher),
+// fading in and out.
 export const COACH = {
     src: '/static/images/ui/robot/hand-point.png',
     width: 72,
@@ -142,6 +172,7 @@ export const COACH = {
     demo: { lead: 450, from: [34, 46], move: 520, press: 170, release: 160, rest: 520, out: 260, lift: 10, scale: 0.88, turn: 30 },
     run: { inset: 6, turn: 12, loop: 1400 },
     sort: { inset: 14, turn: 30, steep: 90, fade: 300, carry: 900, drop: 300, loop: 2600, ghost: 0.6, lift: 1.08, sink: 8, fall: 26 },
+    merge: { inset: 14, turn: 30, steep: 90, fade: 300, carry: 900, drop: 300, loop: 2600, ghost: 0.6, lift: 1.08, over: 28 },
     box: { wait: 200, turn: -40, from: [34, 46], loop: 1400 },
     lab: { wait: 200, turn: 90, from: [24, -40], down: 0.6, loop: 2600, taps: [320, 1220] },
 };
@@ -271,9 +302,36 @@ export function lettersCoach(state) {
     return { kind: 'tap', lane: row.right };
 }
 
+// Merge sorting's demo step for `state` (BACKLOG B-267): `{ kind: 'carry',
+// from, to }`, the places of the demo's pair, while the demo round's board
+// has no join yet (state.demo, which main.js onJoin clears at the kid's
+// first join, right or wrong); else null (no demo, not on the play screen,
+// not a merge round's turn, no board, a join made, the board over). The
+// pair is the two cards of the theme with the fewest cards on the board, 2
+// or more (merge.js MERGE.cards: the other theme's two, so the join it
+// shows fills a bin): `from` the later place of the two, `to` the pile its
+// card should join (merge.js partnerOf: the earlier).
+export function mergeCoach(state) {
+    const current = state && state.current;
+    const board = state && state.round ? state.round.board : null;
+    if (!state || !state.demo || state.screen !== 'play' || !current || !current.merge || !board || !Array.isArray(board.piles)) return null;
+    if (board.joins > 0 || board.over === true || (Array.isArray(board.answered) && board.answered.length)) return null;
+    const piles = [...board.piles].sort((a, b) => a.place - b.place);
+    if (!piles.every((p) => Array.isArray(p.cards) && p.cards.length === 1)) return null;
+    const count = new Map();
+    piles.forEach((p) => count.set(p.theme, (count.get(p.theme) || 0) + 1));
+    let theme = null;
+    for (const [t, n] of count) if (n >= 2 && (theme === null || n < count.get(theme))) theme = t;
+    if (theme === null) return null;
+    const from = piles.filter((p) => p.theme === theme).pop();
+    const to = partnerOf(board, from.cards[0]);
+    return to ? { kind: 'carry', from: from.place, to: to.place } : null;
+}
+
 // Each game's demo step (newgame.js DEMOS has their ids): the runner's,
-// the screw puzzle's, the sorting bins' and the runner's letters mode's.
-export const DEMO_STEPS = { runner: runnerCoach, screw: screwCoach, sort: sortCoach, letters: lettersCoach };
+// the screw puzzle's, the sorting bins', the runner's letters mode's and
+// merge sorting's.
+export const DEMO_STEPS = { runner: runnerCoach, screw: screwCoach, sort: sortCoach, letters: lettersCoach, merge: mergeCoach };
 
 // The demo's step for `state`, by the round's game (`state.round.game`,
 // DEMO_STEPS; BACKLOG B-241): null for a game with no demo, or with no
@@ -312,13 +370,14 @@ export function menuCoach(state) {
     return boxCoach(state) || labCoach(state);
 }
 
-// DOM cache: the mitten image, and the sorting demo's ghost card (BACKLOG
-// B-259). Render cache: the step and target it shows, and the point the
-// demo's mitten last pressed (null when it is not showing), and the point
-// the menu mitten was placed on with its step (null while it is not
-// placed; BACKLOG B-255, followCoach), and the card's place on the rail
-// the sorting demo's loop was placed from (null while it is not placed;
-// B-259, followCoach).
+// DOM cache: the mitten image, and the ghost card of the sorting demo and
+// of merge sorting's (BACKLOG B-259, B-267). Render cache: the step and
+// target it shows, and the point the demo's mitten last pressed (null when
+// it is not showing), and the point the menu mitten was placed on with its
+// step (null while it is not placed; BACKLOG B-255, followCoach), and what
+// the carrying loop was placed from (null while it is not placed;
+// followCoach): `{ kind: 'sort', x, y }`, the card's place on the rail
+// (B-259), or `{ kind: 'merge', x, y }`, the board's top left (B-267).
 let hand = null;
 let ghost = null;
 let shown = null;
@@ -486,14 +545,15 @@ function laneTap(step, key) {
 
 // The sorting demo's ghost card (BACKLOG B-259): the card's sign (game.css
 // .sort-sign) with `word` at the card's font, fixed on <body> under the
-// mitten (game.css .coach-card), no taps; made once.
-function ghostCard(word, font) {
+// mitten (game.css .coach-card), no taps; made once. Merge sorting's
+// (B-267, `merge`) has a merge card's padding (game.css .is-merge).
+function ghostCard(word, font, merge = false) {
     if (!ghost) {
         ghost = document.createElement('span');
-        ghost.className = 'sort-sign coach-card';
         ghost.setAttribute('aria-hidden', 'true');
         document.body.appendChild(ghost);
     }
+    ghost.className = merge ? 'sort-sign coach-card is-merge' : 'sort-sign coach-card';
     ghost.textContent = word;
     if (font) ghost.style.setProperty('--card-font', font);
     return ghost;
@@ -531,15 +591,7 @@ function carrySpot(step) {
     const inside = col ? col.querySelector('.bin-cards') : null;
     if (!card || !inside) return null;
     const b = inside.getBoundingClientRect();
-    const scene = document.getElementById('screen-play');
-    let side = 0;
-    try {
-        side = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-side')) || 0;
-    } catch (e) {
-        // no stylesheet to read: the play screen's own edge
-    }
-    const left = (scene ? scene.getBoundingClientRect().left : 0) + side;
-    return { card, bin: { x: b.left + b.width / 2, lip: b.top + b.height, inside: b.width }, left };
+    return { card, bin: { x: b.left + b.width / 2, lip: b.top + b.height, inside: b.width }, left: safeLeft() };
 }
 
 // The sorting demo's mitten (BACKLOG B-259) carrying the card of `word`
@@ -570,16 +622,89 @@ function carry(step, key, word) {
         if (shown !== key) return;
         const spot = carrySpot(step);
         if (!spot) return;
-        carryAt = { x: spot.card.x, y: spot.card.y };
-        const plan = carryFrames(spot, reducedMotion());
-        el.style.transformOrigin = `${COACH.tip[0] * 100}% ${COACH.tip[1] * 100}%`;
-        el.style.transform = plan.hand[0].transform;
-        copy.style.left = `${(spot.card.x - spot.card.w / 2).toFixed(1)}px`;
-        copy.style.top = `${(spot.card.y - spot.card.h / 2).toFixed(1)}px`;
-        copy.style.width = `${spot.card.w.toFixed(1)}px`;
-        copy.style.transform = plan.ghost[0].transform;
-        el.animate(plan.hand, { duration: plan.duration, iterations: Infinity });
-        copy.animate(plan.ghost, { duration: plan.duration, iterations: Infinity });
+        carryAt = { kind: 'sort', x: spot.card.x, y: spot.card.y };
+        playCarry(el, copy, spot);
+    });
+}
+
+// The carrying loop on the mitten `el` and the ghost `copy` (the sorting
+// demo's, BACKLOG B-259, and merge sorting's, B-267): carryFrames of
+// `spot`, the ghost laid on the card it is a ghost of, over and over.
+function playCarry(el, copy, spot) {
+    const plan = carryFrames(spot, reducedMotion());
+    el.style.transformOrigin = `${COACH.tip[0] * 100}% ${COACH.tip[1] * 100}%`;
+    el.style.transform = plan.hand[0].transform;
+    copy.style.left = `${(spot.card.x - spot.card.w / 2).toFixed(1)}px`;
+    copy.style.top = `${(spot.card.y - spot.card.h / 2).toFixed(1)}px`;
+    copy.style.width = `${spot.card.w.toFixed(1)}px`;
+    copy.style.transform = plan.ghost[0].transform;
+    el.animate(plan.hand, { duration: plan.duration, iterations: Infinity });
+    copy.animate(plan.ghost, { duration: plan.duration, iterations: Infinity });
+}
+
+// The safe area's left edge on screen (the play screen's left and game.css
+// `--safe-side`): carryFrames' `spot.left`.
+function safeLeft() {
+    const scene = document.getElementById('screen-play');
+    let side = 0;
+    try {
+        side = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-side')) || 0;
+    } catch (e) {
+        // no stylesheet to read: the play screen's own edge
+    }
+    return (scene ? scene.getBoundingClientRect().left : 0) + side;
+}
+
+// The pile element in place `place` of merge sorting's board (mergeview.js),
+// or null.
+const pileEl = (place) => document.querySelector(`#merge-board .merge-pile[data-place="${place}"]`);
+
+// Where merge sorting's demo carries the card (BACKLOG B-267; carryFrames'
+// `spot`): the card in place `step.from` (`card`) and the one in place
+// `step.to` (`to`), each its box without GSAP's drag (cardRest), and the
+// safe area's left edge; or null.
+function joinSpot(step) {
+    const card = cardRest(pileEl(step.from));
+    const to = cardRest(pileEl(step.to));
+    if (!card || !to) return null;
+    return { card, to, left: safeLeft() };
+}
+
+// Merge sorting's demo mitten (BACKLOG B-267) carrying the card of `word`
+// in place `step.from` onto the card in place `step.to`: once the cards are
+// dealt (mergefx.js's `merge-` animations on the board's piles and their
+// inner layers), it and the card's ghost play carryFrames, over and over,
+// until the step is gone (the kid's first join: demoOut). It calls nothing:
+// it only shows the kid which cards go together. While the kid holds a pile
+// both hide (game.css). Reduced motion: still on the card, then still on
+// the target, fading in and out.
+function joinCarry(step, key, word) {
+    pressedAt = null;
+    carryAt = null;
+    const el = mitten();
+    const from = pileEl(step.from);
+    const face = from ? from.querySelector('.merge-card') : null;
+    const font = face && face.style && face.style.getPropertyValue ? face.style.getPropertyValue('--card-font') : '';
+    const copy = ghostCard(word || '', font, true);
+    [el, copy].forEach((x) => {
+        x.getAnimations().forEach((a) => a.cancel());
+        x.style.opacity = '0';
+        x.style.translate = '';
+    });
+    copy.style.clipPath = '';
+    const host = document.getElementById('merge-board');
+    if (!host || !from) return;
+    const dealt = [...host.querySelectorAll('.merge-pile, .merge-pile .mp-in')]
+        .flatMap((p) => p.getAnimations())
+        .filter((a) => typeof a.id === 'string' && a.id.startsWith('merge-'))
+        .map((a) => a.finished.catch(() => {}));
+    Promise.all(dealt).then(() => {
+        if (shown !== key) return;
+        const spot = joinSpot(step);
+        if (!spot) return;
+        const r = host.getBoundingClientRect();
+        carryAt = { kind: 'merge', x: r.left, y: r.top };
+        playCarry(el, copy, spot);
     });
 }
 
@@ -652,12 +777,13 @@ function menuPoint(step) {
 // nothing while it is not placed yet (it reads the target's box when it
 // comes) or the target is gone. The sorting demo's mitten and its ghost
 // card (BACKLOG B-259; the play screen pans on a short phone) move the same
-// way with the card on the rail, which the bins move with.
+// way with the card on the rail, which the bins move with; merge sorting's
+// (B-267) with the board.
 export function followCoach() {
     if (carryAt && hand && ghost && shown && shown.startsWith('demo:')) {
-        const card = cardRest(document.getElementById('sort-card'));
-        if (!card) return;
-        const shift = `${card.x - carryAt.x}px ${card.y - carryAt.y}px`;
+        const at = carryAnchor(carryAt.kind);
+        if (!at) return;
+        const shift = `${at.x - carryAt.x}px ${at.y - carryAt.y}px`;
         hand.style.translate = shift;
         ghost.style.translate = shift;
         return;
@@ -666,6 +792,19 @@ export function followCoach() {
     const at = menuPoint(menuAt.step);
     if (!at) return;
     hand.style.translate = `${at.x - menuAt.x}px ${at.y - menuAt.y}px`;
+}
+
+// Where a carrying loop's anchor is now (followCoach): the sorting card's
+// place on the rail, or merge sorting's board's top left; null when it is
+// not there.
+function carryAnchor(kind) {
+    if (kind === 'merge') {
+        const host = document.getElementById('merge-board');
+        if (!host) return null;
+        const r = host.getBoundingClientRect();
+        return { x: r.left, y: r.top };
+    }
+    return cardRest(document.getElementById('sort-card'));
 }
 
 // One loop of the menu mitten's taps (BACKLOG B-255; pure): the box's, the
@@ -716,9 +855,9 @@ export function reachOf(turn) {
 // pure): COACH.sort.turn, or, where it would reach past `left` (the safe
 // area's left edge, as over a far left bin), the least turn after it in 5
 // degree steps that keeps it in, at most COACH.sort.steep (straight down,
-// as the lab's mitten reaches from above).
-export function turnAt(x, left) {
-    const s = COACH.sort;
+// as the lab's mitten reaches from above). `s` the table's turns (merge
+// sorting's demo passes COACH.merge, BACKLOG B-267).
+export function turnAt(x, left, s = COACH.sort) {
     for (let t = s.turn; t < s.steep; t += 5) {
         if (x + reachOf(t) >= left) return t;
     }
@@ -745,7 +884,11 @@ export function turnAt(x, left) {
 // keep it in, its fingertip moves right along the ghost at the bin.
 // `reduced`:
 // still at each place, fading in and out (COACH.loop.drag).
+// Merge sorting's demo (BACKLOG B-267) gives `to` in place of `bin`: the
+// other card's box on screen ({ x, y } its centre, { w, h } its size), and
+// gets joinFrames' loop.
 export function carryFrames(spot, reduced = false) {
+    if (spot && spot.to) return joinFrames(spot, reduced);
     const s = COACH.sort;
     const d = COACH.demo;
     const { card, bin } = spot;
@@ -823,9 +966,92 @@ export function carryFrames(spot, reduced = false) {
     return { hand, ghost, duration: s.loop, at, turn };
 }
 
+// Merge sorting's demo loop (BACKLOG B-267; pure, carryFrames' with
+// `spot.to`): the mitten's keyframes (`hand`, its fingertip's place through
+// `frame`) and the ghost's (`ghost`: a translate from the card's place and
+// a scale, its opacity), and the loop's `duration`, from `spot`, measured
+// on screen: `card` the card the mitten moves and `to` the card it goes
+// onto ({ x, y } their centres, { w, h } their sizes), `left` the safe
+// area's left edge (none: no edge). `at` gives the fingertip's places: on
+// the card (`grab`) and on the ghost over the other card (`over`: the ghost
+// centred over it, COACH.merge.over px higher, lifted; under `reduced`
+// motion at its own size), the fingertip on the same spot of the ghost as
+// on the card. `turn` the mitten's turn at each (turnAt with COACH.merge),
+// turning between them as it carries; where even COACH.merge.steep would
+// not keep it in, its fingertip moves right along the card and the ghost
+// (at most to their middle). `reduced`: still on the card, fading in and out, then still on
+// the target with the ghost standing on it, fading in and out
+// (COACH.loop.drag).
+function joinFrames(spot, reduced) {
+    const s = COACH.merge;
+    const d = COACH.demo;
+    const { card, to } = spot;
+    const L = reduced ? 1 : s.lift;
+    const edge = Number.isFinite(spot.left) ? spot.left : -Infinity;
+    const yOver = to.y - s.over;
+    const fit = (x, mid) => Math.max(x, Math.min(edge - reachOf(s.steep), mid));
+    const at = {
+        grab: { x: fit(card.x - card.w / 2 + s.inset, card.x), y: card.y },
+        over: { x: fit(to.x - (L * card.w) / 2 + s.inset * L, to.x), y: yOver },
+    };
+    const move = (x, y, scale) => `translate(${px(x - card.x)}, ${px(y - card.y)}) scale(${Math.round(scale * 1000) / 1000})`;
+    const turn = { grab: turnAt(at.grab.x, edge, s), over: turnAt(at.over.x, edge, s) };
+    const t = turn.grab;
+    const u = turn.over;
+    if (reduced) {
+        const hand = [
+            { transform: frame(at.grab, t), opacity: 0, offset: 0 },
+            { transform: frame(at.grab, t), opacity: 0.95, offset: 0.15 },
+            { transform: frame(at.grab, t), opacity: 0.95, offset: 0.35 },
+            { transform: frame(at.grab, t), opacity: 0, offset: 0.5 },
+            { transform: frame(at.over, u), opacity: 0, offset: 0.5 },
+            { transform: frame(at.over, u), opacity: 0.95, offset: 0.65 },
+            { transform: frame(at.over, u), opacity: 0.95, offset: 0.85 },
+            { transform: frame(at.over, u), opacity: 0, offset: 1 },
+        ];
+        const still = move(to.x, yOver, 1);
+        const ghost = [
+            { transform: still, opacity: 0, offset: 0 },
+            { transform: still, opacity: 0, offset: 0.5 },
+            { transform: still, opacity: s.ghost, offset: 0.65 },
+            { transform: still, opacity: s.ghost, offset: 0.85 },
+            { transform: still, opacity: 0, offset: 1 },
+        ];
+        return { hand, ghost, duration: COACH.loop.drag, at, turn };
+    }
+    const T1 = s.fade;
+    const T2 = T1 + d.press;
+    const T3 = T2 + s.carry;
+    const T4 = T3 + d.release;
+    const T5 = T3 + s.drop;
+    const T6 = T5 + d.out;
+    const o = (ms) => round4(ms / s.loop);
+    const up = `translate(-${d.lift}px, -${d.lift}px)`;
+    const down = `scale(${d.scale})`;
+    const hand = [
+        { transform: frame(at.grab, t, up), opacity: 0, offset: 0 },
+        { transform: frame(at.grab, t, up), opacity: 0.95, offset: o(T1), easing: 'ease-in' },
+        { transform: frame(at.grab, t, down), opacity: 0.95, offset: o(T2), easing: 'ease-in-out' },
+        { transform: frame(at.over, u, down), opacity: 0.95, offset: o(T3), easing: 'ease-out' },
+        { transform: frame(at.over, u, up), opacity: 0.95, offset: o(T4) },
+        { transform: frame(at.over, u, up), opacity: 0.95, offset: o(T5) },
+        { transform: frame(at.over, u, up), opacity: 0, offset: o(T6) },
+        { transform: frame(at.over, u, up), opacity: 0, offset: 1 },
+    ];
+    const ghost = [
+        { transform: move(card.x, card.y, 1), opacity: 0, offset: 0 },
+        { transform: move(card.x, card.y, 1), opacity: 0, offset: o(T1), easing: 'ease-out' },
+        { transform: move(card.x, card.y, L), opacity: s.ghost, offset: o(T2), easing: 'ease-in-out' },
+        { transform: move(to.x, yOver, L), opacity: s.ghost, offset: o(T3), easing: 'ease-in' },
+        { transform: move(to.x, to.y, 1), opacity: 0, offset: o(T5) },
+        { transform: move(to.x, to.y, 1), opacity: 0, offset: 1 },
+    ];
+    return { hand, ghost, duration: s.loop, at, turn };
+}
+
 // The demo is over (its letter landed, the kid took over, the word or the
 // screen changed): the mitten fades from where it is, and so does the
-// sorting demo's ghost card (BACKLOG B-259).
+// sorting demo's or merge sorting demo's ghost card (BACKLOG B-259, B-267).
 function demoOut() {
     pressedAt = null;
     carryAt = null;
@@ -847,10 +1073,19 @@ function fadeFrom(el) {
     if (opacity > 0 && !reducedMotion()) el.animate([{ opacity }, { opacity: 0 }], { duration: COACH.demo.out });
 }
 
+// The front card's word of the pile in place `place` of the round's board
+// (merge sorting, BACKLOG B-267), or ''.
+function frontWord(state, place) {
+    const board = state.round ? state.round.board : null;
+    const pile = board && Array.isArray(board.piles) ? board.piles.find((p) => p.place === place) : null;
+    return pile && pile.cards.length ? pile.cards[pile.cards.length - 1] : '';
+}
+
 // `onTap(step)`: the demo's tap of its step (main.js onDemoTap; BACKLOG
 // B-237, B-248: the screw puzzle's bolt); the runner's mitten calls none
-// (B-241), nor do its letters mode's (B-263) and the sorting bins' (B-259).
-// The demo's step is the round's game's (demoCoach).
+// (B-241), nor do its letters mode's (B-263), the sorting bins' (B-259) and
+// merge sorting's (B-267). The demo's step is the round's game's
+// (demoCoach).
 export function renderCoach(state, onTap = () => {}) {
     // the first time on the menu screens (BACKLOG B-255): the first box,
     // the lab's bench
@@ -870,16 +1105,20 @@ export function renderCoach(state, onTap = () => {}) {
     }
     const demo = demoCoach(state);
     if (demo || (shown && shown.startsWith('demo:'))) {
-        const at = demo ? (demo.kind === 'tap' ? demo.lane : demo.kind === 'carry' ? demo.bin : demo.bolt) : null;
+        // (merge sorting's, B-267: its pair's places)
+        const joined = !!demo && demo.kind === 'carry' && demo.bin === undefined;
+        const at = demo ? (demo.kind === 'tap' ? demo.lane : joined ? `${demo.from}>${demo.to}` : demo.kind === 'carry' ? demo.bin : demo.bolt) : null;
         // a screw word's board has the round's seed (B-248), a runner word
-        // its own, a sorting word its card's id (B-259)
+        // its own, a sorting word its card's id (B-259), merge sorting's
+        // waiting turn its own (B-267)
         const { current } = state;
-        const seed = current.screw && state.round && state.round.board ? state.round.board.seed : current.sort ? current.card : current.seed;
+        const seed = current.screw && state.round && state.round.board ? state.round.board.seed : current.sort ? current.card : current.merge ? current.turn : current.seed;
         const key = demo ? `demo:${current.word}:${seed}:${demo.kind}:${at}` : null;
         if (key === shown) return;
         shown = key;
         if (!demo) demoOut();
         else if (demo.kind === 'tap') laneTap(demo, key);
+        else if (joined) joinCarry(demo, key, frontWord(state, demo.from));
         else if (demo.kind === 'carry') carry(demo, key, current.word);
         else demoStep(demo, key, onTap);
         return;

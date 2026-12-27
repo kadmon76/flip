@@ -370,7 +370,8 @@ function lift(el, scale) {
 
 // (`is-moving`, from the pick-up until the pile is back: game.css clips the
 // play screen meanwhile, so a pile dragged past the edge never widens or
-// lengthens the page; a motion-only class no script reads)
+// lengthens the page, and hides the first-time demo's mitten and ghost
+// card, BACKLOG B-267; a motion-only class no script reads)
 function slideBack(el) {
     const done = () => el.classList.remove('is-moving');
     if (reducedMotion()) {
