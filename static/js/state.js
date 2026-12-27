@@ -22,7 +22,7 @@ export const state = {
     // no word, cleared with the next word.
     tutorial: false,
     // The word showing is a new game's first-time demo (BACKLOG B-237,
-    // B-241, B-259, B-263): the first word of the player's first round of a game with a
+    // B-241, B-259, B-263, B-267): the first word of the player's first round of a game with a
     // demo (newgame.js needsDemo; its step coach.js demoCoach: the screw
     // puzzle's, screwCoach, BACKLOG B-248, the ghost mitten taps a plain
     // bolt, the word's first letter, a later letter, which goes to the
@@ -36,7 +36,10 @@ export const state = {
     // first drop or bin tap; the runner's letters mode's, lettersCoach,
     // BACKLOG B-263, each of the word's first two rows waits at the right
     // edge while the mitten taps the right letter's block, until the kid
-    // taps a lane), its first wrong pass or drop, or its first
+    // taps a lane; merge sorting's, mergeCoach, BACKLOG B-267, the mitten
+    // carries a ghost of a card onto the other card of its theme, until
+    // the kid's first join, which ends it, main.js mergeDemoOver), its
+    // first wrong pass, drop or join, or its first
     // letter to the screw puzzle's tray, free (newgame.js freeMiss). Set by main.js
     // startRound, cleared with the next word and when the round is left.
     demo: false,
@@ -297,7 +300,7 @@ export const state = {
     // The round's bulbs still lit (BACKLOG B-231, bulbs.js): set to
     // round.bulbs when a round starts (3 and the player's spare bulbs), one
     // off per wrong check on any word (none on the tutorial word, nor on a
-    // new game's demo word's first wrong tap, pass or drop, BACKLOG B-237, B-241, B-259, B-263), never
+    // new game's demo word's first wrong tap, pass, drop or join, BACKLOG B-237, B-241, B-259, B-263, B-267), never
     // refilled on a new word; the round ends after the word its last went
     // off on (revealed). The TV's bulbs are a render of it (card.js). In
     // the screw puzzle (BACKLOG B-248) the bulbs are the board's tray: its

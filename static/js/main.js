@@ -54,7 +54,10 @@
 // bulb, onBin, B-259; on the runner's letters mode the word's first
 // LETTERS.demoRows rows each wait for the kid's tap while it shows the
 // right letter's lane, onTuned and lettersNext, its first wrong pass free,
-// letterPass, B-263).
+// letterPass, B-263; on merge sorting, whose demo is the round's board, it
+// carries a ghost of a card onto the other card of its theme until the
+// kid's first join, which ends the demo and, wrong, costs no bulb, onJoin,
+// mergeDemoOver, B-267).
 // The days played (BACKLOG B-250, daily.js): a round reaching its end or
 // a boss ending (won or lost) marks today played, for the streak and the
 // day's box (state.daily). The day's box on the theme screen (BACKLOG
@@ -484,9 +487,10 @@ async function startRound({ name, dataUrl }, chosen = null) {
     if (game === 'merge' && !files) game = CLASSIC;
     recordGame(game);
     // The player's first round of a new game with a demo (BACKLOG B-237,
-    // B-241, B-259, B-263; newgame.js needsDemo: the screw puzzle, the
-    // runner, the sorting bins, the runner's letters mode): its first word
-    // is the game's demo (coach.js demoCoach).
+    // B-241, B-259, B-263, B-267; newgame.js needsDemo: the screw puzzle,
+    // the runner, the sorting bins, the runner's letters mode, merge
+    // sorting): its first word is the game's demo (coach.js demoCoach;
+    // merge sorting's is its board until the kid's first join, onJoin).
     const demo = !tutorial && needsDemo(state.newgame, game);
     // The screw puzzle's demo round (BACKLOG B-248, DECISIONS 2026-12-19)
     // serves first a word with at least 4 letters to place (screw.js
@@ -1161,15 +1165,19 @@ function ended(board) {
 // fills the last bin ends the board (`ended`). Another theme (a
 // wrong join): classic's wrong check, in the same setState: one of the
 // round's bulbs off (bulbs.js afterCheck; none on the tutorial word, never
-// a merge round), one miss for the loose card in it (the dragged one when
+// a merge round, nor on merge sorting's demo round's first join, BACKLOG
+// B-267, newgame.js freeMiss with the joins made before it), one miss for
+// the loose card in it (the dragged one when
 // both are loose; none when neither is: the bulb only), its second miss
 // his hint (merge.js hintOn: it glows with its partner pile, the robot
 // points at that one), its third, or the round's last bulb gone, the
 // reveal (merge.js revealOf: it flies onto its partner pile by itself, the
 // TV tunes in to it, its result not correct and its loose partner's right,
 // at once); the last bulb also stops the board (merge.js stop), with
-// nothing to reveal when no card was loose. Nothing while the board is not
-// in play (a full bin dragged, the board over, off the play screen).
+// nothing to reveal when no card was loose. On merge sorting's demo round
+// (BACKLOG B-267) the kid's first join, right or wrong, ends the demo in
+// the same setState (mergeDemoOver). Nothing while the board is not in play
+// (a full bin dragged, the board over, off the play screen).
 function onJoin(from, to) {
     const { round, lives } = state;
     const board = round.board;
@@ -1177,15 +1185,17 @@ function onJoin(from, to) {
     const joined = joinPiles(board, from, to);
     if (joined.kind === 'none') return;
     const joins = (board.joins || 0) + 1;
+    const free = state.tutorial || freeMiss(state.demo, board.joins || 0);
+    const over = mergeDemoOver();
     if (joined.kind === 'right') {
         const next = ended({ ...joined.board, joins, last: { kind: 'right', from, to } });
         const settled = mergeSettle({ ...round, board: next }, joined.answered, () => true);
         stopWord();
-        setState({ ...settled, ...mergeTurn(joined.answered, next, { pair: joined.answered[1] || null }) });
+        setState({ ...settled, ...mergeTurn(joined.answered, next, { pair: joined.answered[1] || null }), ...over });
         armIdle();
         return;
     }
-    const left = afterCheck(lives, false, state.tutorial);
+    const left = afterCheck(lives, false, free);
     const word = joined.missed;
     const miss = word === null ? null : missKind(joined.board.misses[word], left);
     let next = { ...joined.board, joins, last: { kind: 'wrong', from, to, missed: word } };
@@ -1200,15 +1210,25 @@ function onJoin(from, to) {
             const revealed = ended({ ...shown.board, last: { kind: 'reveal', from: own.place, to: target.place, missed: word, wrong: { from, to } } });
             const settled = mergeSettle({ ...round, board: revealed }, shown.answered, (w) => w !== word);
             stopWord();
-            setState({ lives: left, ...settled, ...mergeTurn(shown.answered, revealed, { status: 'revealed' }) });
+            setState({ lives: left, ...settled, ...mergeTurn(shown.answered, revealed, { status: 'revealed' }), ...over });
             armIdle();
             armNudge();
             return;
         }
     }
     if (miss === 'hint') next = hintOn(next, word);
-    setState({ lives: left, round: { ...round, board: next } });
+    setState({ lives: left, round: { ...round, board: next }, ...over });
     if (next.over) armNudge();
+}
+
+// Merge sorting's demo round (BACKLOG B-267): its demo is the board, not a
+// word, and holds until the kid's first join, right or wrong (coach.js
+// mergeCoach). The patch for a join: on the demo round, the demo over and
+// had for this player (newgame.js markDemo), so it never comes back; else
+// nothing.
+function mergeDemoOver() {
+    if (!state.demo) return {};
+    return { demo: false, newgame: markDemo(state.round.game) };
 }
 
 // A tap on the pile in place `place` (a card or a crate; mergeview.js): its
@@ -2227,7 +2247,8 @@ function onCrateSkip() {
 // the sorting bins (B-259: its mitten only shows the card's ghost going
 // into the right bin; the kid's own drop sorts the card), nor the runner's
 // letters mode (B-263: as the runner's, one tap would catch the letter for
-// the kid).
+// the kid), nor merge sorting (B-267: its mitten only shows a card's ghost
+// going onto the other card of its theme; the kid's own join answers them).
 const DEMO_TAPS = { screw: (step) => tap('bolt', step.bolt) };
 
 // The demo's mitten taps its step (coach.js renderCoach): the round's game
@@ -2454,7 +2475,7 @@ subscribe(renderFeedback);    // after the card render: keys off its DOM (and th
 subscribe((s) => renderTv(s, onTuned));   // after the card render: tunes in to its picture
 subscribe((s) => renderPicture(s, winSound));   // after the TV: the picture's life once it has locked (BACKLOG B-221), its win (B-222; a word's own, B-228) and the win's sounds
 subscribe(renderControls);
-subscribe((s) => renderCoach(s, onDemoTap));   // after the card, the controls and the track: the ghost mitten finds the tiles, slots and dome (and a new game's demo: its bolts, B-237; the right gate's sign, B-241, or letter block, B-263; the card and the right bin, after the card's slide, B-259; the first time, the day's box and the lab's bench, found 200 ms after their screen shows, B-255)
+subscribe((s) => renderCoach(s, onDemoTap));   // after the card, the controls and the track: the ghost mitten finds the tiles, slots and dome (and a new game's demo: its bolts, B-237; the right gate's sign, B-241, or letter block, B-263; the card and the right bin, after the card's slide, B-259; merge sorting's piles, after the deal, B-267; the first time, the day's box and the lab's bench, found 200 ms after their screen shows, B-255)
 subscribe((s) => renderRobot(s, peekLine));   // his idle peeks whisper (audio.js, B-224)
 subscribe(armPress);          // his press nudge, a while after every slot is filled (B-226)
 subscribe(armRun);            // the runner's rows: each one's pass and the next one (B-239; the letters mode's too, B-261)
@@ -2592,7 +2613,8 @@ window.addEventListener('scroll', () => renderMenuRobot(state), { passive: true,
 // So does the first time's ghost mitten on the day's box or the lab's
 // bench (coach.js followCoach, BACKLOG B-255), its tap loop running on, and
 // the sorting bins' demo mitten and its ghost card with the card on the
-// play screen, which pans on a short phone (B-259).
+// play screen, which pans on a short phone (B-259), and merge sorting's
+// with its board (B-267).
 window.addEventListener('scroll', followCoach, { passive: true, capture: true });
 
 // The picture's life (picture.js, BACKLOG B-221) and its win (B-222,

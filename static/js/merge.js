@@ -23,7 +23,8 @@
 // and never changes the one it is given (the same board comes back when
 // nothing changes). A Django test runs it through node. Its play screen is
 // BACKLOG B-265's: main.js plays it (startRound, PLAYS.merge), mergeview.js
-// draws its board and character.js reads its partner pile (partnerOf).
+// draws its board and character.js reads its partner pile (partnerOf), as
+// does coach.js for its first-time demo's pair (BACKLOG B-267).
 
 import { binThemes, SORT } from './sort.js';
 

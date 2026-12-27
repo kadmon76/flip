@@ -17,7 +17,8 @@
 // player has not had: they just unlocked), `shelfOf` (the icons on the
 // stage map's shelf), `needsDemo` and `freeMiss` (the demo word's first
 // wrong tap, pass or drop costs no bulb, bulbs.js afterCheck, as the
-// tutorial word's), and `nextGame` (BACKLOG B-244: the game that beating a stage's
+// tutorial word's; merge sorting's demo round's first wrong join, BACKLOG
+// B-267), and `nextGame` (BACKLOG B-244: the game that beating a stage's
 // boss will bring, for the small sealed crate on the next stage's bulb).
 
 import { keyOf } from './players.js';
@@ -30,9 +31,10 @@ export const KEY = 'flip.newgame.v1';
 // The games with a first-time demo on their first word (coach.js
 // demoCoach: the runner's runnerCoach, BACKLOG B-241, the screw puzzle's
 // screwCoach, B-237, the sorting bins' sortCoach, B-259, and the runner's
-// letters mode's lettersCoach, B-263), in GAMES order; a later game adds
-// its id with its own.
-export const DEMOS = ['runner', 'screw', 'sort', 'letters'];
+// letters mode's lettersCoach, B-263), or on their round's board until the
+// kid's first join (merge sorting's mergeCoach, B-267), in GAMES order; a
+// later game adds its id with its own.
+export const DEMOS = ['runner', 'screw', 'sort', 'letters', 'merge'];
 
 const EMPTY = { moments: [], demos: [] };
 
@@ -111,8 +113,10 @@ export function needsDemo(record, game) {
 // wrong tap (the runner's wrong pass, BACKLOG B-241, and its letters
 // mode's, B-263; the sorting bins' wrong drop or bin tap, B-259; the
 // screw puzzle's first letter into the tray, which then does not make the
-// word unclean, BACKLOG B-248: main.js passes the word's `trays`), the
-// word's count before it 0.
+// word unclean, BACKLOG B-248: main.js passes the word's `trays`; merge
+// sorting's demo round's first join when it is wrong, B-267: main.js
+// passes the board's joins, as `demo` holds only until the kid's first
+// join), the word's count before it 0.
 export function freeMiss(demo, misses) {
     return !!demo && !(misses > 0);
 }
@@ -173,7 +177,8 @@ export function markMoment(id) {
 }
 
 // The first-time demo of game `id` is over (main.js demoSeen: its word
-// answered, correct or revealed).
+// answered, correct or revealed; merge sorting's, BACKLOG B-267, at the
+// kid's first join, mergeDemoOver).
 export function markDemo(id) {
     return mark('demos', id);
 }

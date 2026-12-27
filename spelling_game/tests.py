@@ -1514,7 +1514,7 @@ class CharacterTests(TestCase):
             'wrong', 'wrongPeek', 'thirdMiss', 'correct', 'streak', 'roundEndGood', 'roundEnd', 'stageCleared', 'keyEarned', 'themeOpen',
             'boxReady', 'boxOpen', 'labNudge', 'stagesShown', 'speakerLocked', 'hintGiven', 'boostGiven', 'domeNudge', 'bossIn', 'bossReady', 'bossPair', 'bossFix', 'bossOops', 'bossWon', 'bossLost',
             'boltPlaced', 'trayLetter', 'traySnap', 'trayFull', 'plateFell', 'gateHint', 'binHint', 'cardIn', 'runnerBump', 'runnerLane', 'runnerDemo',
-            'sortDemo', 'letterCaught', 'mergeHint', 'boardIn'])
+            'sortDemo', 'letterCaught', 'mergeHint', 'boardIn', 'mergeDemo'])
         # the idle peek: up to his eyes, looks left, right and ahead, sinks again
         # (B-224: a whisper of pool `peek`, only while he is quiet)
         self.assertEqual(self.run_node("out(c.PEEK);"), {'wait': 1.6, 'every': 4.8, 'steps': [
@@ -1660,7 +1660,7 @@ class CharacterTests(TestCase):
             'mergeHint': [],
             # his read of merge sorting's board as it is dealt (B-266): no
             # clip, its sounds made in code by its motion (audio.js sortSound)
-            'boardIn': [],
+            'boardIn': [], 'mergeDemo': [],
         })
         self.assertEqual(self.run_node("out([c.soundsFor(['roundStart', 'picture']), c.soundsFor([])]);"), [[], []])
         self.assertEqual(self.run_node(
@@ -2008,7 +2008,10 @@ class PuppetTests(TestCase):
             'mergeHint': ['pointUp', 'pointMid', 'pointTop', 'pointAcross'],
             # merge sorting's feel (B-266): his read of the board as it is
             # dealt, his hands at rest
-            'boardIn': ['rest']})
+            'boardIn': ['rest'],
+            # merge sorting's demo (B-267): his tutorial point at the demo's
+            # target card, aimed as mergeHint's
+            'mergeDemo': ['pointUp', 'pointMid', 'pointTop', 'pointAcross']})
 
     def test_the_hands_hide_before_they_sink_and_show_after_they_rise(self):
         # BACKLOG B-210 review: going below hideHands (40) the hands vanish
@@ -10441,7 +10444,7 @@ class MomentLinesTests(TestCase):
             # his point at merge sorting's partner pile (B-265): no clip, no line
             'mergeHint': None,
             # his read of merge sorting's board as it is dealt (B-266): no clip, no line
-            'boardIn': None})
+            'boardIn': None, 'mergeDemo': None})
 
     def test_the_pools_are_the_contents_and_the_unwired_ones_are_listed_later(self):
         # every pool the table names is one of content/voice/robot-lines.json's;
@@ -10964,10 +10967,11 @@ class QuietRobotTests(TestCase):
         # and his point at the right bin in the sorting demo (B-259: no line),
         # and his glance at a letter caught in the letters mode (B-261: poses only),
         # and his point at merge sorting's partner pile (B-265: no line),
-        # and his read of merge sorting's board as it is dealt (B-266: poses only)
+        # and his read of merge sorting's board as it is dealt (B-266: poses only),
+        # and his point at the target card in merge sorting's demo (B-267: no line)
         self.assertEqual(sorted(set(moments) - set(rows)), ['binHint', 'blockPlaced', 'blockReturned', 'boardIn', 'boltPlaced', 'bossFix', 'bossIn', 'bossLost',
                                                             'bossOops', 'bossPair', 'bossReady', 'bossWon', 'boxReady', 'cardIn', 'filled', 'filledEarly',
-                                                            'gateHint', 'labNudge', 'letterCaught', 'mergeHint', 'plateFell', 'runnerBump', 'runnerDemo',
+                                                            'gateHint', 'labNudge', 'letterCaught', 'mergeDemo', 'mergeHint', 'plateFell', 'runnerBump', 'runnerDemo',
                                                             'runnerLane', 'sortDemo', 'stagesShown', 'trayFull', 'trayLetter', 'traySnap'])
 
     def test_says_line_at_fixed_draws(self):
@@ -17194,8 +17198,9 @@ class NewGameTests(TestCase):
             " [B.afterCheck(3, false, N.freeMiss(true, 0)), B.afterCheck(3, false, N.freeMiss(true, 1)), B.afterCheck(3, false, N.freeMiss(false, 0))]]);")
         key, demos, shelf_none, arriving, landed, no_record, needs, free, bulbs = res
         # the runner's demo (B-241), the screw puzzle's (B-237), the
-        # sorting bins' (B-259) and the runner's letters mode's (B-263)
-        self.assertEqual([key, demos], ['flip.newgame.v1', ['runner', 'screw', 'sort', 'letters']])
+        # sorting bins' (B-259), the runner's letters mode's (B-263) and
+        # merge sorting's (B-267)
+        self.assertEqual([key, demos], ['flip.newgame.v1', ['runner', 'screw', 'sort', 'letters', 'merge']])
         self.assertEqual(shelf_none, [{'id': 'classic', 'arriving': False}])
         self.assertEqual(arriving, [{'id': 'classic', 'arriving': False}, {'id': 'screw', 'arriving': True}])
         self.assertEqual(landed, [{'id': 'classic', 'arriving': False}, {'id': 'screw', 'arriving': False}])
@@ -19196,7 +19201,7 @@ class RunnerDemoTests(TestCase):
         self.assertIn(step['lane'], [0, 1, 2])
         self.assertEqual(nulls, [None] * 11)
         self.assertEqual(by_game, [step, True, None, None, None, None, None, None])
-        self.assertEqual(games, ['runner', 'screw', 'sort', 'letters'])
+        self.assertEqual(games, ['runner', 'screw', 'sort', 'letters', 'merge'])
         self.assertEqual([runner_fn, screw_fn], [True, True])
         self.assertEqual(numbers, {'inset': 6, 'turn': 12, 'loop': 1400})
         self.assertIsNone(tutor)
@@ -19615,9 +19620,10 @@ class RunnerDemoTests(TestCase):
         self.assertEqual(re.findall(r'^import .*$', coach, flags=re.M), ["import { free, spelled } from './screw.js';",
                                                                           "import { boxState, clean as cleanDay } from './daily.js';",
                                                                           "import { firstToBuy, clean as cleanLab } from './lab.js';",
-                                                                          "import { LETTERS } from './letterrun.js';"])
-        self.assertIn("import { coachStep, runnerCoach, sortCoach, lettersCoach } from './coach.js';", self.code('character.js'))
-        self.assertIn("export const DEMOS = ['runner', 'screw', 'sort', 'letters'];", self.code('newgame.js'))
+                                                                          "import { LETTERS } from './letterrun.js';",
+                                                                          "import { partnerOf } from './merge.js';"])
+        self.assertIn("import { coachStep, runnerCoach, sortCoach, lettersCoach, mergeCoach } from './coach.js';", self.code('character.js'))
+        self.assertIn("export const DEMOS = ['runner', 'screw', 'sort', 'letters', 'merge'];", self.code('newgame.js'))
 
 
 class ScreenFadeTests(TestCase):
@@ -27459,7 +27465,7 @@ class SortDemoTests(TestCase):
         self.assertEqual(step, {'kind': 'carry', 'bin': 'animals'})
         self.assertEqual(nulls, [None] * 11)
         self.assertEqual(by_game, [step, None, None, None, None])
-        self.assertEqual(games, ['runner', 'screw', 'sort', 'letters'])
+        self.assertEqual(games, ['runner', 'screw', 'sort', 'letters', 'merge'])
         self.assertTrue(sort_fn)
         self.assertEqual(numbers, {'inset': 14, 'turn': 30, 'steep': 90, 'fade': 300, 'carry': 900, 'drop': 300, 'loop': 2600, 'ghost': 0.6, 'lift': 1.08, 'sink': 8,
                                    'fall': 26})
@@ -28049,7 +28055,7 @@ class SortDemoTests(TestCase):
         for phrase in ('| Sort demo (sorting bins, B-259', '(Sort demo)'):
             self.assertIn(phrase, character, phrase)
         claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
-        for phrase in ("`DEMOS` (the games with a first-time demo: `['runner', 'screw', 'sort', 'letters']`", "The sorting bins' (B-259): `sortCoach(state)`",
+        for phrase in ("`DEMOS` (the games with a first-time demo: `['runner', 'screw', 'sort', 'letters', 'merge']`", "The sorting bins' (B-259): `sortCoach(state)`",
                        '`COACH.sort`', '`carryFrames`', '`turnAt`', '`reachOf`', '`COACH.shape`', 'wrong pass or drop', '`sortDemo` (B-259'):
             self.assertIn(phrase, claude, phrase)
 
@@ -29900,7 +29906,7 @@ class LettersDemoTests(TestCase):
         self.assertIn(step['lane'], [0, 1, 2])
         self.assertEqual(nulls, [None] * 11)
         self.assertEqual(gates, [None, True, None])
-        self.assertEqual(games, ['runner', 'screw', 'sort', 'letters'])
+        self.assertEqual(games, ['runner', 'screw', 'sort', 'letters', 'merge'])
         self.assertTrue(same_fn)
         self.assertEqual(rows, 2)
         self.assertIsNone(tutor)
@@ -30375,12 +30381,12 @@ class LettersDemoTests(TestCase):
         self.assertEqual(self.function('letterPass').count('demoSeen();'), 2)
         coach = self.code('coach.js')
         self.assertIn("import { LETTERS } from './letterrun.js';", coach)
-        self.assertIn('export const DEMO_STEPS = { runner: runnerCoach, screw: screwCoach, sort: sortCoach, letters: lettersCoach };', coach)
+        self.assertIn('export const DEMO_STEPS = { runner: runnerCoach, screw: screwCoach, sort: sortCoach, letters: lettersCoach, merge: mergeCoach };', coach)
         self.assertNotIn('setState', coach)
         self.assertNotIn('onTap', self.function('laneTap', 'coach.js'))
         self.assertIn("const sign = gate.querySelector('.runner-sign') || gate.querySelector('.gate-block') || gate;", self.function('laneTap', 'coach.js'))
         self.assertIn('const demo = onWord ? runnerCoach(state) || lettersCoach(state) : null;', self.code('character.js'))
-        self.assertIn("export const DEMOS = ['runner', 'screw', 'sort', 'letters'];", self.code('newgame.js'))
+        self.assertIn("export const DEMOS = ['runner', 'screw', 'sort', 'letters', 'merge'];", self.code('newgame.js'))
 
     def test_docs(self):
         design = ' '.join((self.ROOT / 'DESIGN.md').read_text().split())
@@ -30390,7 +30396,7 @@ class LettersDemoTests(TestCase):
         character = ' '.join((self.ROOT / 'CHARACTER.md').read_text().split())
         self.assertIn("the letters mode, B-263", character)
         claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
-        for phrase in ("`DEMOS` (the games with a first-time demo: `['runner', 'screw', 'sort', 'letters']`", "The runner's letters mode's (B-263): `lettersCoach(state)`",
+        for phrase in ("`DEMOS` (the games with a first-time demo: `['runner', 'screw', 'sort', 'letters', 'merge']`", "The runner's letters mode's (B-263): `lettersCoach(state)`",
                        '`DEMO_STEPS.letters`', '`demoRows` 2'):
             self.assertIn(phrase, claude, phrase)
 
@@ -30897,10 +30903,11 @@ class MergeTests(TestCase):
             'join', 'hintOn', 'revealOf', 'stop', 'mergeWord', 'mergeWait'])
         # BACKLOG B-265 wires it: main.js plays it (PLAYS.merge), mergeview.js
         # draws its board, character.js reads its partner pile for his
-        # point; the page loads it only through main.js
+        # point; coach.js reads it for its first-time demo's pair (B-267);
+        # the page loads it only through main.js
         users = sorted(p.name for p in self.JS.rglob('*.js') if p.name != 'merge.js'
                        and re.search(r'merge\.js', re.sub(r'/\*.*?\*/|//[^\n]*', '', p.read_text(), flags=re.S)))
-        self.assertEqual(users, ['character.js', 'main.js', 'mergeview.js'])
+        self.assertEqual(users, ['character.js', 'coach.js', 'main.js', 'mergeview.js'])
         html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
         self.assertNotIn('merge.js', html)
         # its games.js row (B-265)
@@ -31068,9 +31075,9 @@ class MergePlayTests(TestCase):
             " N.nextGame(waiting({ animals: first('animals', 9), food: first('food', 3) }), THEMES, 'animals', 5, had),"
             # the long stage is the theme's last: beating its boss opens no game
             " N.nextGame(prog({ animals: first('animals', 9), food: first('food', 3) }, { animals: [1, 2, 3, 4, 5, 'long'] }), THEMES, 'animals', 'long', had),"
-            # no demo for it in this item (B-266 and after)
-            " N.needsDemo({ moments: [], demos: [] }, 'merge')]);")
-        self.assertEqual(res, [[], ['merge'], [], None, 'merge', None, False])
+            # its first-time demo (B-267), once per player
+            " N.needsDemo({ moments: [], demos: [] }, 'merge'), N.needsDemo({ moments: [], demos: ['merge'] }, 'merge')]);")
+        self.assertEqual(res, [[], ['merge'], [], None, 'merge', None, True, False])
 
     # --- main.js: the round ---
 
@@ -31167,13 +31174,15 @@ class MergePlayTests(TestCase):
     WORDS = [('cat', 'animals'), ('jam', 'food'), ('dog', 'animals'), ('fig', 'food'), ('pig', 'animals')]
 
     def slot(self, body, lives=3):
-        fns = ''.join(self.function(n) for n in ('settle', 'mergeCard', 'mergeTurn', 'mergeSettle', 'ended', 'onJoin', 'onMergeCard',
-                                                 'onMergeDome', 'mergeLock', 'onTuned'))
+        fns = ''.join(self.function(n) for n in ('settle', 'mergeCard', 'mergeTurn', 'mergeSettle', 'ended', 'onJoin', 'mergeDemoOver',
+                                                 'onMergeCard', 'onMergeDome', 'mergeLock', 'onTuned'))
         return self.run_node(
             self.imp('merge.js', 'MG') + self.imp('bulbs.js', 'B') + self.imp('games.js', 'G') + self.imp('gears.js', 'W')
-            + self.imp('controls.js', 'K') + self.imp('missed.js', 'MS')
+            + self.imp('controls.js', 'K') + self.imp('missed.js', 'MS') + self.imp('newgame.js', 'N')
             + "const { join: joinPiles, hintOn, revealOf, stop: stopBoard, done: boardDone, pileAt, mergeWord, mergeWait } = MG;"
             "const { afterCheck, missKind } = B; const { resultOf } = G; const { isClean, wordGears } = W; const { domeAction } = K;"
+            # newgame.js freeMiss real; markDemo noted (`demoed`, B-267)
+            "const { freeMiss } = N; const demoed = []; const markDemo = (game) => { demoed.push(game); return { moments: [], demos: [game] }; };"
             f"const WORDS = {json.dumps([{'word': w, 'theme': t, 'image': f'{w}.png', 'audio': f'{w}.mp3'} for w, t in self.WORDS])};"
             "let tileSeq = 0; const newTileId = () => `t${++tileSeq}`;"
             "const state = { screen: 'play', theme: 'animals', tutorial: false, demo: false, tuned: false, lives: " + str(lives) + ","
@@ -31438,7 +31447,7 @@ class MergePlayTests(TestCase):
         self.assertEqual(aims, ['top', 'mid', 'top', 'up', 'across', 'up', 'up'])
         character = self.code('character.js')
         self.assertIn('merge: mergeMoments', character)
-        self.assertIn("import { partnerOf } from './merge.js';", character)
+        self.assertIn("import { partnerOf, pileAt } from './merge.js';", character)
 
     def test_his_point_aims_at_the_partner_pile(self):
         # mergeHint's poses, aimed by MERGE_AIM: from his place on the play
@@ -31450,6 +31459,25 @@ class MergePlayTests(TestCase):
         # top and the board's box are the ones measured in Chromium
         # (DECISIONS 2026-12-26, B-265); the piles' centres are mergeview.js
         # boardLayout's and pileBox's in that box.
+        sizes, variants, aims = self.partner_aims('mergeHint')
+        self.assertEqual(variants, {'up': 'pointUp', 'mid': 'pointMid', 'top': 'pointTop', 'across': 'pointAcross'})
+        # (the piles' centres the screenshots measured, DECISIONS)
+        self.assertEqual([[round(p['card']['x']), round(p['card']['y'], 1)] for p in aims['360x740']],
+                         [[100, 470.4], [260, 470.4], [100, 550.6], [260, 550.6], [260, 632.6]])
+        self.assertEqual([round(p['crate']['y'], 1) for p in aims['360x640']], [447.1, 447.1, 515.1, 515.1, 597.1])
+        for size, places in aims.items():
+            for i, kinds in enumerate(places):
+                for kind, a in kinds.items():
+                    label = (size, i, kind, a)
+                    diff = (a['toPile'] - a['finger'] + 180) % 360 - 180
+                    self.assertLessEqual(abs(diff), 15, label)
+                    self.assertLess(a['bottom'], sizes[size]['console'], label)
+                    self.assertGreaterEqual(a['left'], 0, label)
+
+    def partner_aims(self, moment):
+        """The finger of each of `moment`'s variants (its first step's
+        hands) aimed by MERGE_AIM at each place's pile, a loose card's and a
+        crate's, at 360x740 and 360x640: (sizes, variants, aims)."""
         sizes = {
             '360x740': {'hands': [26.8, 569.9, 121.2], 'console': 659.7, 'board': [14, 413.1, 332, 242.5]},
             '360x640': {'hands': [26.8, 545.4, 121.2], 'console': 635.1, 'board': [14, 413.1, 332, 218]},
@@ -31470,7 +31498,7 @@ class MergePlayTests(TestCase):
             "const rot = (v, deg) => { const a = deg * Math.PI / 180; return [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a)]; };"
             "const deg = (a) => a * 180 / Math.PI;"
             "const all = { ...C.HANDS, ...C.MENU_HANDS, ...C.BIN_HANDS };"
-            "const variants = Object.fromEntries(C.variantsOf('mergeHint').map((v) => [v.name, v.steps[0].hands]));"
+            f"const variants = Object.fromEntries(C.variantsOf('{moment}').map((v) => [v.name, v.steps[0].hands]));"
             "const aim = (name, b, tx, ty) => {"
             " const pose = all[name]; const side = pose.R.s === 'point' ? 'R' : 'L'; const p = pose[side]; const flip = side === 'L' ? -1 : 1;"
             " const ppx = b.hands[2] / C.CANVAS;"
@@ -31491,19 +31519,7 @@ class MergePlayTests(TestCase):
             "}))]);",
             pre=TenLetterFitTests.PNG_ALPHA_JS)
         variants, aims = res
-        self.assertEqual(variants, {'up': 'pointUp', 'mid': 'pointMid', 'top': 'pointTop', 'across': 'pointAcross'})
-        # (the piles' centres the screenshots measured, DECISIONS)
-        self.assertEqual([[round(p['card']['x']), round(p['card']['y'], 1)] for p in aims['360x740']],
-                         [[100, 470.4], [260, 470.4], [100, 550.6], [260, 550.6], [260, 632.6]])
-        self.assertEqual([round(p['crate']['y'], 1) for p in aims['360x640']], [447.1, 447.1, 515.1, 515.1, 597.1])
-        for size, places in aims.items():
-            for i, kinds in enumerate(places):
-                for kind, a in kinds.items():
-                    label = (size, i, kind, a)
-                    diff = (a['toPile'] - a['finger'] + 180) % 360 - 180
-                    self.assertLessEqual(abs(diff), 15, label)
-                    self.assertLess(a['bottom'], sizes[size]['console'], label)
-                    self.assertGreaterEqual(a['left'], 0, label)
+        return sizes, variants, aims
 
     # --- mergeview.js: the pure part ---
 
@@ -32352,4 +32368,675 @@ class MergeFeelTests(TestCase):
         claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
         for phrase in ('daybox.js, sortview.js, mergeview.js and mergefx.js key on them', '`copyLook(prev, now, pile)`',
                        'a red that the transition ended is dropped from the copy, so no stale cue shows during the motion (B-266).'):
+            self.assertIn(phrase, claude, phrase)
+
+
+class MergeDemoTests(TestCase):
+    """Merge sorting's first time (BACKLOG B-267, M8e; PROGRESSION.md
+    "Games"): its first-time demo, through node: coach.js's step
+    (mergeCoach: the two cards of the theme with two on the board, while the
+    demo round's board has no join yet) and DEMO_STEPS.merge; its loop's
+    keyframes (carryFrames with `to`) and the mitten's pixels inside the
+    safe area for every pair of places; the mitten with its ghost card on a
+    stand-in DOM (it waits for the deal, carries the ghost onto the other
+    card on a loop, calls nothing, follows a scroll, goes at the kid's first
+    join; reduced motion still at each place); main.js's demo round (its
+    first wrong join costs no bulb, its first join, right or wrong, ends the
+    demo); once per player (newgame.js DEMOS, main.js startRound); the
+    robot's point at the target card (character.js mergeDemo, twice in a row
+    on a new target, his finger placed); its new-game moment (the merge
+    crate once, after the stage 5 boss's part, only once it can play; the
+    sealed crate on the long station's bulb while that boss waits); the
+    shelf of six; the CSS, the wiring and the docs."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    JS = ROOT / 'static' / 'js'
+
+    code = MergePlayTests.code
+    function = MergePlayTests.function
+    run_node = MergePlayTests.run_node
+    imp = MergePlayTests.imp
+    themes = SortPlayTests.themes
+    files = SortPlayTests.files
+    PROG = SortPlayTests.PROG
+    WORDS = MergePlayTests.WORDS
+    slot = MergePlayTests.slot
+    partner_aims = MergePlayTests.partner_aims
+
+    STORE = ("const store = new Map(); globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null),"
+             " setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };")
+
+    # --- coach.js: the demo's step ---
+
+    def test_the_demo_step_carries_a_card_onto_the_other_card_of_its_theme(self):
+        res = self.run_node(
+            self.imp('coach.js', 'K') + self.imp('merge.js', 'MG')
+            + f"const WORDS = {json.dumps([{'word': w, 'theme': t} for w, t in self.WORDS])};"
+            "let seed = 5; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };"
+            "const shuffle = (a) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };"
+            "const st = (board, o = {}) => ({ screen: 'play', demo: true, tutorial: false, current: MG.mergeWait(() => 't1'),"
+            " round: { game: 'merge', index: 0, board: { ...board, joins: 0, last: null } }, ...o });"
+            "let bad = 0; const pairs = new Set();"
+            "for (let k = 0; k < 50; k++) { const words = shuffle(WORDS); const board = MG.makeBoard(words); const step = K.mergeCoach(st(board));"
+            " const food = words.map((w, i) => (w.theme === 'food' ? i : -1)).filter((i) => i >= 0);"
+            " const partner = MG.partnerOf(board, words[food[1]].word);"
+            " if (!step || step.kind !== 'carry' || step.from !== food[1] || step.to !== food[0] || partner.place !== step.to || Object.keys(step).length !== 3) bad++;"
+            " pairs.add(`${step.from}>${step.to}`); }"
+            "const board = { ...MG.makeBoard(WORDS), joins: 0, last: null }; const base = st(board);"
+            "const step = K.mergeCoach(base);"
+            "const joined = MG.join(board, 3, 1).board;"
+            "const nulls = [K.mergeCoach(null), K.mergeCoach({ ...base, demo: false }), K.mergeCoach({ ...base, screen: 'round-end' }),"
+            " K.mergeCoach({ ...base, current: { word: 'cat', placed: [] } }), K.mergeCoach({ ...base, round: { ...base.round, board: null } }),"
+            " K.mergeCoach({ ...base, round: { ...base.round, board: { ...board, joins: 1 } } }),"
+            " K.mergeCoach({ ...base, round: { ...base.round, board: { ...board, over: true } } }),"
+            " K.mergeCoach({ ...base, round: { ...base.round, board: { ...joined, joins: 0 } } }),"
+            " K.mergeCoach({ ...base, round: { ...base.round, board: { ...board, answered: ['cat'] } } }),"
+            " K.mergeCoach({ ...base, round: { ...base.round, board: { ...board, piles: board.piles.map((p) => ({ ...p, theme: 'animals' + p.place })) } } }),"
+            " K.mergeCoach({ ...base, round: { game: 'merge', index: 0 } })];"
+            "out([bad, [...pairs].sort(), step, nulls, K.DEMO_STEPS.merge === K.mergeCoach, Object.keys(K.DEMO_STEPS), K.demoCoach(base),"
+            " K.demoCoach({ ...base, round: { ...base.round, game: 'classic' } }), K.COACH.merge]);")
+        bad, pairs, step, nulls, same_fn, games, by_game, classic, numbers = res
+        # every board: the two food cards (the theme with two), the later one
+        # carried onto the earlier, merge.js partnerOf's pile
+        self.assertEqual(bad, 0)
+        self.assertGreater(len(pairs), 4)
+        self.assertTrue(all(int(p[-1]) < 4 for p in pairs))       # the target never the bottom right
+        self.assertEqual(step, {'kind': 'carry', 'from': 3, 'to': 1})
+        self.assertEqual(nulls, [None] * 11)
+        self.assertTrue(same_fn)
+        self.assertEqual(games, ['runner', 'screw', 'sort', 'letters', 'merge'])
+        self.assertEqual([by_game, classic], [step, None])
+        self.assertEqual(numbers, {'inset': 14, 'turn': 30, 'steep': 90, 'fade': 300, 'carry': 900, 'drop': 300, 'loop': 2600, 'ghost': 0.6,
+                                   'lift': 1.08, 'over': 28})
+
+    # --- coach.js: the loop's keyframes ---
+
+    def test_the_loop_carries_the_ghost_onto_the_other_card(self):
+        res = self.run_node(
+            self.imp('coach.js', 'K')
+            + "const spot = { card: { x: 260, y: 550.6, w: 148, h: 46 }, to: { x: 260, y: 470.4, w: 148, h: 46 }, left: 18 };"
+            "const p = K.carryFrames(spot); const r = K.carryFrames(spot, true);"
+            "const left = K.carryFrames({ card: { x: 100, y: 550.6, w: 148, h: 46 }, to: { x: 100, y: 470.4, w: 148, h: 46 }, left: 18 });"
+            "const sort = K.carryFrames({ card: { x: 180, y: 378, w: 120, h: 46 }, bin: { x: 220, lip: 520, inside: 60 }, left: 18 });"
+            "out([p.duration, p.hand.map((f) => [f.offset, f.opacity, f.easing || null]), p.ghost.map((f) => [f.offset, f.transform, f.opacity, f.easing || null]),"
+            " p.at, p.turn, r.duration, r.hand.map((f) => [f.offset, f.opacity]), r.ghost.map((f) => [f.offset, f.transform, f.opacity]), r.at, r.turn,"
+            " left.at, left.turn, 'clipPath' in p.ghost[3], 'bin' in sort.at || 'in' in sort.at]);")
+        (duration, hand, ghost, at, turn, r_duration, r_hand, r_ghost, r_at, r_turn, l_at, l_turn, clipped, sort_kept) = res
+        self.assertEqual(duration, 2600)
+        # the mitten: fades in on the card (300 ms), presses (170), carries
+        # (900, ease-in-out), lets go (160) as the ghost settles (300), fades
+        # (260), rests
+        self.assertEqual(hand, [[0, 0, None], [0.1154, 0.95, 'ease-in'], [0.1808, 0.95, 'ease-in-out'], [0.5269, 0.95, 'ease-out'],
+                                [0.5885, 0.95, None], [0.6423, 0.95, None], [0.7423, 0, None], [1, 0, None]])
+        # the ghost: the card at 0.6, lifted to 1.08 as it is pressed, carried
+        # to 28 px over the other card (its word clear of the card's), settling onto it as it fades
+        self.assertEqual(ghost, [[0, 'translate(0px, 0px) scale(1)', 0, None], [0.1154, 'translate(0px, 0px) scale(1)', 0, 'ease-out'],
+                                 [0.1808, 'translate(0px, 0px) scale(1.08)', 0.6, 'ease-in-out'],
+                                 [0.5269, 'translate(0px, -108.2px) scale(1.08)', 0.6, 'ease-in'],
+                                 [0.6423, 'translate(0px, -80.2px) scale(1)', 0, None], [1, 'translate(0px, -80.2px) scale(1)', 0, None]])
+        # the fingertip 14 px inside the card's left end, then on the same
+        # spot of the lifted ghost; 30 degrees where it fits
+        self.assertEqual(at, {'grab': {'x': 200, 'y': 550.6}, 'over': {'x': 195.2, 'y': 442.4}})
+        self.assertEqual(turn, {'grab': 30, 'over': 30})
+        # reduced motion: still on the card, then still on the target with
+        # the ghost standing 28 px over it at its size, 2200 ms
+        self.assertEqual(r_duration, 2200)
+        self.assertEqual(r_hand, [[0, 0], [0.15, 0.95], [0.35, 0.95], [0.5, 0], [0.5, 0], [0.65, 0.95], [0.85, 0.95], [1, 0]])
+        self.assertEqual(r_ghost, [[0, 'translate(0px, -108.2px) scale(1)', 0], [0.5, 'translate(0px, -108.2px) scale(1)', 0],
+                                   [0.65, 'translate(0px, -108.2px) scale(1)', 0.6], [0.85, 'translate(0px, -108.2px) scale(1)', 0.6],
+                                   [1, 'translate(0px, -108.2px) scale(1)', 0]])
+        self.assertEqual([r_at['over'], r_turn], [{'x': 200, 'y': 442.4}, {'grab': 30, 'over': 30}])
+        # the left column: straight down, the fingertip moved right along the
+        # card and the ghost to keep the mitten inside the safe area
+        self.assertEqual([l_at, l_turn], [{'grab': {'x': 41, 'y': 550.6}, 'over': {'x': 41, 'y': 442.4}}, {'grab': 90, 'over': 90}])
+        # no clip (it lands on a card, not in a bin); the sorting demo's own loop as before
+        self.assertEqual([clipped, sort_kept], [False, True])
+
+    def test_the_mitten_stays_inside_the_safe_area_for_every_pair(self):
+        # The mitten's visible pixels (read from hand-point.png itself, as
+        # SortDemoTests') placed by each keyframe of the loop and at 10 steps
+        # between them, for every pair of places the demo can carry (the
+        # later onto the earlier), at 360x740 and 360x640, with and without
+        # reduced motion: none left of the safe area's left edge (18 px) nor
+        # right of the right one. The board's box is the one measured in
+        # Chromium (DECISIONS 2026-12-26, B-265); the cards' boxes mergeview.js
+        # boardLayout's, pileBox's and pileSpot's in it.
+        boards = {'360x740': [14, 413.1, 332, 242.5], '360x640': [14, 413.1, 332, 218]}
+        res = self.run_node(
+            self.imp('coach.js', 'K') + self.imp('mergeview.js', 'V')
+            + f"const A = alphaOf({json.dumps(str(self.ROOT / 'static' / 'images' / 'ui' / 'robot' / 'hand-point.png'))});"
+            f"const BOARDS = {json.dumps(boards)};"
+            "const W = K.COACH.width, H = W * A.h / A.w, k = W / A.w, T = K.COACH.tip;"
+            "const pts = []; for (let y = 0; y < A.h; y += 2) for (let x = 0; x < A.w; x += 2) if (A.at(x, y) > 60) pts.push([x * k - W * T[0], y * k - H * T[1]]);"
+            "const parse = (tf) => { const m = /translate\\(([-\\d.]+)px, ([-\\d.]+)px\\) rotate\\(([-\\d.]+)deg\\) ?(.*)$/.exec(tf);"
+            " const extra = m[4].trim(); const lift = /translate/.test(extra) ? -K.COACH.demo.lift : 0; const sc = /scale\\(([\\d.]+)\\)/.exec(extra);"
+            " return { x: Number(m[1]) + W * T[0], y: Number(m[2]) + H * T[1], turn: Number(m[3]), lift, scale: sc ? Number(sc[1]) : 1 }; };"
+            "const span = (f) => { const a = f.turn * Math.PI / 180; let lo = Infinity, hi = -Infinity;"
+            " for (const [px, py] of pts) { const x = (px + f.lift) * f.scale, y = (py + f.lift) * f.scale; const X = f.x + x * Math.cos(a) - y * Math.sin(a); lo = Math.min(lo, X); hi = Math.max(hi, X); }"
+            " return [lo, hi]; };"
+            "const mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, turn: a.turn + (b.turn - a.turn) * t, lift: a.lift + (b.lift - a.lift) * t, scale: a.scale + (b.scale - a.scale) * t });"
+            "const spans = []; const turns = {};"
+            "for (const [size, [bx, by, bw, bh]] of Object.entries(BOARDS)) { const lay = V.boardLayout(bw, bh);"
+            " const box = V.pileBox({ cards: ['cat'], full: false }, lay);"
+            " const cards = lay.places.map((place) => { const s = V.pileSpot(box, place); return { x: bx + s.left + box.width / 2, y: by + s.top + box.height / 2, w: box.width, h: box.height }; });"
+            " for (let to = 0; to < 5; to++) for (let from = to + 1; from < 5; from++) for (const reduced of [false, true]) {"
+            "  const p = K.carryFrames({ card: cards[from], to: cards[to], left: 18 }, reduced);"
+            "  const fs = p.hand.map((f) => parse(f.transform)); let lo = Infinity, hi = -Infinity;"
+            "  for (let j = 0; j < fs.length; j++) for (let s = 0; s <= (j + 1 < fs.length ? 9 : 0); s++) { const [a, c] = span(s ? mix(fs[j], fs[j + 1], s / 10) : fs[j]); lo = Math.min(lo, a); hi = Math.max(hi, c); }"
+            "  spans.push([size, from, to, reduced, Math.round(lo * 10) / 10, Math.round(hi * 10) / 10]);"
+            "  if (!reduced) turns[`${size} ${from}>${to}`] = p.turn; } }"
+            "out([spans, turns]);",
+            pre=TenLetterFitTests.PNG_ALPHA_JS)
+        spans, turns = res
+        self.assertEqual(len(spans), 2 * 10 * 2)
+        for size, frm, to, reduced, lo, hi in spans:
+            label = (size, frm, to, reduced, lo, hi)
+            self.assertGreaterEqual(lo, 18, label)
+            self.assertLessEqual(hi, 360 - 18, label)
+        # 30 degrees on the right column; straight down over the left one
+        # (places 0 and 2), at both sizes
+        for key, t in turns.items():
+            frm, to = (int(v) for v in key.split(' ')[1].split('>'))
+            self.assertEqual(t, {'grab': 90 if frm % 2 == 0 and frm < 4 else 30, 'over': 90 if to % 2 == 0 else 30}, key)
+
+    # --- coach.js: the mitten and the ghost card, with a stand-in DOM ---
+
+    DOM = """
+        const made = [];
+        const match1 = (el, part) => {
+            const id = /#([\\w-]+)/.exec(part); if (id && el.id !== id[1]) return false;
+            for (const c of part.replace(/\\[[^\\]]*\\]/g, '').match(/\\.[\\w-]+/g) || []) if (!el.className.split(' ').includes(c.slice(1))) return false;
+            for (const [, k, v] of part.matchAll(/\\[([\\w-]+)="([^"]*)"\\]/g)) if (el.attrs[k] !== v) return false;
+            return true;
+        };
+        const match = (el, sel) => sel.split(',').some((one) => {
+            const parts = one.trim().split(/\\s+/);
+            if (!match1(el, parts.pop())) return false;
+            let p = el.parentElement;
+            while (parts.length && p) { if (match1(p, parts[parts.length - 1])) parts.pop(); p = p.parentElement; }
+            return !parts.length;
+        });
+        const styleOf = () => ({ setProperty(k, v) { this[k] = String(v); }, getPropertyValue(k) { return this[k] || ''; } });
+        class El {
+            constructor(name, cls = '', attrs = {}) {
+                this.name = name; this.className = cls; this.attrs = { ...attrs }; this.children = []; this.parentElement = null; this.anims = [];
+                this.id = ''; this.rect = { left: 0, top: 0, width: 10, height: 10 }; this.style = styleOf(); this.textContent = ''; this.hidden = false;
+            }
+            appendChild(c) { c.parentElement = this; this.children.push(c); return c; }
+            setAttribute(k, v) { this.attrs[k] = String(v); }
+            getBoundingClientRect() { const r = this.rect; return { ...r, right: r.left + r.width, bottom: r.top + r.height }; }
+            animate(frames, opts = {}) {
+                const a = { el: this, frames, opts, id: opts.id || '', cancelled: false };
+                let fail;
+                a.finished = new Promise((res, rej) => { a.done = () => { a.over = true; res(); }; fail = rej; });
+                a.finished.catch(() => {});
+                a.cancel = () => { if (!a.cancelled && !a.over) { a.cancelled = true; fail(new Error('cancelled')); } };
+                this.anims.push(a); made.push(a); return a;
+            }
+            getAnimations() { return this.anims.filter((a) => !a.cancelled && !a.over); }
+            closest(sel) { let e = this; while (e) { if (match1(e, sel)) return e; e = e.parentElement; } return null; }
+            all() { return [this, ...this.children.flatMap((c) => c.all())]; }
+            querySelectorAll(sel) { return this.all().slice(1).filter((el) => match(el, sel)); }
+            querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+        }
+        const make = (name, cls, parent, o = {}) => { const el = new El(name, cls, o.attrs); if (o.id) el.id = o.id; if (o.rect) el.rect = o.rect; if (parent) parent.appendChild(el); return el; };
+        const root = make('root', '');
+        const body = make('body', '', root);
+        const screen = make('screen', 'screen', body, { id: 'screen-play' });
+        const host = make('board', 'merge-board', screen, { id: 'merge-board', rect: { left: 14, top: 413.1, width: 332, height: 242.5 } });
+        // the five loose cards' boxes at 360x740 (mergeview.js's places)
+        const CENTRES = [[100, 470.4], [260, 470.4], [100, 550.6], [260, 550.6], [260, 632.6]];
+        const piles = CENTRES.map(([x, y], i) => make('pile' + i, 'merge-pile', host, { attrs: { 'data-place': String(i), 'data-pile': 'p' + i },
+            rect: { left: x - 74, top: y - 23, width: 148, height: 46 } }));
+        const inners = piles.map((p, i) => make('in' + i, 'mp-in', p));
+        const faces = inners.map((n, i) => { const f = make('card' + i, 'merge-card sort-sign', n); f.style.setProperty('--card-font', '24px'); return f; });
+        const boxOf = (el) => { const r = el.rect; return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; };
+        globalThis.document = {
+            body,
+            documentElement: root,
+            querySelector: (sel) => root.querySelector(sel),
+            querySelectorAll: (sel) => root.querySelectorAll(sel),
+            getElementById: (id) => root.all().find((el) => el.id === id) || null,
+            createElement: (tag) => new El(tag),
+        };
+        globalThis.getComputedStyle = (el) => ({ transform: el.style.transform || 'none', opacity: el.style.opacity || '0', clipPath: el.style.clipPath || 'none',
+            getPropertyValue: (k) => (el === root && k === '--safe-side' ? ' 18px' : '') });
+        let reduced = false;
+        globalThis.matchMedia = () => ({ matches: reduced });
+        const K = await import('COACH');
+        const MG = await import('MERGE');
+        const hand = () => root.querySelector('.coach-hand');
+        const ghost = () => root.querySelector('.coach-card');
+        const live = (el) => (el ? el.getAnimations() : []);
+        const flush = async () => { for (let i = 0; i < 8; i++) await null; };
+        const taps = []; const onTap = (step) => taps.push(step);
+        const WORDS = [['cat', 'animals'], ['jam', 'food'], ['dog', 'animals'], ['fig', 'food'], ['pig', 'animals']].map(([word, theme]) => ({ word, theme }));
+        const BOARD = { ...MG.makeBoard(WORDS), joins: 0, last: null };
+        const WAIT = MG.mergeWait(() => 't1');
+        const st = (o = {}) => ({ screen: 'play', demo: true, tutorial: false, tuned: false, pressed: null, round: { game: 'merge', index: 0, board: BOARD }, current: WAIT, ...o });
+        // the spot carryFrames gets from this DOM: fig's card (place 3) onto
+        // jam's (place 1), and the safe area's left edge
+        const SPOT = { card: boxOf(piles[3]), to: boxOf(piles[1]), left: 18 };
+    """
+
+    def dom(self, body):
+        return self.run_node(self.DOM.replace('COACH', (self.JS / 'coach.js').as_uri()).replace('MERGE', (self.JS / 'merge.js').as_uri()) + body)
+
+    def test_the_mitten_carries_the_ghost_onto_the_other_card_on_a_loop_and_calls_nothing(self):
+        res = self.dom(
+            # the deal (mergefx.js's 'merge-deal' on the piles and their inner
+            # layers); a loop of its own is not waited for
+            "const deal = [...piles, ...inners].map((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], { id: 'merge-deal', duration: 400 }));"
+            "piles[0].animate([{ opacity: 1 }], { duration: 1000, iterations: Infinity }); made.length = 0;"
+            "K.renderCoach(st(), onTap); await flush();"
+            "const before = [made.length, hand().style.opacity, ghost().style.opacity, ghost().textContent, ghost().style['--card-font'], ghost().className];"
+            # dealt but one: still waiting; then all dealt: the loop
+            "deal.slice(1).forEach((a) => a.done()); await flush(); const half = made.length;"
+            "deal[0].done(); await flush();"
+            "const loop = made.splice(0).map((a) => [a.el.className, a.opts.duration, String(a.opts.iterations)]);"
+            "const frames = [JSON.stringify(hand().anims.at(-1).frames) === JSON.stringify(K.carryFrames(SPOT).hand),"
+            " JSON.stringify(ghost().anims.at(-1).frames) === JSON.stringify(K.carryFrames(SPOT).ghost), K.carryFrames(SPOT).turn];"
+            "const placed = [ghost().style.left, ghost().style.top, ghost().style.width, ghost().style.clipPath, hand().style.transform === K.carryFrames(SPOT).hand[0].transform];"
+            # a re-render in the same step: nothing new
+            "K.renderCoach(st(), onTap); K.renderCoach(st({ speaking: true }), onTap); await flush(); const again = made.length;"
+            # the page pans 75 px (360x640): both move with the board, the loop runs on
+            "for (const el of [host, ...piles]) el.rect = { ...el.rect, top: el.rect.top - 75 };"
+            "K.followCoach(); const panned = [hand().style.translate, ghost().style.translate, made.length, live(hand()).length];"
+            "for (const el of [host, ...piles]) el.rect = { ...el.rect, top: el.rect.top + 75 }; K.followCoach();"
+            # the kid's first join, wrong (cat onto jam): the demo over, both fade from where they are
+            "hand().style.opacity = '0.95'; ghost().style.opacity = '0.6';"
+            "const wrong = { ...MG.join(BOARD, 0, 1).board, joins: 1, last: { kind: 'wrong', from: 0, to: 1, missed: 'cat' } };"
+            "K.renderCoach(st({ demo: false, lives: 3, round: { game: 'merge', index: 0, board: wrong } }), onTap); await flush();"
+            "const out1 = [made.splice(0).map((a) => [a.el.className, a.opts.duration, a.frames.map((f) => f.opacity)]), live(hand()).length, live(ghost()).length,"
+            " hand().style.opacity, ghost().style.opacity];"
+            "K.renderCoach(st({ demo: false, round: { game: 'merge', index: 0, board: wrong } }), onTap); await flush(); const after = made.length;"
+            "K.followCoach(); const still = ghost().style.translate;"
+            "out([before, half, loop, frames, placed, again, panned, out1, after, still, taps]);")
+        before, half, loop, frames, placed, again, panned, out1, after, still, taps = res
+        # nothing shows until the cards are dealt; the ghost is the card's
+        # sign with its word at its font, a merge card's padding
+        self.assertEqual(before, [0, '0', '0', 'fig', '24px', 'sort-sign coach-card is-merge'])
+        self.assertEqual(half, 0)
+        # then the loop, both on it, 2600 ms, over and over
+        self.assertEqual(loop, [['coach-hand', 2600, 'Infinity'], ['sort-sign coach-card is-merge', 2600, 'Infinity']])
+        self.assertEqual(frames, [True, True, {'grab': 30, 'over': 30}])
+        # the ghost lies on fig's card (its box), unclipped; the mitten at its first frame
+        self.assertEqual(placed, ['186.0px', '527.6px', '148.0px', '', True])
+        self.assertEqual(again, 0)
+        self.assertEqual(panned, ['0px -75px', '0px -75px', 0, 1])
+        # the demo over: each fades from where it is (260 ms)
+        self.assertEqual(out1, [[['sort-sign coach-card is-merge', 260, [0.6, 0]], ['coach-hand', 260, [0.95, 0]]], 1, 1, '0', '0'])
+        self.assertEqual(after, 0)
+        self.assertEqual(still, '0px 0px')
+        # its moves are only shown: nothing is joined for the kid
+        self.assertEqual(taps, [])
+
+    def test_a_right_join_or_the_screen_left_ends_it_and_a_resize_places_it_again(self):
+        res = self.dom(
+            "K.renderCoach(st(), onTap); await flush(); const first = made.length;"
+            "K.resetCoach(); K.renderCoach(st(), onTap); await flush(); const resized = [made.length, live(hand()).length, live(ghost()).length];"
+            "hand().style.opacity = '0.95';"
+            # the kid's first join, right (fig onto jam)
+            "const right = { ...MG.join(BOARD, 3, 1).board, joins: 1, last: { kind: 'right', from: 3, to: 1 } };"
+            "K.renderCoach(st({ demo: false, round: { game: 'merge', index: 2, board: right }, current: MG.mergeWord({ word: 'fig' }, 'food', () => 't2', { pair: 'jam' }) }), onTap); await flush();"
+            "const joined = [live(hand()).length, made.at(-1).frames.map((f) => f.opacity)];"
+            # a new demo round, then the screen left
+            "K.renderCoach(st({ current: MG.mergeWait(() => 't9') }), onTap); await flush(); hand().style.opacity = '0.95';"
+            "K.renderCoach(st({ screen: 'round-end', current: MG.mergeWait(() => 't9') }), onTap); await flush();"
+            "const left = [live(hand()).length, live(ghost()).length];"
+            "made.length = 0; K.renderCoach(st({ demo: false, current: MG.mergeWait(() => 't10') }), onTap); await flush();"
+            "out([first, resized, joined, left, made.length, taps]);")
+        first, resized, joined, left, none, taps = res
+        self.assertEqual(first, 2)
+        self.assertEqual(resized, [4, 1, 1])
+        self.assertEqual(joined, [1, [0.95, 0]])
+        self.assertEqual(left, [1, 0])
+        self.assertEqual([none, taps], [0, []])
+
+    def test_reduced_motion_still_on_the_card_then_still_on_the_target(self):
+        res = self.dom(
+            "reduced = true; const fade = piles[2].animate([{ opacity: 0 }, { opacity: 1 }], { id: 'merge-fadeIn', duration: 200 });"
+            "K.renderCoach(st(), onTap); await flush(); const before = made.length - 1; fade.done(); await flush();"
+            "out([before, made.slice(1).map((a) => [a.el.className, a.opts.duration, String(a.opts.iterations)]),"
+            " JSON.stringify(hand().anims.at(-1).frames) === JSON.stringify(K.carryFrames(SPOT, true).hand),"
+            " JSON.stringify(ghost().anims.at(-1).frames) === JSON.stringify(K.carryFrames(SPOT, true).ghost), taps]);")
+        before, anims, hand_ok, ghost_ok, taps = res
+        self.assertEqual(before, 0)
+        self.assertEqual(anims, [['coach-hand', 2200, 'Infinity'], ['sort-sign coach-card is-merge', 2200, 'Infinity']])
+        self.assertEqual([hand_ok, ghost_ok, taps], [True, True, []])
+
+    def test_the_sorting_demos_ghost_keeps_its_own_look_after_a_merge_demo(self):
+        # one ghost card on <body> for both demos: the sorting demo's has no
+        # merge padding
+        res = self.dom(
+            "K.renderCoach(st(), onTap); await flush(); const merge = ghost().className;"
+            "const card = make('sortcard', 'sort-card sort-sign', screen, { id: 'sort-card', rect: { left: 120, top: 355, width: 120, height: 46 } });"
+            "const bins = make('bins', 'sort-bins', screen, { id: 'sort-bins' });"
+            "const col = make('col', 'sort-col', bins, { attrs: { 'data-bin': 'animals' } }); make('in', 'bin-cards', make('bin', 'sort-bin', col), { rect: { left: 60, top: 506, width: 60, height: 14 } });"
+            "K.renderCoach({ screen: 'play', demo: true, round: { game: 'sort', index: 0 }, current: { word: 'cat', card: 'c1', status: 'playing', placed: [], tray: [], sort: true,"
+            " theme: 'animals', bins: ['animals', 'food'], bin: null, held: true, hint: false, tried: [], misses: 0 } }, onTap); await flush();"
+            "out([merge, ghost().className, root.querySelectorAll('.coach-card').length]);")
+        self.assertEqual(res, ['sort-sign coach-card is-merge', 'sort-sign coach-card', 1])
+
+    # --- main.js: the demo round ---
+
+    def test_the_first_wrong_join_costs_no_bulb_and_the_first_join_ends_the_demo(self):
+        res = self.slot(
+            f"const CO = await import('{(self.JS / 'coach.js').as_uri()}');"
+            "const pick = () => [state.lives, state.demo, demoed.slice(), state.round.board.joins, CO.mergeCoach(state)];"
+            "const fresh = (demo) => { Object.assign(state, { lives: 3, demo, current: mergeWait(newTileId),"
+            " round: { ...state.round, index: 0, results: [], board: { ...MG.makeBoard(WORDS), joins: 0, last: null } } }); demoed.length = 0; };"
+            "fresh(true); const waiting = pick();"
+            # cat onto jam: wrong, free; again: a bulb, his hint (cat's second miss)
+            "onJoin(0, 1); const first = [pick(), state.round.board.misses.cat, state.newgame];"
+            "onJoin(0, 1); const second = [pick(), state.round.board.misses.cat, state.round.board.hint];"
+            # a demo round whose first join is right (fig onto jam): the demo over too, no bulb
+            "fresh(true); onJoin(3, 1); const right = [pick(), state.round.results.map((r) => r.word), state.current.word];"
+            # a round that is no demo: its first wrong join costs a bulb
+            "fresh(false); onJoin(0, 1); const plain = pick();"
+            # the tutorial word's free check still holds (never a merge round)
+            "fresh(false); state.tutorial = true; onJoin(0, 1); const tutor = state.lives; state.tutorial = false;"
+            "out([waiting, first, second, right, plain, tutor]);")
+        waiting, first, second, right, plain, tutor = res
+        # (bulbs, demo, demos had, joins, the mitten's step)
+        self.assertEqual(waiting, [3, True, [], 0, {'kind': 'carry', 'from': 3, 'to': 1}])
+        self.assertEqual(first, [[3, False, ['merge'], 1, None], 1, {'moments': [], 'demos': ['merge']}])
+        self.assertEqual(second, [[2, False, ['merge'], 2, None], 2, 'cat'])
+        self.assertEqual(right, [[3, False, ['merge'], 1, None], ['fig', 'jam'], 'fig'])
+        self.assertEqual(plain, [2, False, [], 1, None])
+        self.assertEqual(tutor, 3)
+
+    # --- once per player ---
+
+    def test_once_per_player(self):
+        data, wins = self.files()
+        fns = ''.join(self.function(n) for n in ('sortFiles', 'startRound'))
+        res = self.run_node(
+            self.imp('sort.js', 'S') + self.imp('merge.js', 'MG') + self.imp('games.js', 'G') + self.imp('newgame.js', 'N') + self.imp('players.js', 'P')
+            + f"const THEMES = {json.dumps(self.themes(urls=True))};"
+            f"const DATA = {json.dumps(data)}; const WINS = {json.dumps(wins)};"
+            + self.PROG +
+            "const { sortRound, mergeData, mergeWins } = S; const { mergeRound, makeBoard: mergeBoard, mergeWait } = MG; const { needsDemo } = N;"
+            "globalThis.fetch = (url) => Promise.resolve({ json: () => JSON.parse(JSON.stringify(DATA[url])) });"
+            "const loadWins = (url) => Promise.resolve(WINS[url] ? JSON.parse(JSON.stringify(WINS[url])) : null);"
+            "P.add('fox');"
+            "const state = { screen: 'stages', theme: 'animals', startingRound: false, roundsStarted: 0, round: null, themes: THEMES,"
+            " progress: prog({ animals: first('animals', 5), food: first('food', 3) }), newgame: N.load() };"
+            "const setState = (p) => Object.assign(state, p);"
+            "const progressFor = (name) => state.progress[name] || { solved: [], cleared: [] }; const currentStage = () => 'long';"
+            "const missedWords = () => []; const ROUND_SIZE = 5; let tutor = false; const needsTutorial = () => tutor;"
+            "const pickRound = (data, size) => Object.keys(data).slice(0, size);"
+            "let tileSeq = 0; const newTileId = () => `t${++tileSeq}`;"
+            "const stopWord = () => {}; const armIdle = () => {}; const loadSpares = () => 0; const startBulbs = (n) => 3 + n;"
+            "const GAMES = G.GAMES; const CLASSIC = 'classic';"
+            "const unlockedGames = () => ['classic', 'merge']; const playable = (ids) => ids; const pickGame = () => 'merge';"
+            "const loadLastGame = () => null; const recordGame = () => {}; const fitRound = () => null; const demoFirst = (w) => w;"
+            "const playOf = (game) => ({ word: game === 'merge' ? () => mergeWait(newTileId) : (e, stage) => ({ word: e.word, stage, game }) });"
+            + fns +
+            "const url = (name) => THEMES.find((t) => t.name === name).dataUrl;"
+            "const go = async (name = 'animals') => { Object.assign(state, { screen: 'stages', theme: name, startingRound: false, round: null, current: null, demo: null });"
+            " await startRound({ name, dataUrl: url(name) }, 'long'); return [state.round.game, state.demo]; };"
+            "const first1 = await go(); const again = await go();"
+            # its first join made: the demo is had (main.js mergeDemoOver -> newgame.js markDemo)
+            "state.newgame = N.markDemo('merge'); const after = await go(); const stored = N.load();"
+            # a round that cannot merge plays classic, with no demo
+            "const p2 = P.add('cat'); state.newgame = N.load(); state.progress = prog({ animals: first('animals', 5), food: first('food', 2) }); const nobin = await go();"
+            # another player has had none; the tutorial's round is classic
+            "state.progress = prog({ animals: first('animals', 5), food: first('food', 3) }); const other = await go(); tutor = true; const tutorial = await go();"
+            "out([first1, again, after, stored, nobin, other, tutorial, p2.current]);", pre=self.STORE)
+        first, again, after, stored, nobin, other, tutorial, second = res
+        self.assertEqual(second, 'p2')
+        self.assertEqual(first, ['merge', True])
+        self.assertEqual(again, ['merge', True])                  # not had until the kid's first join
+        self.assertEqual(after, ['merge', False])
+        self.assertEqual(stored, {'moments': [], 'demos': ['merge']})
+        self.assertEqual(nobin, ['classic', False])
+        self.assertEqual(other, ['merge', True])
+        self.assertEqual(tutorial, ['classic', False])
+
+    # --- character.js: his point at the target card ---
+
+    def test_the_robot_points_at_the_target_card_meanwhile(self):
+        res = self.run_node(
+            self.imp('character.js', 'c') + self.imp('merge.js', 'MG')
+            + "const W = (list) => list.map(([word, theme]) => ({ word, theme }));"
+            "const WORDS = W([['cat', 'animals'], ['jam', 'food'], ['dog', 'animals'], ['fig', 'food'], ['pig', 'animals']]);"
+            "const board = (words) => ({ ...MG.makeBoard(words), joins: 0, last: null });"
+            "const B = board(WORDS); const turn = MG.mergeWait(() => 't1');"
+            "const st = (o = {}) => ({ screen: 'play', roundsStarted: 3, idleBeat: null, lastInput: 0, lives: 3, tuned: false, nudges: 0, demo: true,"
+            " round: { index: 0, size: 5, results: [], game: 'merge', board: B }, current: turn, ...o });"
+            "const stages = { screen: 'stages', roundsStarted: 2, idleBeat: null, lastInput: 0, lives: 3, tuned: false, nudges: 0, demo: false,"
+            " round: { results: [], game: null }, current: { word: null, placed: [] } };"
+            "const m = (a, b) => c.momentsFor(c.snapshot(a), c.snapshot(b));"
+            # the round starts on the demo: his wave, his read of the board, then his point
+            "const start = m(stages, st()); const picks = c.picksFor(start, c.snapshot(st()));"
+            "const plain = m(stages, st({ demo: false }));"
+            "const same = m(st(), st({ speaking: true }));"
+            # a new target while his point still shows (another board's pair,
+            # food in places 0 and 2): his point again, aimed there; then nothing
+            "const B2 = board(W([['jam', 'food'], ['cat', 'animals'], ['fig', 'food'], ['dog', 'animals'], ['pig', 'animals']]));"
+            "const other = st({ round: { index: 0, size: 5, results: [], game: 'merge', board: B2 } });"
+            "const twice = [m(st(), other), c.picksFor(m(st(), other), c.snapshot(other)).mergeDemo, m(other, { ...other, speaking: true })];"
+            # the kid's first join, wrong: his wrong look, no point again
+            "const wrong = { ...MG.join(B, 0, 1).board, joins: 1, last: { kind: 'wrong', from: 0, to: 1, missed: 'cat' } };"
+            "const dropped = m(st(), st({ demo: false, round: { index: 0, size: 5, results: [], game: 'merge', board: wrong } }));"
+            # right: the TV's turn (its lock brings correct)
+            "const right = { ...MG.join(B, 3, 1).board, joins: 1, last: { kind: 'right', from: 3, to: 1 } };"
+            "const rightM = m(st(), st({ demo: false, round: { index: 2, size: 5, results: [], game: 'merge', board: right }, current: MG.mergeWord({ word: 'fig' }, 'food', () => 't2', { pair: 'jam' }) }));"
+            # where the target stands: his point aims there, as mergeHint's (MERGE_AIM)
+            "const aims = [0, 1, 2, 3].map((to) => { const list = W([['cat', 'animals'], ['dog', 'animals'], ['pig', 'animals'], ['cow', 'animals'], ['fig', 'food']]); list[to] = { word: 'jam', theme: 'food' };"
+            " const s = st({ round: { index: 0, size: 5, results: [], game: 'merge', board: board(list) } }); return [c.snapshot(s).demoPile, c.picksFor(['mergeDemo'], c.snapshot(s)).mergeDemo]; });"
+            "const steps = Object.fromEntries(c.variantsOf('mergeDemo').map((v) => [v.name, v.steps]));"
+            "const hints = Object.fromEntries(c.variantsOf('mergeHint').map((v) => [v.name, v.steps]));"
+            "const script = c.scriptFor(start, picks);"
+            "out([start, picks.mergeDemo, plain, same, twice, dropped, rightM, aims, [0, 1, 2, 3].map(c.mergeAim), steps, hints, c.linesOf('mergeDemo'), c.MOMENTS.mergeDemo.sound,"
+            " [c.snapshot(st()).demoPile, c.snapshot(st()).demoDir, c.snapshot(st({ demo: false })).demoPile, c.snapshot(other).demoPile, c.NONE.demoPile, c.NONE.demoDir],"
+            " script.filter((s) => s.hands).map((s) => [s.hands, s.at]), c.startsOf(start, picks), c.MOMENTS.tutorialDrag.steps,"
+            " 'mergeDemo' in c.CHATTER.moments]);")
+        (start, pick, plain, same, twice, dropped, right, aims, aim, steps, hints, lines, sound, demo_pile, script, starts,
+         tutorial, chatter) = res
+        self.assertEqual(start, ['roundStart', 'boardIn', 'mergeDemo'])
+        self.assertEqual(pick, 'mid')                             # jam in place 1: up right, a little steeper
+        self.assertEqual(plain, ['roundStart', 'boardIn'])
+        self.assertEqual(same, [])
+        self.assertEqual(twice, [['mergeDemo'], 'top', []])
+        self.assertEqual(dropped, ['wrong'])
+        self.assertEqual(right, [])
+        self.assertEqual(aims, [['p0', aim[0]], ['p1', aim[1]], ['p2', aim[2]], ['p3', aim[3]]])
+        self.assertEqual(aim, ['top', 'mid', 'top', 'up'])
+        # his tutorial point (tutorialDrag's: happy, eyebrows up, a pop, rest
+        # at 2.4 s), aimed as mergeHint's (its head, look and mitten), his
+        # finger wagging
+        drag = tutorial[0]
+        self.assertEqual(sorted(steps), sorted(hints))
+        for name in steps:
+            first, wag, rest = steps[name]
+            hint = hints[name][0]
+            self.assertEqual([first['eyes'], first['brows'], first['pop']], [drag['eyes'], drag['brows'], drag['pop']])
+            self.assertEqual([first['hands'], first['head'], first['look'], first['sink']], [hint['hands'], hint['head'], hint['look'], 0])
+            self.assertEqual(wag, {'at': 0.3, 'fx': 'wag'})
+            self.assertEqual([rest['at'], rest['hands'], rest['eyes'], rest['brows']], [tutorial[1]['at'], 'rest', 'idle', 'calm'])
+        self.assertEqual([lines, sound, chatter], [[], None, False])
+        self.assertEqual(demo_pile, ['p1', 'mid', None, 'p0', None, None])
+        # after his wave and his read of the board (1.6 s from 0.6), then
+        # rest at 4.6 s
+        self.assertEqual(starts, [0, 0.6, 2.2])
+        self.assertEqual(script[-2:], [['pointMid', 2.2], ['rest', 4.6]])
+
+    def test_his_point_aims_at_the_target_card(self):
+        # mergeDemo's poses, aimed by MERGE_AIM at the loose card in each
+        # place the demo's target can be (0 to 3: the earlier of the pair),
+        # within 15 degrees of its centre at 360x740 and 360x640 (the angles
+        # in DECISIONS 2026-12-27); his mittens above the console's top and
+        # inside the screen
+        sizes, variants, aims = self.partner_aims('mergeDemo')
+        self.assertEqual(variants, {'up': 'pointUp', 'mid': 'pointMid', 'top': 'pointTop', 'across': 'pointAcross'})
+        for size, places in aims.items():
+            for i, kinds in enumerate(places[:4]):
+                a = kinds['card']
+                label = (size, i, a)
+                diff = (a['toPile'] - a['finger'] + 180) % 360 - 180
+                self.assertLessEqual(abs(diff), 15, label)
+                self.assertLess(a['bottom'], sizes[size]['console'], label)
+                self.assertGreaterEqual(a['left'], 0, label)
+
+    # --- the new-game moment: the merge crate, after the stage 5 boss's part, once it can play ---
+
+    def test_the_merge_crate_plays_once_after_the_stage_5_bosss_part_and_only_once_it_can_play(self):
+        fns = ''.join(self.function(n) for n in ('armCrate', 'startCrate', 'onCrateSkip', 'leaveBoss'))
+        themes = [{**t, 'stages': [1, 2, 3, 4, 5, 'long']} for t in self.themes()]
+        res = self.run_node(
+            self.imp('newgame.js', 'N') + self.imp('players.js', 'P') + self.imp('progress.js', 'Q') + self.imp('crate.js', 'C')
+            + self.imp('gameicons.js', 'I')
+            + "const { newGames, markMoment } = N; const { crateScreen, CRATE } = C;"
+            f"const THEMES = {json.dumps(themes)};"
+            "const first = (name, n) => THEMES.find((t) => t.name === name).words.slice(0, n).map((w) => w.word);"
+            # stages 1-5 of animals cleared, stage 5's boss waiting; every other
+            # game's moment had
+            "const animals = { solved: first('animals', 15), cleared: [1, 2, 3, 4, 5], bosses: [1, 2, 3, 4], bossLosses: {} };"
+            "const foodOf = (k) => ({ solved: first('food', k), cleared: [], bosses: [], bossLosses: {} });"
+            "const timers = []; const setTimeout = (fn, ms) => timers.push([fn, ms]);"
+            "const queued = []; const queueMicrotask = (fn) => queued.push(fn);"
+            "const run = () => queued.splice(0).forEach((fn) => fn());"
+            "let state; const setState = (p) => Object.assign(state, p);"
+            + fns +
+            "const play = (food, pic) => { P.add(pic); ['runner', 'screw', 'sort', 'letters'].forEach(markMoment);"
+            " const before = { animals, food: foodOf(food) };"
+            " state = { screen: 'stages', crate: null, crateRuns: 0, startingRound: false, boss: null, progress: before, themes: THEMES, newgame: N.load() };"
+            " const log = []; log.push(N.nextGame(before, THEMES, 'animals', 5, state.newgame));"
+            " armCrate(state); run(); log.push(state.crate);"
+            " const won = { ...before, animals: Q.afterBoss(animals, 5, true).progress };"
+            " setState({ screen: 'boss', boss: { phase: 'burst', card: false }, progress: won }); armCrate(state); run(); log.push([state.crate, queued.length]);"
+            " setState({ boss: { phase: 'won', card: true, fitting: true } }); armCrate(state); run(); log.push(state.crate);"
+            " setState({ boss: { phase: 'won', card: true, fitting: false } }); armCrate(state); run(); log.push(state.crate);"
+            " leaveBoss(); armCrate(state); armCrate(state); run(); log.push([state.crate, N.load().moments, timers.splice(0).map((t) => t[1])]);"
+            " return log; };"
+            "const can = play(3, 'fox');"
+            "setState({ crate: null }); armCrate(state); run(); const again = state.crate;"
+            "setState({ screen: 'round-end' }); armCrate(state); run(); setState({ screen: 'stages' }); armCrate(state); run(); const later = state.crate;"
+            # food with 2 solved words: no sealed crate, no crate after the
+            # boss; the round end that gives food its third word brings it
+            "const cannot = play(2, 'cat');"
+            "const soon = { ...state.progress, food: foodOf(3) }; setState({ screen: 'round-end', progress: soon }); armCrate(state); run();"
+            "const arrived = [state.crate, N.load().moments, timers.splice(0).map((t) => t[1])];"
+            "out([can, again, later, cannot, arrived, typeof I.ICONS.merge === 'string' && I.ICONS.merge !== I.ICONS.classic && I.ICONS.merge !== I.ICONS.sort]);",
+            pre=self.STORE)
+        can, again, later, cannot, arrived, icon = res
+        coming, none, on_boss, fitting, end_card, crate = can
+        # the long station's sealed crate (B-244) promises merge sorting
+        self.assertEqual(coming, 'merge')
+        self.assertIsNone(none)                                   # the long stage not open yet
+        # the boss won: the part first, on the boss screen (also while it goes
+        # into its machine), no crate there
+        self.assertEqual(on_boss, [None, 0])
+        self.assertIsNone(fitting)
+        self.assertIsNone(end_card)
+        # the stage map after it: the merge crate, once (its moment had at once)
+        playing, moments, waits = crate
+        self.assertEqual(playing, {'game': 'merge', 'run': 1})
+        self.assertEqual(moments, ['runner', 'screw', 'sort', 'letters', 'merge'])
+        self.assertEqual(waits, [2200])
+        self.assertIsNone(again)
+        self.assertIsNone(later)
+        # not playable yet: no promise, no crate after the boss
+        self.assertIsNone(cannot[0])
+        self.assertEqual(cannot[5], [None, ['runner', 'screw', 'sort', 'letters'], []])
+        crate2, moments2, waits2 = arrived
+        self.assertEqual([crate2['game'], moments2, waits2], ['merge', ['runner', 'screw', 'sort', 'letters', 'merge'], [2200]])
+        self.assertTrue(icon)
+
+    def test_the_stage_maps_long_station_holds_the_sealed_crate_while_stage_5s_boss_waits(self):
+        dom = StageMapTests.DOM.replace('STAGEMAP', (self.JS / 'stagemap.js').as_uri())
+        res = self.run_node(
+            dom
+            + "const crateOf = (i) => ids['stage-stations'].children[i].lastElementChild.children.find((c) => /crate-mini/.test(c.className)) || null;"
+            "const crates = () => ids['stage-stations'].children.map((b, i) => { const c = crateOf(i); return c ? [i, c.dataset.game, c.className] : null; }).filter(Boolean);"
+            "const words = (list) => list.map((word) => ({ word }));"
+            "const two = [{ name: 'animals', image: '/cat.webp', stages: [1, 2, 3, 4, 5, 'long'], words: words(['cat', 'dog', 'pig']) },"
+            " { name: 'food', image: '/jam.webp', stages: [1], words: words(['jam', 'fig', 'egg']) }];"
+            "const had = { moments: ['runner', 'screw', 'sort', 'letters'], demos: [] };"
+            "const animals = (bosses) => ({ solved: ['cat', 'dog', 'pig'], cleared: [1, 2, 3, 4, 5], bosses });"
+            "const waits = (food) => ({ animals: animals([1, 2, 3, 4]), food: { solved: food, cleared: [], bosses: [] } });"
+            "M.renderStageMap(st({ themes: two, progress: waits(['jam', 'fig', 'egg']), newgame: had }), onPick); const one = crates();"
+            "const bulb = ids['stage-stations'].children[5].lastElementChild.className;"
+            "M.renderStageMap(st({ themes: two, progress: { ...waits(['jam', 'fig', 'egg']), animals: animals([1, 2, 3, 4, 5]) }, newgame: had }), onPick); const beaten = crates();"
+            "M.renderStageMap(st({ themes: two, progress: waits(['jam', 'fig', 'egg']), newgame: { moments: [...had.moments, 'merge'], demos: [] } }), onPick); const owned = crates();"
+            "M.renderStageMap(st({ themes: two, progress: waits(['jam', 'fig']), newgame: had }), onPick); const unplayable = crates();"
+            "out([one, bulb, beaten, owned, unplayable]);")
+        one, bulb, beaten, owned, unplayable = res
+        # on the long station's dark bulb (the station after stage 5, whose boss waits)
+        self.assertEqual(one, [[5, 'merge', 'crate crate-mini']])
+        self.assertEqual(bulb, 'bulb off')
+        # gone once the boss is beaten, never for a player who has the game,
+        # and none while it could not play
+        self.assertEqual([beaten, owned, unplayable], [[], [], []])
+
+    # --- the shelf of six ---
+
+    def test_the_shelf_holds_six_icons_inside_the_safe_area(self):
+        css = (self.ROOT / 'static' / 'css' / 'game.css').read_text()
+
+        def rule(sel):
+            at = css.index('\n' + sel + ' {')
+            return css[at:css.index('}', at)]
+        slot, shelf = rule('.shelf-slot'), rule('.game-shelf')
+        size = int(re.search(r'width: (\d+)px;', slot).group(1))
+        gap = int(re.search(r'gap: (\d+)px;', shelf).group(1))
+        pad = int(re.search(r'padding: 0 (\d+)px;', shelf).group(1))
+        side = int(re.search(r'--safe-side: (\d+)px;', css).group(1))
+        # six icons at 32 px, 6 px apart, 10 px of padding: 242 px, inside
+        # the safe area at 360 wide (324 px) and 480 (444 px)
+        self.assertEqual([size, gap, pad, side], [32, 6, 10, 18])
+        self.assertEqual(6 * size + 5 * gap + 2 * pad, 242)
+        for column in (360, 480):
+            self.assertLessEqual(242, column - 2 * side, column)
+        res = self.run_node(
+            self.imp('newgame.js', 'N')
+            + "out([N.shelfOf({ moments: ['runner', 'screw', 'sort', 'letters', 'merge'] }, null), N.shelfOf({ moments: ['runner', 'screw', 'sort', 'letters', 'merge'] }, 'merge').at(-1)]);")
+        shelf_ids, arriving = res
+        self.assertEqual([s['id'] for s in shelf_ids], ['classic', 'runner', 'screw', 'sort', 'letters', 'merge'])
+        self.assertEqual(arriving, {'id': 'merge', 'arriving': True})
+
+    # --- the CSS, the wiring and the docs ---
+
+    def test_the_css_and_the_wiring(self):
+        css = (self.ROOT / 'static' / 'css' / 'game.css').read_text()
+        # while the kid holds a pile both hide
+        self.assertIn('body:has(#merge-board .merge-pile.is-moving) .coach-hand,\nbody:has(#merge-board .merge-pile.is-moving) .coach-card {\n    visibility: hidden;\n}', css)
+        # the ghost a merge card's padding, chained with the base class
+        self.assertIn('.sort-sign.coach-card.is-merge {\n    padding: 0 12px;\n}', css)
+        html = (self.ROOT / 'templates' / 'spelling_game' / 'index.html').read_text()
+        self.assertGreaterEqual(int(re.search(r"css/game\.css' %}\?v=(\d+)", html).group(1)), 67)
+        main = self.code('main.js')
+        # its moves only show: DEMO_TAPS has the screw puzzle's alone
+        self.assertEqual(re.search(r'\nconst DEMO_TAPS = (.*?);\n', main).group(1), "{ screw: (step) => tap('bolt', step.bolt) }")
+        join = self.function('onJoin')
+        self.assertIn('const free = state.tutorial || freeMiss(state.demo, board.joins || 0);', join)
+        self.assertIn('const left = afterCheck(lives, false, free);', join)
+        self.assertEqual(join.count('...over'), 3)
+        self.assertNotIn('demoSeen', join)
+        self.assertIn('return { demo: false, newgame: markDemo(state.round.game) };', self.function('mergeDemoOver'))
+        # the coach after the board and its feel: the piles are there
+        self.assertLess(main.index('subscribe(renderMergeFx);'), main.index('subscribe((s) => renderCoach(s, onDemoTap));'))
+        coach = self.code('coach.js')
+        self.assertNotIn('onTap', self.function('joinCarry', 'coach.js'))
+        self.assertNotIn('setState', coach)
+        self.assertIn("else if (joined) joinCarry(demo, key, frontWord(state, demo.from));", self.function('renderCoach', 'coach.js'))
+        self.assertIn("import { partnerOf } from './merge.js';", coach)
+        character = self.code('character.js')
+        self.assertIn('demoPile: pairing ? (pileAt(board, pairing.to) || {}).id || null : null,', character)
+        self.assertIn("if (demo && now.demoPile !== prev.demoPile) return ['mergeDemo'];", self.function('mergeMoments', 'character.js'))
+        self.assertIn("export const DEMOS = ['runner', 'screw', 'sort', 'letters', 'merge'];", self.code('newgame.js'))
+
+    def test_docs(self):
+        design = ' '.join((self.ROOT / 'DESIGN.md').read_text().split())
+        for phrase in ('On merge sorting (BACKLOG B-267)', 'a ghost of it (the card at 0.6, lifted to 1.08)', "until the kid's first join, right or wrong",
+                       'While the kid holds a pile the mitten and the ghost hide', "none on merge sorting's demo round's first wrong join, B-267"):
+            self.assertIn(phrase, design, phrase)
+        character = ' '.join((self.ROOT / 'CHARACTER.md').read_text().split())
+        for phrase in ('| Merge demo (merge sorting, B-267', '(Merge demo)'):
+            self.assertIn(phrase, character, phrase)
+        claude = ' '.join((self.ROOT / 'CLAUDE.md').read_text().split())
+        for phrase in ("`DEMOS` (the games with a first-time demo: `['runner', 'screw', 'sort', 'letters', 'merge']`", "Merge sorting's (B-267): `mergeCoach(state)`",
+                       '`COACH.merge`', '`DEMO_STEPS.merge`', '`mergeDemoOver`', '`mergeDemo` (B-267'):
             self.assertIn(phrase, claude, phrase)
